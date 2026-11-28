@@ -23,6 +23,9 @@ import {
   PIECE_COST,
   ROUTED_LITHIUM,
   ROUTED_WAIT,
+  SHIELD_RADIUS,
+  SHIELD_TIME,
+  OPEN_SITE,
   SIGHT_PER_METRE,
   START_HAULERS,
   START_LITHIUM,
@@ -41,7 +44,7 @@ import {
   type UpgradeKind,
   type Weapon,
 } from "./kit";
-import { makeFields, mid, REFILL_MS, STARTS, type Field } from "./map";
+import { makeFields, mid, REFILL_MS, SITES, STARTS, type Field } from "./map";
 import { DX, DZ, INF, INFANTRY, Nav, NO_OWNER, OPEN_WAY, SHUT_WAY, TOWERING, VEHICLE, WALL_WAY, type Flow, type MoveClass, type Node } from "./nav";
 import { HALF_CELLS } from "./world";
 
@@ -73,8 +76,6 @@ export const BUILD_REACH = 45;
 const RETARGET = 5;
 /** A Hauler choosing crystals counts each other Hauler already at a patch as this much further to go, m (one digs at a time: about the walk it waits). */
 const HAULER_CROWD = 25;
-/** A start with another army's Command Core this near it is not given to an army begun afresh, m. */
-const START_TAKEN = 120;
 /** How much room a general takes: units step round this, m. */
 const GENERAL_RADIUS = 0.6;
 /** Shells fly this fast, m/s (never there in under a second: time to see it coming). */
@@ -115,6 +116,8 @@ export interface General {
   ai: boolean;
   /** When it was begun, or began again after being routed (game seconds): the computer begins its own plans afresh from this. */
   bornAt: number;
+  /** Its shield while it is new (see SHIELD_RADIUS): its middle (m), how wide, and until when; null once it is down. */
+  shield: { x: number; z: number; r: number; until: number } | null;
 }
 
 /** What a unit has been told to do. */
@@ -272,6 +275,8 @@ export interface Happened {
   pulses: { x: number; z: number }[];
   /** A shell shot down by a laser. */
   zaps: { from: Vec; to: Vec }[];
+  /** A shield touched (run into, or a shot bursting on it): where, and the shield's middle and width, to show it for a moment. */
+  shields: { at: Vec; x: number; z: number; r: number }[];
   /** Something a general should be told. */
   notes: { slot: number; text: string; x?: number; z?: number; kind: "attack" | "ready" | "info" }[];
 }
@@ -442,29 +447,183 @@ export class Sim {
 
   /** Begins an army afresh on an empty slot: a Core at its start, and its first Haulers at work. */
   seat(slot: number): General {
-    const used = new Set(this.generals.flatMap((g) => (g ? [g.start] : [])));
-    // (A start another army has built a Core by, the computer expanding say, is taken too: nobody begins beside it.)
-    for (let i = 0; i < STARTS.length; i++) {
-      const s = STARTS[i]!;
-      for (const b of this.buildings.values()) if (b.kind === "core" && !b.dead && Math.hypot(this.centreOf(b)[0] - mid(s.cx), this.centreOf(b)[2] - mid(s.cz)) < START_TAKEN) used.add(i);
-    }
-    // Its own start when that is free (it always is in a war begun with eight); else any that is.
-    const start = !used.has(slot) ? slot : (STARTS.map((_, i) => i).find((i) => !used.has(i)) ?? slot);
     const ai = slot === COMPUTER;
     const g: General = {
       slot, here: [], pids: [], name: armyName(slot, ai), color: ARMY_COLORS[slot % ARMY_COLORS.length]!, team: slot, lithium: START_LITHIUM, plasma: 0, pending: 0,
-      upgrades: { weapons: 0, armour: 0 }, start, routedAt: 0, alertAt: -100, ai, bornAt: this.t,
+      upgrades: { weapons: 0, armour: 0 }, start: slot % STARTS.length, routedAt: 0, alertAt: -100, ai, bornAt: this.t, shield: null,
     };
+    // (In place before its spot is chosen: where it may build is asked as its own.)
     this.generals[slot] = g;
-    const s = STARTS[start]!;
-    // (On its start, or the nearest clear ground: never on top of what someone has built there.)
-    const [cx, cz] = this.clearSpot(slot, "core", s.cx - 1, s.cz - 1) ?? [s.cx - 1, s.cz - 1];
+    // The computer begins on its own start, clearing it of everything of anyone's (user, 2026-11-28); a person's army on
+    // open ground: see opening.
+    let at: { start: number; cx: number; cz: number };
+    if (ai) {
+      const s = STARTS[slot]!;
+      this.clearAround(slot, mid(s.cx), mid(s.cz), SHIELD_RADIUS);
+      at = { start: slot, cx: s.cx, cz: s.cz };
+    } else at = this.opening(slot);
+    g.start = at.start;
+    // (On its spot, or the nearest clear ground: never on top of what someone has built there.)
+    const [cx, cz] = this.clearSpot(slot, "core", at.cx - 1, at.cz - 1) ?? [at.cx - 1, at.cz - 1];
     const core = this.addBuilding("core", slot, cx, cz, true);
+    this.raiseShield(g, core);
     for (let i = 0; i < START_HAULERS; i++) {
       const u = this.spawnBeside(core, "hauler");
       if (u) this.autoGather(u);
     }
     return g;
+  }
+
+  // ── A new army's shield, and where it begins ──────────────────────────
+
+  /**
+   * Where a person's new army begins (user, 2026-11-28: "make all new players start in an available area. if there are
+   * none, then they can start somewhere nearby the least populated command center"): its own colour's start when that
+   * is open (nothing of another army's within OPEN_SITE), else any open start, else any open site (a natural, a rich
+   * field); with none, on open ground OPEN_SITE + 10 m from the Command Core with the least of anyone's round it.
+   * (`start`: the start it belongs to, or the nearest.)
+   */
+  private opening(slot: number): { start: number; cx: number; cz: number } {
+    const nearestStart = (cx: number, cz: number) => {
+      let best = 0, bestD = Infinity;
+      STARTS.forEach((s, i) => {
+        const d = Math.hypot(s.cx - cx, s.cz - cz);
+        if (d < bestD) {
+          bestD = d;
+          best = i;
+        }
+      });
+      return best;
+    };
+    // Everything of every army's, once (pieces nobody holds any more count for nothing).
+    const things: [number, number][] = [];
+    for (const b of this.buildings.values()) if (!b.dead) things.push([this.centreOf(b)[0], this.centreOf(b)[2]]);
+    for (const u of this.units) if (!u.dead && !u.inside && u.owner !== NEUTRAL) things.push([u.x, u.z]);
+    for (const p of this.build.all()) if (this.ownerOfPiece(p.id) !== NO_OWNER) things.push([(p.x + 0.5) * CELL, (p.z + 0.5) * CELL]);
+    const open = (cx: number, cz: number) => !things.some(([x, z]) => Math.hypot(x - mid(cx), z - mid(cz)) < OPEN_SITE) && !!this.clearSpot(slot, "core", cx - 1, cz - 1, 6);
+    const own = STARTS[slot] ?? STARTS[0]!;
+    const sites = [
+      { cx: own.cx, cz: own.cz },
+      ...STARTS.filter((_, i) => i !== slot).map((s) => ({ cx: s.cx, cz: s.cz })),
+      ...SITES.filter((x) => x.kind !== "main").map((x) => ({ cx: x.cx, cz: x.cz })).sort((a, b) => Math.hypot(a.cx - own.cx, a.cz - own.cz) - Math.hypot(b.cx - own.cx, b.cz - own.cz)),
+    ];
+    for (const site of sites) if (open(site.cx, site.cz)) return { start: nearestStart(site.cx, site.cz), ...site };
+    // Nowhere open: by the Core with the least round it, on the side with the least.
+    let quiet: Building | null = null, fewest = Infinity;
+    for (const b of this.buildings.values()) {
+      if (b.dead || b.kind !== "core") continue;
+      const c = this.centreOf(b);
+      const n = things.filter(([x, z]) => Math.hypot(x - c[0], z - c[2]) < 150).length;
+      if (n < fewest) {
+        fewest = n;
+        quiet = b;
+      }
+    }
+    if (!quiet) return { start: slot % STARTS.length, cx: own.cx, cz: own.cz };
+    const c = this.centreOf(quiet);
+    let spot: [number, number] | null = null, least = Infinity;
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2, far = OPEN_SITE + 10;
+      const cx = Math.floor((c[0] + Math.sin(a) * far) / CELL), cz = Math.floor((c[2] + Math.cos(a) * far) / CELL);
+      if (Math.abs(cx) > HALF_CELLS - 6 || Math.abs(cz) > HALF_CELLS - 6 || !this.clearSpot(slot, "core", cx - 1, cz - 1, 6)) continue;
+      const n = things.filter(([x, z]) => Math.hypot(x - mid(cx), z - mid(cz)) < OPEN_SITE).length;
+      if (n < least) {
+        least = n;
+        spot = [cx, cz];
+      }
+    }
+    const [cx, cz] = spot ?? [own.cx, own.cz];
+    return { start: nearestStart(cx, cz), cx, cz };
+  }
+
+  /** The computer beginning (or beginning again) on its start: everything of anyone else's this near the spot is taken away. */
+  clearAround(slot: number, x: number, z: number, r: number): void {
+    for (const u of [...this.units]) if (!u.dead && u.owner !== slot && Math.hypot(u.x - x, u.z - z) < r) this.kill(u, true);
+    for (const b of [...this.buildings.values()]) {
+      const c = this.centreOf(b);
+      if (!b.dead && b.owner !== slot && Math.hypot(c[0] - x, c[2] - z) < r + (BUILDINGS[b.kind].size * CELL) / 2) this.raze(b, true);
+    }
+    const ids: string[] = [];
+    for (const p of this.build.all()) if (this.ownerOfPiece(p.id) !== slot && Math.hypot((p.x + 0.5) * CELL - x, (p.z + 0.5) * CELL - z) < r) ids.push(p.id);
+    if (ids.length) this.host.removePieces(ids, this.generals[slot]?.name ?? "the war");
+  }
+
+  /** Puts a new army's shield up round its Core, and moves every enemy unit inside it out to its edge. */
+  private raiseShield(g: General, core: Building): void {
+    const c = this.centreOf(core);
+    g.shield = { x: c[0], z: c[2], r: SHIELD_RADIUS, until: this.t + SHIELD_TIME };
+    this.shieldsAt = -1;
+    for (const u of this.units) {
+      if (u.dead || u.inside || !this.hostile(u.owner, g.slot)) continue;
+      const dx = u.x - c[0], dz = u.z - c[2], d = Math.hypot(dx, dz);
+      if (d >= SHIELD_RADIUS + UNITS[u.kind].radius) continue;
+      const a = d > 0.01 ? Math.atan2(dx, dz) : scatter(u.id, 3) * Math.PI * 2;
+      const out = SHIELD_RADIUS + UNITS[u.kind].radius + 1.5;
+      if (UNITS[u.kind].air) {
+        u.x = clampEdge(c[0] + Math.sin(a) * out);
+        u.z = clampEdge(c[2] + Math.cos(a) * out);
+      } else this.putOnGround(u, c[0] + Math.sin(a) * out, c[2] + Math.cos(a) * out);
+    }
+    this.note(g.slot, `Your base is shielded for ${Math.round(SHIELD_TIME / 60)} minutes: nothing of an enemy's gets in, and no shot crosses it either way`, "info", c[0], c[2]);
+  }
+
+  /** The shields up now, with whose each is (worked out once a step: lines of fire ask often). */
+  private shieldsUp(): { owner: number; x: number; z: number; r: number }[] {
+    if (this.shieldsAt === this.step) return this.shieldList;
+    this.shieldsAt = this.step;
+    const up: { owner: number; x: number; z: number; r: number }[] = (this.shieldList = []);
+    for (const g of this.generals) {
+      if (!g?.shield) continue;
+      if (this.t >= g.shield.until) {
+        g.shield = null;
+        this.note(g.slot, "Your shield is down", "info");
+        continue;
+      }
+      up.push({ owner: g.slot, ...g.shield });
+    }
+    return up;
+  }
+
+  private shieldsAt = -1;
+  private shieldList: { owner: number; x: number; z: number; r: number }[] = [];
+
+  /** The shield a spot is inside, or null. */
+  private shieldAt(x: number, z: number): { owner: number; x: number; z: number; r: number } | null {
+    for (const s of this.shieldsUp()) if (Math.hypot(x - s.x, z - s.z) < s.r) return s;
+    return null;
+  }
+
+  /** Whether a straight line from (ax, az) to (bx, bz) crosses a shield (in or out of it, or through it): a line within one is no crossing. */
+  private shieldAcross(ax: number, az: number, bx: number, bz: number): boolean {
+    const up = this.shieldsUp();
+    if (up.length === 0) return false;
+    for (const s of up) {
+      const inA = Math.hypot(ax - s.x, az - s.z) < s.r, inB = Math.hypot(bx - s.x, bz - s.z) < s.r;
+      if (inA !== inB) return true;
+      if (inA) continue;
+      // Both outside: through it when the nearest point of the line to its middle is inside.
+      const dx = bx - ax, dz = bz - az, len2 = dx * dx + dz * dz;
+      const t = len2 > 0 ? Math.max(0, Math.min(1, ((s.x - ax) * dx + (s.z - az) * dz) / len2)) : 0;
+      if (Math.hypot(ax + dx * t - s.x, az + dz * t - s.z) < s.r) return true;
+    }
+    return false;
+  }
+
+  /** Whether a unit stepping to (nx, nz) would go into an enemy's shield (it stays where it is, and the shield shows where it was run into). */
+  private shieldStops(u: Unit, nx: number, nz: number): boolean {
+    for (const s of this.shieldsUp()) {
+      if (!this.hostile(u.owner, s.owner)) continue;
+      const r = s.r + UNITS[u.kind].radius;
+      if (Math.hypot(nx - s.x, nz - s.z) >= r || Math.hypot(u.x - s.x, u.z - s.z) < r) continue;
+      if ((this.step + u.id) % 10 === 0) this.shieldTouched(s, [nx, u.y + 1, nz]);
+      return true;
+    }
+    return false;
+  }
+
+  /** A shield shows itself for a moment where it was touched. */
+  private shieldTouched(s: { x: number; z: number; r: number }, at: Vec): void {
+    if (this.happened.shields.length < 24) this.happened.shields.push({ at, x: s.x, z: s.z, r: s.r });
   }
 
   /** The nearest cell to (cx, cz) where this army could put a building of this kind (paid for or not), within `reach` cells, or null. */
@@ -785,9 +944,12 @@ export class Sim {
     }
     const g = this.generals[owner];
     if (g && kind === "core") {
-      // (Routed and beginning again: as good as new, so the computer leaves it alone for a while again.)
-      if (g.routedAt > 0) g.bornAt = this.t;
-      g.routedAt = 0;
+      // (Routed and beginning again: as good as new, its plans begun afresh, and a shield round it for a while.)
+      if (g.routedAt > 0) {
+        g.bornAt = this.t;
+        g.routedAt = 0;
+        this.raiseShield(g, b);
+      }
     }
     return b;
   }
@@ -1743,6 +1905,8 @@ export class Sim {
    */
   private lineOfFire(x: number, z: number, fl: number, tx: number, tz: number, tl: number, slack: number, over: boolean): boolean {
     this.lineBlock = null;
+    // A shield: nothing crosses it, either way (from inside it to inside it is no crossing).
+    if (this.shieldAcross(x, z, tx, tz)) return false;
     // Walls: on the storey of the higher end that is not in the air (in the air, both: none to cross).
     const wl = Math.max(fl === SKY ? -1 : fl, tl === SKY ? -1 : tl);
     if (wl >= 0 && !this.nav.clearLine(x, z, tx, tz, wl, slack, -1, over)) {
@@ -1880,6 +2044,9 @@ export class Sim {
 
   /** A blast: everything of the enemy's near it is hurt (less at its edge) and thrown, and pieces are worn. Generals are never touched. */
   blast(at: Vec, radius: number, damage: number, owner: number, w: Pick<Weapon, "air" | "ground" | "wear">): void {
+    // Coming down inside an enemy's shield: it bursts on the shield, and nothing under it is touched.
+    const s = this.shieldAt(at[0], at[2]);
+    if (s && owner !== -1 && this.hostile(owner, s.owner)) return this.shieldTouched(s, at);
     this.happened.blasts.push({ at, radius });
     // (In the air: well above the ground, and above any roof there a shell may have burst on.)
     const air = at[1] > FLIGHT_HEIGHT / 2 && at[1] > this.nav.topRoof(at[0], at[2]) * LEVEL + 2;
@@ -2290,8 +2457,10 @@ export class Sim {
       }
       u.heading = Math.atan2(goal.ox - u.x, goal.oz - u.z);
       const s = Math.min(reach, near);
-      u.x = clampEdge(u.x + ((goal.ox - u.x) / near) * s);
-      u.z = clampEdge(u.z + ((goal.oz - u.z) / near) * s);
+      const ax = clampEdge(u.x + ((goal.ox - u.x) / near) * s), az = clampEdge(u.z + ((goal.oz - u.z) / near) * s);
+      if (this.shieldStops(u, ax, az)) return;
+      u.x = ax;
+      u.z = az;
       // (How high: see flyOver.)
       return;
     }
@@ -2479,6 +2648,7 @@ export class Sim {
   private shift(u: Unit, nx: number, nz: number, cls: MoveClass): void {
     nx = clampEdge(nx);
     nz = clampEdge(nz);
+    if (this.shieldStops(u, nx, nz)) return;
     let cx = u.cx, cz = u.cz, l = u.level;
     const tx = Math.floor(nx / CELL), tz = Math.floor(nz / CELL);
     if (tx !== cx) {
@@ -2613,8 +2783,10 @@ export class Sim {
         pz = (pz / len) * max;
       }
       if (def.air) {
-        u.x = clampEdge(u.x + px);
-        u.z = clampEdge(u.z + pz);
+        const ax = clampEdge(u.x + px), az = clampEdge(u.z + pz);
+        if (this.shieldStops(u, ax, az)) continue;
+        u.x = ax;
+        u.z = az;
       } else this.shift(u, u.x + px, u.z + pz, classOf(def));
     }
     // Generals stand where they stand: units on the ground going somewhere step round them, never through. (One standing
@@ -2744,6 +2916,7 @@ export class Sim {
         // (The computer only ever plays pink. A war saved before it did may have a person's army there: it stays theirs.)
         g.ai = g.slot === COMPUTER && g.ai === true;
         g.bornAt ??= -1e9;
+        g.shield ??= null;
         g.name = armyName(g.slot, g.ai);
         g.here = [];
         for (const old of ["asked", "pid", "tab", "leftAt", "joinedAt", "immuneUntil"]) delete (g as unknown as Record<string, unknown>)[old];
@@ -2824,7 +2997,7 @@ export class Sim {
 }
 
 export function emptyHappened(): Happened {
-  return { shots: [], tumbles: [], blasts: [], gone: [], pulses: [], zaps: [], notes: [] };
+  return { shots: [], tumbles: [], blasts: [], gone: [], pulses: [], zaps: [], shields: [], notes: [] };
 }
 
 /** How far a general sees with their feet this high. */

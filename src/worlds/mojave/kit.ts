@@ -188,6 +188,15 @@ export const MAX_GENERALS = 8;
  * someone serves an army, by a person's rules and limits.
  */
 export const COMPUTER = MAX_GENERALS - 1;
+/**
+ * A new army's shield (user, 2026-11-28: "they have a protective forcefield that protects them for 5 minutes... no
+ * enemies can walk through or shoot through. but they can see through. it's an invisible forcefield that reveals itself
+ * when a player shoots it or runs into it"): round its first Core, this wide (m) and for this long (s), and again round
+ * the Core a routed army puts down. Nothing of an enemy's goes in, and no shot crosses it, either way.
+ */
+export const SHIELD_RADIUS = 60, SHIELD_TIME = 300;
+/** A site with nothing of another army's (a building, a piece, a unit) this near it is open for a new army, m. */
+export const OPEN_SITE = 120;
 /** What a new general has in the bank, and beside the Core. */
 export const START_LITHIUM = 50;
 export const START_HAULERS = 4;

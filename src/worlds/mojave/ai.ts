@@ -1,5 +1,5 @@
 import { CELL } from "../../game/constants";
-import { BUILDINGS, COMPUTER, GUARD_RADIUS, MAX_SUPPLY, PIECE_COST, UNITS, UPGRADE_COST, UPGRADE_LEVELS, type BuildingKind, type UnitKind } from "./kit";
+import { BUILDINGS, COMPUTER, GUARD_RADIUS, MAX_SUPPLY, PIECE_COST, SHIELD_RADIUS, UNITS, UPGRADE_COST, UPGRADE_LEVELS, type BuildingKind, type UnitKind } from "./kit";
 import { mid, SITES, STARTS } from "./map";
 import { NEUTRAL, T_BUILDING, type Building, type General, type Sim, type Unit } from "./sim";
 
@@ -157,7 +157,9 @@ export class Computer {
     if (!home) {
       mind.out.clear();
       if (sim.routedFree(g)) {
+        // On its own start again, cleared of everything of anyone's (it gets its shield as it goes down: see Sim.addBuilding).
         const s = STARTS[g.start]!;
+        sim.clearAround(slot, mid(s.cx), mid(s.cz), SHIELD_RADIUS);
         const spot = sim.clearSpot(slot, "core", s.cx - 1, s.cz - 1);
         if (spot) sim.orderBuilding(slot, "core", spot[0], spot[1]);
       }
@@ -534,10 +536,10 @@ export class Computer {
     return best;
   }
 
-  /** Whether an army may be attacked: any person's, at any time (hard: no time of peace for a new one). */
+  /** Whether an army may be attacked: any person's (hard: no time of peace for a new one), but not one behind its shield (nothing gets through it). */
   private fair(slot: number): boolean {
     const g = this.sim.generals[slot];
-    return !!g && !g.ai;
+    return !!g && !g.ai && !(g.shield && this.sim.t < g.shield.until);
   }
 
   /** The building of this army's nearest a spot (a Core counts as much nearer: it goes for those), or null. */

@@ -439,6 +439,8 @@ for (const [dx, dz] of tryAt) {
   if (await sf(a, () => [...window.snapfort.feature.army.buildings.values()].some((b) => b.kind === "sentry"))) { post = [at[0] * 5 + 2.5, at[1] * 5 + 2.5]; break; }
 }
 const sentryId = await until(a, () => [...window.snapfort.feature.army.buildings.values()].find((b) => b.kind === "sentry")?.i ?? null);
+// (A new army's shield is up round its base for five minutes, and no shot crosses it: down, for this.)
+await dev(a, { do: "shield", on: false });
 await until(a, (id) => window.snapfort.feature.army.buildings.get(id)?.d === 0, sentryId, 5000);
 const turned = [];
 for (const [dx, dz] of [[24, 0], [-17, 17]]) {

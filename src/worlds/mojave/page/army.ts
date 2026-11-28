@@ -621,6 +621,17 @@ export class ArmyView {
     }
   }
 
+  /**
+   * A shield touched: it shows itself for a moment, a bright patch where it was hit or run into and a ring round its
+   * whole width on the ground (it is otherwise not to be seen).
+   */
+  shields(sh: readonly number[], now: number): void {
+    for (let i = 0; i + 6 <= sh.length; i += 6) {
+      this.flashes.push({ x: sh[i]! / 10, y: sh[i + 1]! / 10, z: sh[i + 2]! / 10, start: now, ms: 450, size: 3.5, color: [0.55, 0.85, 1], ring: false });
+      this.flashes.push({ x: sh[i + 3]!, y: 0.6, z: sh[i + 4]!, start: now, ms: 650, size: sh[i + 5]!, color: [0.45, 0.8, 1], ring: true });
+    }
+  }
+
   /** Something destroyed: a burst of sparks, and it is gone. No wreck, nothing left lying. */
   private burst(x: number, y: number, z: number, size: number, color: [number, number, number], now: number): void {
     this.flashes.push({ x, y, z, start: now, ms: 260, size: size * 2.6, color: [1, 0.9, 0.7], ring: false });

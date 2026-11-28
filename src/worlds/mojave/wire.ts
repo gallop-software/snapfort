@@ -91,6 +91,8 @@ export type ToPage =
       p?: number[];
       /** Shells shot down: from x y z, to x y z (decimetres). */
       z?: number[];
+      /** Shields touched: where x y z (decimetres), and the shield's middle x, z and width (metres). */
+      sh?: number[];
       /** Fields whose contents changed: id, what is left. */
       f?: number[];
     }

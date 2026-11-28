@@ -973,6 +973,7 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
         }
         if (msg.p) army.pulses(msg.p, now, EMP.radius);
         if (msg.z) army.zaps(msg.z, now);
+        if (msg.sh) army.shields(msg.sh, now);
         if (msg.f) {
           for (let i = 0; i + 1 < msg.f.length; i += 2) {
             const f = army.fields.get(msg.f[i]!);

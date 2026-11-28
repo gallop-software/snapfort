@@ -503,6 +503,9 @@ function sendAll(room: Room): void {
     const zz: number[] = [];
     for (const zap of h.zaps) if (seesSpot(zap.to[0], zap.to[2])) zz.push(...zap.from.map(dm), ...zap.to.map(dm));
     if (zz.length) out.z = zz;
+    const sh: number[] = [];
+    for (const t of h.shields) if (seesSpot(t.at[0], t.at[2])) sh.push(dm(t.at[0]), dm(t.at[1]), dm(t.at[2]), Math.round(t.x), Math.round(t.z), Math.round(t.r));
+    if (sh.length) out.sh = sh;
     if (fields.length) out.f = fields;
     room.send(v.pid, out satisfies ToPage);
     w.perf.sent += u.length * 5 + s.length * 4 + 40;
@@ -657,6 +660,10 @@ function devMessage(room: Room, pid: string, g: General | null, msg: Record<stri
         tell(room, v);
       }
     }
+  } else if (msg.do === "shield") {
+    // (An army's shield down before its time, for checks of what happens round a base.)
+    const army = sim.generals[slot];
+    if (army) army.shield = null;
   } else if (msg.do === "rich") {
     g.lithium += 20_000;
     g.plasma += 20_000;

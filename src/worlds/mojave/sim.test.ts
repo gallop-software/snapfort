@@ -3,8 +3,8 @@ import { BuildState } from "../../game/buildState";
 import { CELL, LEVEL, THICK } from "../../game/constants";
 import type { MaterialId, Piece, PieceType, Rot } from "../../game/pieces";
 import type { Vec } from "../../game/trebuchet";
-import { buildingBox, BUILDINGS, PIECE_COST, ROUTED_WAIT, START_HAULERS, START_LITHIUM, UNITS, WALL_WEAR } from "./kit";
-import { STARTS } from "./map";
+import { buildingBox, BUILDINGS, OPEN_SITE, PIECE_COST, ROUTED_WAIT, SHIELD_RADIUS, SHIELD_TIME, START_HAULERS, START_LITHIUM, UNITS, WALL_WEAR } from "./kit";
+import { SITES, STARTS } from "./map";
 import { DT, emptyHappened, NEUTRAL, Sim, T_BUILDING, T_UNIT, type Host, type Unit } from "./sim";
 import { HALF_CELLS, world } from "./world";
 
@@ -1196,6 +1196,8 @@ describe("fighting", () => {
     const { sim, a, b, run } = twoSides();
     const core = [...sim.buildings.values()].find((x) => x.owner === b.slot && x.kind === "core")!;
     const c = sim.centreOf(core);
+    // (Its shield down: a new army's is up for its first five minutes.)
+    b.shield = null;
     const tanks = Array.from({ length: 10 }, (_, i) => sim.addUnit("tank", a.slot, c[0] + 40 + (i % 5) * 5, c[2] + Math.floor(i / 5) * 5));
     sim.command(a.slot, tanks.map((t) => t.id), { k: "attack", tk: T_BUILDING, id: core.id });
     for (let i = 0; i < 600 && !core.dead; i++) sim.tick();
@@ -1468,6 +1470,74 @@ describe("transports", () => {
   });
 });
 
+describe("a new army: where it begins, and its shield", () => {
+  it("begins on open ground: its own start when nothing of anyone's is near it, else another open start; with none open, by the Core with least round it", () => {
+    const { sim, general } = setup();
+    const a = general("pa", 0);
+    expect(a.start).toBe(0);
+    // Something of a's on start 1: whoever takes up colour 1 begins on another, open, start.
+    sim.addBuilding("relay", a.slot, STARTS[1]!.cx + 2, STARTS[1]!.cz, true);
+    const b = general("pb", 1);
+    expect(b.start).not.toBe(1);
+    const bCore = [...sim.buildings.values()].find((x) => x.owner === b.slot && x.kind === "core")!;
+    for (const x of sim.buildings.values()) if (x.owner !== b.slot) expect(Math.hypot(sim.centreOf(bCore)[0] - sim.centreOf(x)[0], sim.centreOf(bCore)[2] - sim.centreOf(x)[2])).toBeGreaterThan(OPEN_SITE - 5);
+    // Nothing open anywhere (a's Relays on every site): by the quietest Core, well clear of it.
+    for (const site of SITES) sim.addBuilding("relay", a.slot, site.cx + 3, site.cz + 3, true);
+    general("pc", 2);
+    const cCore = [...sim.buildings.values()].find((x) => x.owner === 2 && x.kind === "core")!;
+    expect(cCore).toBeTruthy();
+    for (const x of sim.buildings.values()) if (x.kind === "core" && x.owner !== 2) expect(Math.hypot(sim.centreOf(cCore)[0] - sim.centreOf(x)[0], sim.centreOf(cCore)[2] - sim.centreOf(x)[2])).toBeGreaterThan(OPEN_SITE - 5);
+  });
+
+  it("its shield: nothing of an enemy's walks in (it stops at the edge, and the shield shows), no shot crosses it either way, a shell bursts on it; after five minutes it is down", () => {
+    const { sim, general, run } = setup();
+    const a = general("pa", 0), b = general("pb", 4);
+    b.shield = null;
+    expect(a.shield).toBeTruthy();
+    const core = [...sim.buildings.values()].find((x) => x.owner === a.slot && x.kind === "core")!;
+    const c = sim.centreOf(core);
+    // Tanks of b's attack-moving from 100 m off to the ground right by a's Core.
+    const tanks = Array.from({ length: 4 }, (_, i) => sim.addUnit("tank", b.slot, c[0] + 100 + i * 5, c[2]));
+    sim.command(b.slot, tanks.map((t) => t.id), { k: "amove", x: c[0] + 12, z: c[2], l: 0 });
+    // A Trooper of a's inside by the edge, and a Hauler of b's just outside it, in its range.
+    const inside = sim.addUnit("trooper", a.slot, c[0] - SHIELD_RADIUS + 8, c[2]);
+    sim.command(a.slot, [inside.id], { k: "hold" });
+    const outside = sim.addUnit("hauler", b.slot, c[0] - SHIELD_RADIUS - 12, c[2]);
+    let shown = 0;
+    for (let i = 0; i < 300; i++) {
+      run(0.1);
+      shown += sim.happened.shields.length;
+      sim.happened = emptyHappened();
+    }
+    // At its edge, and no further.
+    for (const t of tanks) {
+      expect(Math.hypot(t.x - c[0], t.z - c[2])).toBeGreaterThan(SHIELD_RADIUS);
+      expect(Math.hypot(t.x - c[0], t.z - c[2])).toBeLessThan(SHIELD_RADIUS + 15);
+    }
+    expect(core.hp).toBe(BUILDINGS.core.hp);
+    expect(outside.hp).toBe(UNITS.hauler.hp);
+    expect(shown).toBeGreaterThan(0);
+    // A shell of b's coming down on the Core bursts on the shield.
+    sim.blast([c[0], 1, c[2]], 5, 500, b.slot, { air: false, ground: true, wear: 1 });
+    expect(core.hp).toBe(BUILDINGS.core.hp);
+    expect(sim.happened.shields.length).toBeGreaterThan(0);
+    // Five minutes on: down, and the Tanks (sent in again: they had stopped at its edge) get in.
+    run(SHIELD_TIME);
+    expect(a.shield).toBeNull();
+    sim.command(b.slot, tanks.map((t) => t.id), { k: "attack", tk: T_BUILDING, id: core.id });
+    run(30);
+    expect(core.hp).toBeLessThan(BUILDINGS.core.hp);
+  }, 60_000);
+
+  it("its shield is kept in a snapshot", () => {
+    const { sim, general, build } = setup();
+    const a = general("pa", 0);
+    const again = new Sim(build, world, fakeHost());
+    expect(again.restore(JSON.parse(JSON.stringify(sim.snapshot())))).toBe(true);
+    expect(again.generals[a.slot]!.shield).toEqual(a.shield);
+  });
+});
+
 describe("at full size", () => {
   it("1,700 units fighting take a few milliseconds a step", () => {
     const { sim } = setup();
@@ -1490,7 +1560,7 @@ describe("at full size", () => {
       const at = performance.now();
       sim.tick();
       times.push(performance.now() - at);
-      if (i % 50 === 0) sim.happened = { shots: [], tumbles: [], blasts: [], gone: [], pulses: [], zaps: [], notes: [] };
+      if (i % 50 === 0) sim.happened = emptyHappened();
     }
     times.sort((a, b) => a - b);
     const mean = times.reduce((a, b) => a + b, 0) / times.length;

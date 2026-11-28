@@ -1,6 +1,6 @@
 import { CELL } from "../../game/constants";
-import { BUILDINGS, COMPUTER, GUARD_RADIUS, MAX_SUPPLY, PIECE_COST, SHIELD_RADIUS, UNITS, UPGRADE_COST, UPGRADE_LEVELS, type BuildingKind, type UnitKind } from "./kit";
-import { mid, SITES, STARTS } from "./map";
+import { BUILDINGS, COMPUTER, GUARD_RADIUS, MAX_SUPPLY, PIECE_COST, UNITS, UPGRADE_COST, UPGRADE_LEVELS, type BuildingKind, type UnitKind } from "./kit";
+import { mid, SITES } from "./map";
 import { NEUTRAL, T_BUILDING, type Building, type General, type Sim, type Unit } from "./sim";
 
 /**
@@ -157,10 +157,11 @@ export class Computer {
     if (!home) {
       mind.out.clear();
       if (sim.routedFree(g)) {
-        // On its own start again, cleared of everything of anyone's (it gets its shield as it goes down: see Sim.addBuilding).
-        const s = STARTS[g.start]!;
-        sim.clearAround(slot, mid(s.cx), mid(s.cz), SHIELD_RADIUS);
-        const spot = sim.clearSpot(slot, "core", s.cx - 1, s.cz - 1);
+        // Somewhere safe: open ground, nothing of anyone else's near it; with nowhere open, its own start, cleared (see
+        // Sim.restartSite). Its shield goes up as its Core goes down (see Sim.addBuilding).
+        const at = sim.restartSite(slot);
+        g.start = at.start;
+        const spot = sim.clearSpot(slot, "core", at.cx - 1, at.cz - 1);
         if (spot) sim.orderBuilding(slot, "core", spot[0], spot[1]);
       }
       return;

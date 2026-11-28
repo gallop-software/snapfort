@@ -719,3 +719,9 @@ Checks: `sim.test.ts`: an attack-move past four enemy Troopers and a Relay stops
 
 Checks: `sim.test.ts`: begins on its own start when open, else another, and with nothing open by the quietest Core, never within 120 m of another army's things; the shield stops Tanks at its edge, no shot crosses it either way, a shell bursts on it, and after five minutes it is down and they get in; it is kept in a snapshot. `ai.test.ts`: the computer begins on its own start cleared of someone's Foundry and Trooper, behind its shield; routed, it begins again there, a Sentry of someone's by its start taken away, behind its shield; a newcomer is never begun within 120 m of anything of another army's.
 
+## Mojave: the computer restarts somewhere safe (user, 2026-11-28: "now fix pink restarting somewhere safe")
+
+- Begun, or beginning again after being routed, the computer now goes where a person's new army does: the first open site (`Sim.openSite`: its own start, then the other starts, then naturals and rich fields, with nothing of another army's within 120 m), its own things not counting against a site. Only with nowhere open does it go back to its own start, everything of anyone else's within 60 m taken away first (`Sim.restartSite`). It no longer comes back beside the turrets that beat it (live that night: its Core by a long row of Blue's Sentries). Its shield goes up as its Core goes down, as before.
+
+Checks: `ai.test.ts`: begun with someone's Foundry on its start, it begins elsewhere on open ground (the Foundry stands), behind its shield; with nowhere open, on its own start, the Foundry taken away; routed with someone's Sentry by its start, it begins again on open ground and the Sentry stands. Unit tests all pass; the 1,700-unit test 17.9 ms a step.
+

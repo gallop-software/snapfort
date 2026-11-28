@@ -454,14 +454,9 @@ export class Sim {
     };
     // (In place before its spot is chosen: where it may build is asked as its own.)
     this.generals[slot] = g;
-    // The computer begins on its own start, clearing it of everything of anyone's (user, 2026-11-28); a person's army on
-    // open ground: see opening.
-    let at: { start: number; cx: number; cz: number };
-    if (ai) {
-      const s = STARTS[slot]!;
-      this.clearAround(slot, mid(s.cx), mid(s.cz), SHIELD_RADIUS);
-      at = { start: slot, cx: s.cx, cz: s.cz };
-    } else at = this.opening(slot);
+    // On open ground (see opening): a person's army, with nowhere open, by the quietest Core; the computer, with nowhere
+    // open, on its own start, cleared of everything of anyone's (see restartSite).
+    const at = ai ? this.restartSite(slot) : this.opening(slot);
     g.start = at.start;
     // (On its spot, or the nearest clear ground: never on top of what someone has built there.)
     const [cx, cz] = this.clearSpot(slot, "core", at.cx - 1, at.cz - 1) ?? [at.cx - 1, at.cz - 1];
@@ -484,22 +479,13 @@ export class Sim {
    * (`start`: the start it belongs to, or the nearest.)
    */
   private opening(slot: number): { start: number; cx: number; cz: number } {
-    const nearestStart = (cx: number, cz: number) => {
-      let best = 0, bestD = Infinity;
-      STARTS.forEach((s, i) => {
-        const d = Math.hypot(s.cx - cx, s.cz - cz);
-        if (d < bestD) {
-          bestD = d;
-          best = i;
-        }
-      });
-      return best;
-    };
-    // Everything of every army's, once (pieces nobody holds any more count for nothing).
-    const things: [number, number][] = [];
-    for (const b of this.buildings.values()) if (!b.dead) things.push([this.centreOf(b)[0], this.centreOf(b)[2]]);
-    for (const u of this.units) if (!u.dead && !u.inside && u.owner !== NEUTRAL) things.push([u.x, u.z]);
-    for (const p of this.build.all()) if (this.ownerOfPiece(p.id) !== NO_OWNER) things.push([(p.x + 0.5) * CELL, (p.z + 0.5) * CELL]);
+    return this.openSite(slot) ?? this.byQuietest(slot);
+  }
+
+  /** The first open site for an army (see opening), or null when nothing is open anywhere. Its own things do not count against a site. */
+  private openSite(slot: number): { start: number; cx: number; cz: number } | null {
+    // (Pieces nobody holds any more count for nothing.)
+    const things = this.thingsOfOthers(slot);
     const open = (cx: number, cz: number) => !things.some(([x, z]) => Math.hypot(x - mid(cx), z - mid(cz)) < OPEN_SITE) && !!this.clearSpot(slot, "core", cx - 1, cz - 1, 6);
     const own = STARTS[slot] ?? STARTS[0]!;
     const sites = [
@@ -507,8 +493,26 @@ export class Sim {
       ...STARTS.filter((_, i) => i !== slot).map((s) => ({ cx: s.cx, cz: s.cz })),
       ...SITES.filter((x) => x.kind !== "main").map((x) => ({ cx: x.cx, cz: x.cz })).sort((a, b) => Math.hypot(a.cx - own.cx, a.cz - own.cz) - Math.hypot(b.cx - own.cx, b.cz - own.cz)),
     ];
-    for (const site of sites) if (open(site.cx, site.cz)) return { start: nearestStart(site.cx, site.cz), ...site };
-    // Nowhere open: by the Core with the least round it, on the side with the least.
+    for (const site of sites) if (open(site.cx, site.cz)) return { start: nearestStartTo(site.cx, site.cz), ...site };
+    return null;
+  }
+
+  /** Where every other army has something (a building, a unit, a piece it holds), m. */
+  private thingsOfOthers(slot: number): [number, number][] {
+    const things: [number, number][] = [];
+    for (const b of this.buildings.values()) if (!b.dead && b.owner !== slot) things.push([this.centreOf(b)[0], this.centreOf(b)[2]]);
+    for (const u of this.units) if (!u.dead && !u.inside && u.owner !== NEUTRAL && u.owner !== slot) things.push([u.x, u.z]);
+    for (const p of this.build.all()) {
+      const whose = this.ownerOfPiece(p.id);
+      if (whose !== NO_OWNER && whose !== slot) things.push([(p.x + 0.5) * CELL, (p.z + 0.5) * CELL]);
+    }
+    return things;
+  }
+
+  /** Nowhere open: by the Core with the least round it, on the side with the least. */
+  private byQuietest(slot: number): { start: number; cx: number; cz: number } {
+    const own = STARTS[slot] ?? STARTS[0]!;
+    const things = this.thingsOfOthers(slot);
     let quiet: Building | null = null, fewest = Infinity;
     for (const b of this.buildings.values()) {
       if (b.dead || b.kind !== "core") continue;
@@ -533,7 +537,21 @@ export class Sim {
       }
     }
     const [cx, cz] = spot ?? [own.cx, own.cz];
-    return { start: nearestStart(cx, cz), cx, cz };
+    return { start: nearestStartTo(cx, cz), cx, cz };
+  }
+
+  /**
+   * Where the computer begins, or begins again after being routed (user, 2026-11-28: "fix pink restarting somewhere
+   * safe"): the first open site (see opening: nothing of another army's within OPEN_SITE); with none open anywhere, its
+   * own start, everything of anyone else's within SHIELD_RADIUS of it taken away first. (It gets its shield as its Core
+   * goes down.)
+   */
+  restartSite(slot: number): { start: number; cx: number; cz: number } {
+    const open = this.openSite(slot);
+    if (open) return open;
+    const s = STARTS[slot]!;
+    this.clearAround(slot, mid(s.cx), mid(s.cz), SHIELD_RADIUS);
+    return { start: slot, cx: s.cx, cz: s.cz };
   }
 
   /** The computer beginning (or beginning again) on its start: everything of anyone else's this near the spot is taken away. */
@@ -3026,5 +3044,17 @@ export function stamp(grid: Uint8Array, x: number, z: number, range: number): vo
 }
 
 const xz = (v: Vec): [number, number] => [v[0], v[2]];
+/** The start nearest a cell. */
+const nearestStartTo = (cx: number, cz: number): number => {
+  let best = 0, bestD = Infinity;
+  STARTS.forEach((s, i) => {
+    const d = Math.hypot(s.cx - cx, s.cz - cz);
+    if (d < bestD) {
+      bestD = d;
+      best = i;
+    }
+  });
+  return best;
+};
 const armyName = (slot: number, ai: boolean) => (ai ? "Computer" : `${ARMY_COLOR_NAMES[slot % ARMY_COLOR_NAMES.length]!} army`);
 const article = (label: string) => (/^[aeiou]/i.test(label) ? `an ${label}` : `a ${label}`);

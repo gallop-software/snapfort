@@ -63,24 +63,30 @@ describe("the computer", () => {
     expect(sim.generals.filter((g) => g).map((g) => g!.slot)).toEqual([0, COMPUTER]);
   });
 
-  it("is begun on its own start, cleared of everything of anyone's there, behind its shield", () => {
+  it("is begun somewhere safe: on open ground (someone's Foundry on its start: elsewhere), behind its shield; with nowhere open, on its start, cleared", () => {
     const build = new BuildState();
     build.halfCells = HALF_CELLS;
     const removed: string[] = [];
     const sim = new Sim(build, world, { positionOf: () => null, wear: () => {}, removePieces: (ids) => void removed.push(...ids) });
     sim.serve("p", 0, "tab-of-p");
-    // Someone's Foundry right where the computer's Core would go, and a Trooper of theirs by it.
+    // Someone's Foundry right where the computer's Core would go.
     const s = STARTS[COMPUTER]!;
     const theirs = sim.addBuilding("foundry", 0, s.cx - 1, s.cz - 1, true);
-    const trooper = sim.addUnit("trooper", 0, (s.cx + 4) * 5, s.cz * 5);
     sim.computerOn = true;
     sim.keepComputer();
-    const core = [...sim.buildings.values()].find((b) => b.owner === COMPUTER && b.kind === "core")!;
-    expect(core).toBeTruthy();
-    expect(Math.hypot(core.cx - (s.cx - 1), core.cz - (s.cz - 1))).toBeLessThan(2);
-    expect(theirs.dead).toBe(true);
-    expect(trooper.dead).toBe(true);
+    const core = () => [...sim.buildings.values()].find((b) => b.owner === COMPUTER && b.kind === "core")!;
+    expect(core()).toBeTruthy();
+    expect(theirs.dead).toBe(false);
+    for (const b of sim.buildings.values()) if (b.owner !== COMPUTER) expect(Math.hypot(sim.centreOf(core())[0] - sim.centreOf(b)[0], sim.centreOf(core())[2] - sim.centreOf(b)[2])).toBeGreaterThan(OPEN_SITE - 5);
     expect(sim.generals[COMPUTER]!.shield).toBeTruthy();
+    // Nowhere open (the person's Relays on every site): on its own start, and what was there is taken away.
+    sim.computerOn = false;
+    sim.keepComputer();
+    for (const site of SITES) if (Math.hypot(site.cx - s.cx, site.cz - s.cz) > 1) sim.addBuilding("relay", 0, site.cx + 3, site.cz + 3, true);
+    sim.computerOn = true;
+    sim.keepComputer();
+    expect(Math.hypot(core().cx - (s.cx - 1), core().cz - (s.cz - 1))).toBeLessThan(2);
+    expect(theirs.dead).toBe(true);
   });
 
   it("booms first: a new base as fast as it can save for one, every base its turrets at once, by the same rules (nothing on top of anything, turrets by its own Cores)", () => {
@@ -308,7 +314,7 @@ describe("the computer", () => {
     expect(theirs(COMPUTER).buildings.length).toBeGreaterThan(3);
   }, 60_000);
 
-  it("routed, it begins again with a new Core where it started, cleared of anyone's turret there, and behind its shield", () => {
+  it("routed, it begins again somewhere safe: not by someone's turret at its start, but on open ground, behind its shield", () => {
     const { sim, run, theirs } = setup(0);
     run(10);
     // Someone's Sentry right by its start.
@@ -320,8 +326,9 @@ describe("the computer", () => {
     run(ROUTED_WAIT + 4);
     const cores = theirs(COMPUTER).buildings.filter((b) => b.kind === "core");
     expect(cores).toHaveLength(1);
-    expect(Math.hypot(cores[0]!.cx - (STARTS[COMPUTER]!.cx - 1), cores[0]!.cz - (STARTS[COMPUTER]!.cz - 1))).toBeLessThan(3);
-    expect(turret.dead).toBe(true);
+    // Not back by the turret: on ground with nothing of anyone else's near it.
+    expect(turret.dead).toBe(false);
+    for (const b of sim.buildings.values()) if (b.owner !== COMPUTER) expect(Math.hypot(sim.centreOf(cores[0]!)[0] - sim.centreOf(b)[0], sim.centreOf(cores[0]!)[2] - sim.centreOf(b)[2])).toBeGreaterThan(OPEN_SITE - 5);
     expect(sim.generals[COMPUTER]!.shield).toBeTruthy();
     run(40);
     expect(theirs(COMPUTER).units.filter((u) => u.kind === "hauler").length).toBeGreaterThan(0);

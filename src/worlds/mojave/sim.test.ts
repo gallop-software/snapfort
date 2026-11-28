@@ -562,33 +562,38 @@ describe("units do as they are told, and shoot whatever is in range", () => {
     for (const u of red.filter((u) => !u.dead)) expect(Math.hypot(u.x - OPEN[0], u.z - OPEN[1] - 45)).toBeLessThan(14);
   });
 
-  it("an attack-move never stops: it shoots what it passes, never turns aside for it, and gets there", () => {
+  it("an attack-move stops at the edge of range to destroy what it meets, never turning aside for it, then goes on and gets there", () => {
     const { sim, a, b, run } = twoSides();
     const X = OPEN[0], Z = OPEN[1];
     const red: Unit[] = [];
     for (let i = 0; i < 8; i++) red.push(sim.addUnit("trooper", a.slot, X + (i % 4) * 2.2, Z + Math.floor(i / 4) * 2.2));
     for (let i = 0; i < 2; i++) red.push(sim.addUnit("tank", a.slot, X + i * 5, Z - 6));
-    // Enemies standing beside the way, in range of it, and a building of theirs.
+    for (const u of red) u.hp = 1e6;
+    // Enemies standing beside the way, and a building of theirs on the other side.
     const blue = Array.from({ length: 4 }, (_, i) => sim.addUnit("trooper", b.slot, X + 22, Z + 30 + i * 12));
-    for (const u of blue) u.hp = 1e6;
     sim.command(b.slot, blue.map((u) => u.id), { k: "hold" });
     const relay = sim.addBuilding("relay", b.slot, Math.floor((X - 24) / CELL), Math.floor((Z + 50) / CELL), true);
     sim.command(a.slot, red.map((u) => u.id), { k: "amove", x: X + 3, z: Z + 110, l: 0 });
-    let widest = 0;
-    const fired = new Set<number>();
-    watchShots(sim, (s) => {
-      run(s);
-      for (const shot of sim.happened.shots) if (shot.by && red.some((u) => u.id === shot.by && u.order.k === "amove")) fired.add(shot.by);
-      for (const u of red) if (!u.dead) widest = Math.max(widest, Math.abs(u.x - X - 3));
-    })(22);
-    // They shot on the way (the relay too) ...
-    expect(fired.size).toBeGreaterThanOrEqual(7);
-    expect(relay.hp).toBeLessThan(BUILDINGS.relay.hp);
-    // ... never went off toward what they shot ...
+    let widest = 0, nearest = Infinity, halted = 0;
+    for (let i = 0; i < 600 && !(blue.every((u) => u.dead) && relay.dead); i++) {
+      const before = red.map((u) => [u.x, u.z]);
+      run(0.1);
+      for (const [k, u] of red.entries()) {
+        widest = Math.max(widest, Math.abs(u.x - X - 3));
+        for (const e of blue) if (!e.dead) nearest = Math.min(nearest, Math.hypot(u.x - e.x, u.z - e.z));
+        if (u.kind === "trooper" && blue.some((e) => !e.dead && Math.hypot(u.x - e.x, u.z - e.z) < UNITS.trooper.weapon!.range - 1) && Math.hypot(u.x - before[k]![0]!, u.z - before[k]![1]!) < 0.15) halted++;
+      }
+    }
+    // Everything it met is destroyed, from as far off as they could shoot: they stopped for it (not walked on by) ...
+    expect(blue.every((u) => u.dead)).toBe(true);
+    expect(relay.dead).toBe(true);
+    expect(halted).toBeGreaterThan(20);
+    expect(nearest).toBeGreaterThan(UNITS.trooper.weapon!.range - 10);
+    // ... never going off toward any of it ...
     expect(widest).toBeLessThan(14);
-    // ... and are there (the slowest walks it in about 16 s), with the enemy still standing: they did not stop for it.
-    expect(blue.every((u) => !u.dead)).toBe(true);
-    for (const u of red.filter((u) => !u.dead)) {
+    // ... and then on to the spot.
+    run(30);
+    for (const u of red) {
       expect(Math.hypot(u.x - X - 3, u.z - Z - 110)).toBeLessThan(14);
       expect(u.order.k).toBe("stop");
     }
@@ -911,7 +916,8 @@ describe("units do as they are told, and shoot whatever is in range", () => {
     const target = sim.addUnit("tank", b.slot, OPEN[0] + 25, OPEN[1] + 25);
     target.hp = 1e9;
     sim.command(b.slot, [target.id], { k: "hold" });
-    sim.command(a.slot, [tank.id], { k: "amove", x: OPEN[0], z: OPEN[1] + 60, l: 0 });
+    // (A plain move: it shoots as it drives past.)
+    sim.command(a.slot, [tank.id], { k: "move", x: OPEN[0], z: OPEN[1] + 60, l: 0 });
     let apart = 0;
     for (let i = 0; i < 40; i++) {
       run(0.1);
@@ -941,19 +947,28 @@ describe("fighting", () => {
     expect(sim.happened.gone.filter((g) => g.unit && !g.left).length).toBeGreaterThanOrEqual(3);
   });
 
-  it("a plain move and an attack-move alike go on past the enemy, shooting as they go", () => {
+  it("a plain move goes on past the enemy, shooting as it goes; an attack-move stops at the edge of range to destroy it, then goes on", () => {
     const { sim, a, run } = twoSides();
     const mover = sim.addUnit("tank", a.slot, OPEN[0], OPEN[1]);
     const fighter = sim.addUnit("tank", a.slot, OPEN[0] + 60, OPEN[1]);
-    const t1 = sim.addUnit("hauler", NEUTRAL, OPEN[0], OPEN[1] + 30);
-    const t2 = sim.addUnit("hauler", NEUTRAL, OPEN[0] + 60, OPEN[1] + 30);
-    sim.command(a.slot, [mover.id], { k: "move", x: OPEN[0], z: OPEN[1] + 90, l: 0 });
-    sim.command(a.slot, [fighter.id], { k: "amove", x: OPEN[0] + 60, z: OPEN[1] + 90, l: 0 });
-    run(14);
-    expect(t1.hp).toBeLessThan(UNITS.hauler.hp);
+    // (Each 50 m ahead: out of a Tank's 36 to begin with.)
+    const t1 = sim.addUnit("hauler", NEUTRAL, OPEN[0], OPEN[1] + 50);
+    const t2 = sim.addUnit("hauler", NEUTRAL, OPEN[0] + 60, OPEN[1] + 50);
+    t1.hp = 1e6;
+    sim.command(a.slot, [mover.id], { k: "move", x: OPEN[0], z: OPEN[1] + 110, l: 0 });
+    sim.command(a.slot, [fighter.id], { k: "amove", x: OPEN[0] + 60, z: OPEN[1] + 110, l: 0 });
+    let nearest = Infinity;
+    for (let i = 0; i < 250; i++) {
+      run(0.1);
+      if (!t2.dead) nearest = Math.min(nearest, Math.hypot(fighter.x - t2.x, fighter.z - t2.z));
+    }
+    // The mover shot what it passed (that one cannot be killed) and went on without stopping.
+    expect(t1.hp).toBeLessThan(1e6);
+    expect(mover.z).toBeGreaterThan(OPEN[1] + 100);
+    // The attack-mover stopped as far off as it could shoot, destroyed it, and went on.
     expect(t2.dead).toBe(true);
-    expect(mover.z).toBeGreaterThan(OPEN[1] + 80);
-    expect(fighter.z).toBeGreaterThan(OPEN[1] + 80);
+    expect(nearest).toBeGreaterThan(UNITS.tank.weapon!.range - 4);
+    expect(fighter.z).toBeGreaterThan(OPEN[1] + 100);
   });
 
   it("a blast throws units: they tumble away, lie a moment, and get up", () => {

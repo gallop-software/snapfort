@@ -699,3 +699,12 @@ Checks: `ai.test.ts`: every turret on a tower of its own, every guarded base rin
 - Only Tank against Sentry changes much: an even fight now (one on one, the Sentry wins). Troopers and Scouts were outranged already; artillery and Titans still outrange a Sentry on the ground.
 
 Checks: `sim.test.ts`: a Tank told to attack a Sentry stops at the edge of its range and is hit there; a Sentry on the ground does not reach a Tank 45 m off, and the same Sentry up on a floor does. Both fail under the old rule.
+
+## Mojave: an attack-move stops at the edge of range too (user, 2026-11-28: "when I attack a spot on the ground, it tries to move to that spot first and doesn't consider the enemies around it when it should be following the same rule of identifying any enemies and shooting them at farthest range to keep safe"; and, of Move: "leave move as it is. retreating is important")
+
+- An attack-move (F, then a click on the ground) now works as an attack on a thing does: the moment anything of the enemy's is in a unit's range it stops there, as far off as it can fight from, destroys everything in range (units and buildings first, then the enemy's walls, floors and ramps), and goes on; it is over once it stands on its spot with nothing left in range. It still breaks through the enemy's walls on its way. This replaces "an attack-move never stops" (2026-11-27).
+- A plain Move is as it was: it shoots on the move at whatever comes within range and never stops or turns aside, so a general can always pull units out of a fight (and the computer's waves turn for home with one).
+- The computer's waves, its defence and its gathering use attack-moves, so they now stop at the edge of range for what they meet too.
+
+Checks: `sim.test.ts`: an attack-move past four enemy Troopers and a Relay stops for each at the edge of range, destroys them all without turning aside, then stands on its spot; a plain Move drives past a target it cannot kill, shooting, without stopping, while an attack-move beside it stops at the edge of a Tank's range, destroys its target, and goes on; a tank's gun turns apart from its hull on a plain Move. Unit tests all pass; the 1,700-unit test 16.2 ms a step (fewer pile into the middle now: they stop to fight on the way).
+

@@ -1450,14 +1450,15 @@ export class Sim {
         u.linger = 0;
       }
     }
-    // Attacking or patrolling: the moment something of the enemy's is in range (its target first), it stops where it is,
-    // as far off as it can fight from, and destroys everything in range; then on along its way. An attack is over only
-    // once it stands where its target was, with nothing left in range. Neither ever leaves the way to go after anything.
-    const halts = order.k === "attack" || order.k === "patrol";
+    // Attacking (a thing, or a spot on the ground) or patrolling: the moment something of the enemy's is in range (an
+    // attack's target first), it stops where it is, as far off as it can fight from, and destroys everything in range;
+    // then on along its way. An attack is over only once it stands where its target was (or on its spot), with nothing
+    // left in range. None ever leaves the way to go after anything. (A plain Move never stops: see below.)
+    const halts = order.k === "attack" || order.k === "amove" || order.k === "patrol";
     if (halts && w && this.fight(u, def, w, i, false) === "fire") return;
     if (!u.goal) return this.done(u);
-    // On the move (and an attack-move): it shoots as it goes at whatever comes within its range, never stopping or
-    // turning aside for it. Artillery cannot fire on the move.
+    // A plain Move: it shoots as it goes at whatever comes within its range, never stopping or turning aside for it (so
+    // a general can always pull units out of a fight). Artillery cannot fire on the move.
     if (!halts) {
       if (w && !def.deploy) this.fight(u, def, w, i, true);
       else this.drop(u);

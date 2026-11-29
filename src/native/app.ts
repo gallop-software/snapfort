@@ -1,6 +1,8 @@
+import { App } from "@capacitor/app";
 import { WebView } from "@capacitor/core";
 import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
 import { Preferences } from "@capacitor/preferences";
+import { APP_LINK_EVENT, APP_LINK_KEY, appLink } from "../net/appLinks";
 import { pageBuild } from "../net/client";
 import { LIVE_SITE } from "../net/site";
 import { worldOf } from "../worlds";
@@ -77,6 +79,24 @@ export function backToWorld(): boolean {
     return true;
   } catch {
     return false;
+  }
+}
+
+/**
+ * A link in one of our emails opened the app (or came to it while it was
+ * open): kept for the game's store to take up, also across the page being
+ * replaced by an update as the app opens.
+ */
+export async function listenForLinks(): Promise<void> {
+  try {
+    await App.addListener("appUrlOpen", ({ url }) => {
+      const link = appLink(url);
+      if (!link) return;
+      sessionStorage.setItem(APP_LINK_KEY, link);
+      window.dispatchEvent(new Event(APP_LINK_EVENT));
+    });
+  } catch {
+    // An app from before it had links: the key can still be typed in.
   }
 }
 

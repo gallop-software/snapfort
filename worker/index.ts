@@ -2,6 +2,7 @@ import type { Environment } from "../src/game/environments";
 import { DEFAULT_WORLD, worldAtPath, worldOf, WORLDS } from "../src/worlds";
 import { cleanKey } from "../src/net/keys";
 import { BUILD_ID } from "../src/net/protocol";
+import { APP_LINKS, APP_LINKS_PATH } from "../src/net/appLinks";
 import { isAppOrigin } from "../src/net/appOrigins";
 import { ban, overview } from "./admin";
 import { cleanUid } from "../src/net/moderation";
@@ -32,6 +33,8 @@ export default {
       if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("Expected a WebSocket", { status: 426 });
       return forward(world(env, request), request);
     }
+    // Which links open the iPhone and iPad app: Apple asks for this, not players.
+    if (url.pathname === APP_LINKS_PATH) return Response.json(APP_LINKS, { headers: { "Cache-Control": "public, max-age=3600" } });
     if (url.pathname.startsWith("/api/")) {
       // (A browser asks first whether the app's page may send JSON here.)
       if (request.method === "OPTIONS") return forApp(request, new Response(null, { status: 204, headers: { Allow: "GET, POST" } }));

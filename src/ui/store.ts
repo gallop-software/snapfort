@@ -1,6 +1,7 @@
 import { saidName } from "../game/environments";
 import { worldAtPath } from "../worlds";
 import { cleanKey } from "../net/keys";
+import { APP_LINK_EVENT, APP_LINK_KEY, isAppleTouch, openInApp } from "../net/appLinks";
 import { inApp, site } from "../net/site";
 
 /** Where the key is kept in this browser. */
@@ -119,6 +120,8 @@ export class Store {
 
   /** Learns what the server sells, checks a saved key, and finishes a purchase coming back from Stripe. */
   async init(): Promise<void> {
+    // The app shows no prices, not even those written in the page, however long the server takes to answer.
+    if (inApp) this.render();
     try {
       const store = (await (await fetch(site("/api/store"))).json()) as { ready: boolean; live: boolean };
       this.ready = store.ready;
@@ -130,7 +133,8 @@ export class Store {
     const paid = params.get("paid");
     // A link from an email opened in a tab already showing SnapFort only changes the part after
     // the #, which does not reload the page: read it then too.
-    window.addEventListener("hashchange", () => void this.fromLink().then(() => this.render()));
+    // (And a link from an email opening the app, which may be playing already.)
+    for (const came of ["hashchange", APP_LINK_EVENT]) window.addEventListener(came, () => void this.fromLink().then(() => this.render()));
     if (paid) {
       // Tidy the address, so a reload does not claim again.
       params.delete("paid");
@@ -159,11 +163,16 @@ export class Store {
    * server's logs; wiped from the address at once. True when there was one.
    */
   private async fromLink(): Promise<boolean> {
-    const hash = new URLSearchParams(location.hash.slice(1));
+    let part = location.hash.slice(1);
+    if (inApp) {
+      part = sessionStorage.getItem(APP_LINK_KEY) ?? "";
+      sessionStorage.removeItem(APP_LINK_KEY);
+    }
+    const hash = new URLSearchParams(part);
     const linkKey = hash.get("key");
     const replace = hash.get("replace");
     if (!linkKey && !replace) return false;
-    history.replaceState(null, "", `${location.pathname}${location.search}`);
+    if (!inApp) history.replaceState(null, "", `${location.pathname}${location.search}`);
     if (replace) {
       await this.confirmReplace(replace);
       return true;
@@ -172,9 +181,19 @@ export class Store {
     const seats = key ? await this.check(key) : 0;
     if (key && seats) {
       this.own(key, seats);
+      this.offerApp(key);
       this.onNotice("Unlocked on this device: the Full Game is yours here");
     } else this.onNotice("That link's key no longer works. Ask for a new link in Settings.");
     return true;
+  }
+
+  /** A link from an email opened the website on an iPhone or iPad: a way on to the app, which may be what they meant to unlock. */
+  private offerApp(key: string): void {
+    if (inApp || !isAppleTouch(navigator.userAgent, navigator.maxTouchPoints)) return;
+    for (const link of document.querySelectorAll<HTMLAnchorElement>(".open-app")) {
+      link.href = openInApp(location.hostname, key);
+      link.hidden = false;
+    }
   }
 
   /** "Replace my key": a link goes to the buyer's email; nothing changes until it is tapped. */
@@ -204,6 +223,7 @@ export class Store {
         return;
       }
       this.own(data.key, data.seats ?? 1);
+      this.offerApp(data.key);
       this.onNotice("Done: you have a new key, and the old one no longer works");
     } catch {
       this.onNotice("Could not replace the key. Check your connection and try again.");
@@ -277,7 +297,11 @@ export class Store {
       const response = await fetch(site("/api/lost"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: address }) });
       if (!response.ok) return this.say(((await response.json()) as { error?: string }).error ?? "Could not send it. Try again in a moment.", true);
       this.showLost(false);
-      this.say("If that email bought the Full Game, a link is on its way: open it on this device and tap the button. (Check spam too.)");
+      this.say(
+        inApp
+          ? "If that email bought the Full Game, a link is on its way: tap its button on this device, or copy the key from it into here. (Check spam too.)"
+          : "If that email bought the Full Game, a link is on its way: open it on this device and tap the button. (Check spam too.)",
+      );
     } catch {
       this.say("Could not send it. Check your connection and try again.", true);
     }

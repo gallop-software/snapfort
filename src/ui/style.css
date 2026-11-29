@@ -732,6 +732,7 @@ body.touch #toast { max-width: 70vw; white-space: normal; text-align: center; }
     font-weight: 800;
     text-align: center;
   }
+  body.touch #rotate .open-app:not([hidden]) { display: block; width: max-content; margin: 22px auto 0; padding: 12px 22px; border-radius: 14px; background: var(--teal); color: #fff; font-size: 16px; text-decoration: none; }
   body.touch #rotate svg { display: block; width: 72px; height: 72px; margin: 0 auto 16px; fill: none; stroke: var(--coral); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 }
 

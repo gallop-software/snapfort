@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decide, MIN_SHELL, readManifest, shellOf, type BundleManifest } from "../src/native/bundle";
+import { APP_LINKS, appLink, isAppleTouch, openInApp } from "../src/net/appLinks";
 import { isAppOrigin } from "../src/net/appOrigins";
 import { siteSocket, site } from "../src/net/site";
 
@@ -44,5 +45,31 @@ describe("the game's server", () => {
   it("outside the app, paths stay this site's own", () => {
     expect(site("/api/store")).toBe("/api/store");
     expect(typeof siteSocket).toBe("function");
+  });
+});
+
+describe("links that open the app", () => {
+  it("are our emails' links, and nothing else", () => {
+    expect(appLink("https://snapfort.io/moon#key=SNAP-AAAA-BBBB-CCCC")).toBe("key=SNAP-AAAA-BBBB-CCCC");
+    expect(appLink("https://www.snapfort.io/#replace=" + "a".repeat(48))).toBe("replace=" + "a".repeat(48));
+    for (const other of ["https://snapfort.io/", "https://snapfort.io/moon", "https://snapfort.io/#key=", "https://snapfort.io/?key=SNAP", "http://snapfort.io/#key=A", "https://snapfort.io.evil.com/#key=A", "https://evil.com/#key=A", "https://snapfort.io:8443/#key=A", "snapfort://x#key=A", "", "x", `https://snapfort.io/#key=${"A".repeat(400)}`]) expect(appLink(other)).toBeNull();
+  });
+
+  it("are the ones Apple is told of", () => {
+    expect(APP_LINKS.applinks.details[0]!.appIDs).toEqual(["YAJM57HB8L.io.snapfort.app"]);
+    expect(APP_LINKS.applinks.details[0]!.components).toEqual([{ "#": "key=*" }, { "#": "replace=*" }]);
+  });
+
+  it("the website's way on to the app goes to the other address, with the key", () => {
+    expect(openInApp("snapfort.io", "SNAP-AAAA-BBBB-CCCC")).toBe("https://www.snapfort.io/#key=SNAP-AAAA-BBBB-CCCC");
+    expect(openInApp("www.snapfort.io", "SNAP-AAAA-BBBB-CCCC")).toBe("https://snapfort.io/#key=SNAP-AAAA-BBBB-CCCC");
+    for (const host of ["snapfort.io", "www.snapfort.io"]) expect(appLink(openInApp(host, "SNAP-AAAA-BBBB-CCCC"))).toBe("key=SNAP-AAAA-BBBB-CCCC");
+  });
+
+  it("is offered on iPhones and iPads only", () => {
+    expect(isAppleTouch("Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X)", 5)).toBe(true);
+    expect(isAppleTouch("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 5)).toBe(true);
+    expect(isAppleTouch("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 0)).toBe(false);
+    expect(isAppleTouch("Mozilla/5.0 (Linux; Android 16)", 5)).toBe(false);
   });
 });

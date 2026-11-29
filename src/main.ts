@@ -10,6 +10,7 @@ async function bootApp(): Promise<boolean> {
   document.body.classList.add("app");
   const app = await import("./native/app");
   await app.restoreStorage();
+  await app.listenForLinks();
   if (app.backToWorld()) return true;
   app.pointLinksAtSite();
   return app.updateOnOpening((text) => {

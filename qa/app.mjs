@@ -82,14 +82,23 @@ async function install(label, shipped, options = {}) {
     }
     throw new Error(`${plugin}.${method} is not faked`);
   });
+  if (options.link) await context.addInitScript(`window.__qaLink = ${JSON.stringify(options.link)};`);
   await context.addInitScript(() => {
     // As the app's own bridge introduces itself to the page.
-    const methods = { Filesystem: ["writeFile", "rmdir", "getUri", "readdir"], Preferences: ["get", "set", "remove"], WebView: ["getServerBasePath", "setServerBasePath", "persistServerBasePath"] };
+    const listeners = [];
+    const held = [];
+    // A link from outside: given to the page's listener, or held until it has one (as the App plugin does).
+    window.__openLink = (url) => (listeners.length ? listeners.forEach((f) => f({ url })) : held.push(url));
+    if (sessionStorage.getItem("qa.link") === null && window.__qaLink) { sessionStorage.setItem("qa.link", "1"); held.push(window.__qaLink); }
+    const methods = { App: ["addListener", "removeListener"], Filesystem: ["writeFile", "rmdir", "getUri", "readdir"], Preferences: ["get", "set", "remove"], WebView: ["getServerBasePath", "setServerBasePath", "persistServerBasePath"] };
     window.webkit = { messageHandlers: { bridge: { postMessage() {} } } };
     window.Capacitor = {
-      PluginHeaders: Object.entries(methods).map(([name, list]) => ({ name, methods: list.map((m) => ({ name: m, rtype: "promise" })) })),
+      PluginHeaders: Object.entries(methods).map(([name, list]) => ({ name, methods: list.map((m) => ({ name: m, rtype: m === "addListener" ? "callback" : "promise" })) })),
       nativePromise: (name, method, args) => window.__native(name, method, args),
-      nativeCallback: () => {},
+      nativeCallback: (name, method, args, callback) => {
+        if (method === "addListener") { listeners.push(callback); setTimeout(() => held.splice(0).forEach((url) => callback({ url })), 0); }
+        return "cb1";
+      },
     };
   });
   const page = (app.page = await context.newPage());
@@ -157,7 +166,7 @@ await wait(800);
 await shot(a, "play");
 check("asks snapfort.io for what is online and for sale", a.api.includes("/api/store") && a.api.includes("/api/worlds"));
 check("nothing fetched again when it is the latest", a.got.length === 0 && a.switched === 0);
-check("the terms open on the site", (await a.page.getAttribute("#menu-links a", "href")) === "https://snapfort.io/terms");
+check("the terms open on the site", (await a.page.getAttribute("#menu-links a:not(.open-app)", "href")) === "https://snapfort.io/terms");
 await wait(3500);
 check("the app keeps its own copy of the player's device and name", a.prefs.has("snapfort.device") && a.prefs.has("snapfort.identity"));
 for (const path of ["/moon", "/mars", "/mojave"]) {
@@ -167,6 +176,8 @@ for (const path of ["/moon", "/mars", "/mojave"]) {
   check(`${path} opens and joins`, (await a.joined()) && a.sockets[0] === path.slice(1), String(a.sockets));
   await shot(a, path.slice(1));
 }
+// (With the server not answering about what is for sale, so this is what the page shows before it does.)
+await a.page.route("https://snapfort.io/api/store", () => {});
 await a.open("/moon");
 await a.ready();
 const money = await a.page.evaluate(() => {
@@ -237,6 +248,75 @@ await e.ready().catch(() => {});
 check("Restart updates, and comes back to the same world, playing", e.switched === 1 && e.page.url() === "https://localhost/moon" && (await e.joined()) && (await e.page.evaluate(() => document.getElementById("overlay").classList.contains("hidden") || document.getElementById("overlay").hidden || getComputedStyle(document.getElementById("overlay")).display === "none")), e.page.url());
 await shot(e, "restarted");
 await e.page.context().close();
+
+// ── A link from an email ─────────────────────────────────────────────────
+const aasa = await fetch(new URL("/.well-known/apple-app-site-association", dev));
+check("Apple is told which links open the app, as JSON", aasa.ok && /application\/json/.test(aasa.headers.get("content-type") ?? "") && (await aasa.json()).applinks?.details?.[0]?.appIDs?.[0] === "YAJM57HB8L.io.snapfort.app");
+const secret = readFileSync(".dev.vars", "utf8").match(/^ADMIN_SECRET\s*=\s*"?([^"\n]+)"?/m)?.[1];
+const grant = async () => (await (await fetch(new URL("/admin/grant?email=qa-app@example.com", dev), { method: "POST", headers: { "x-admin-secret": secret } })).json()).key;
+const owns = (app, key) => app.page.waitForFunction((key) => document.body.classList.contains("owned") && document.getElementById("store-key").textContent === key, key, { timeout: 15000 }).then(() => true, () => false);
+const key = await grant();
+const f = await install("link-cold", stay, { link: `https://snapfort.io/moon#key=${key}` });
+f.serve(stay);
+await f.open("/");
+await f.ready();
+check("opened by the email's link, the app unlocks", await owns(f, key));
+await f.open("/moon");
+await f.ready();
+await wait(1500);
+check("…and may build in a paid world, the link not taken up twice", (await owns(f, key)) && !(await f.page.isVisible("#visit-bar")) && (await f.page.evaluate(() => sessionStorage.getItem("snapfort.app.link"))) === null);
+await f.page.context().close();
+
+const g = await install("link-update", version(OLD), { link: `https://snapfort.io/moon#key=${key}` });
+g.serve(stay);
+await g.open("/");
+for (let i = 0; i < 60 && g.switched === 0; i++) await wait(250);
+await wait(300);
+await g.ready();
+check("…also when the app updates itself as the link opens it", g.switched === 1 && (await owns(g, key)));
+await g.page.context().close();
+
+const h = await install("link-warm", stay);
+h.serve(stay);
+await h.open("/moon");
+await h.ready();
+await h.page.tap("#play-free");
+await wait(1500);
+await h.page.evaluate(() => window.__openLink("https://snapfort.io/moon"));
+await h.page.evaluate(() => window.__openLink("https://evil.example/#key=SNAP-AAAA-BBBB-CCCC"));
+await wait(800);
+check("other links change nothing", !(await h.page.evaluate(() => document.body.classList.contains("owned"))));
+const key2 = await grant();
+await h.page.evaluate((key) => window.__openLink(`https://snapfort.io/moon#key=${key}`), key2);
+check("a link while playing unlocks there and then", (await owns(h, key2)) && (await h.page.waitForFunction(() => getComputedStyle(document.getElementById("visit-bar")).display === "none" || document.getElementById("visit-bar").hidden, null, { timeout: 10000 }).then(() => true, () => false)));
+await wait(3500);
+check("…and the app keeps the key", h.prefs.get("snapfort.key") === key2);
+await h.page.evaluate(() => window.__openLink("https://snapfort.io/moon#key=SNAP-AAAA-BBBB-CCCC"));
+await wait(1500);
+check("a link whose key is no good leaves the key it has", await owns(h, key2));
+await h.page.context().close();
+
+// ── The website: a way on to the app ─────────────────────────────────────
+for (const [name, device, offered] of [["iPhone", devices["iPhone 13"], true], ["iPhone held sideways", devices["iPhone 13 landscape"], true], ["Android phone", devices["Pixel 7 landscape"], false]]) {
+  const ctx = await browser.newContext({ ...device });
+  const p = await ctx.newPage();
+  p.on("pageerror", (x) => errors.push(`[web ${name}] ${x.message.slice(0, 200)}`));
+  const at = new URL("/", dev);
+  at.searchParams.set("world", `web-${Date.now().toString(36)}`);
+  await p.goto(at.toString());
+  await p.waitForSelector("body.ready", { timeout: 30000 });
+  const before = await p.evaluate(() => [...document.querySelectorAll(".open-app")].some((x) => x.checkVisibility()));
+  at.hash = `key=${key}`;
+  await p.goto(at.toString());
+  await p.waitForFunction(() => document.body.classList.contains("owned"), null, { timeout: 15000 });
+  const seen = await p.evaluate(() => [...document.querySelectorAll(".open-app")].filter((x) => x.checkVisibility()).map((x) => ({ href: x.href, r: x.getBoundingClientRect().toJSON(), top: document.elementFromPoint(x.getBoundingClientRect().x + x.getBoundingClientRect().width / 2, x.getBoundingClientRect().y + x.getBoundingClientRect().height / 2) === x })));
+  // (Behind "turn your phone sideways" the menu's own link is there too, out of reach.)
+  const reach = seen.filter((x) => x.top);
+  const fits = reach.every(({ r }) => r.left >= 0 && r.right <= device.viewport.width && r.bottom <= device.viewport.height);
+  check(`website, ${name}: ${offered ? "the email's link offers the app, in reach" : "no app offered"}`, !before && (offered ? reach.length === 1 && fits && reach[0].href === `https://www.snapfort.io/#key=${key}` : seen.length === 0), JSON.stringify(seen.map((x) => x.r)));
+  await p.screenshot({ path: `${process.env.SHOTS ?? "qa/shots"}/app-web-${name.replace(/ /g, "-")}.png` });
+  await ctx.close();
+}
 
 await browser.close();
 if (errors.length) console.log(`\nConsole errors:\n${[...new Set(errors)].join("\n")}`);

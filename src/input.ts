@@ -1,3 +1,5 @@
+import { inApp } from "./net/site";
+
 /** Scroll distance (pixels) that counts as one wheel step. */
 const WHEEL_STEP = 100;
 /** The bits of PointerEvent.buttons, and the MouseEvent.button each is: left, right, middle. */
@@ -21,6 +23,8 @@ const SETTLE_AFTER_LOCK_MS = 120;
  */
 export function isTouchOnly(): boolean {
   if (new URLSearchParams(location.search).has("touch")) return true;
+  // The app never captures a mouse (iPads cannot), even with a trackpad attached.
+  if (inApp) return true;
   return matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches;
 }
 

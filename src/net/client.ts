@@ -18,6 +18,7 @@ import {
   type WireSaid,
   type WireVec,
 } from "./protocol";
+import { siteSocket } from "./site";
 
 export interface WelcomeExtras {
   crews: [string, string][];
@@ -355,12 +356,12 @@ export function deviceId(): string {
   return visitDevice;
 }
 
-/** The shared world's address on this site. */
+/** The shared world's address on the game's server. */
 export function worldUrl(env: string): string {
   const params = new URLSearchParams();
   params.set("env", env);
   // A local dev server can open a separate world with ?world=<name> (the server ignores it elsewhere).
   const world = new URLSearchParams(location.search).get("world");
   if (world) params.set("world", world);
-  return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?${params}`;
+  return `${siteSocket()}/ws?${params}`;
 }

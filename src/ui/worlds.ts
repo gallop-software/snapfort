@@ -2,6 +2,7 @@ import type { Environment } from "../game/environments";
 import { MATERIALS, type MaterialId } from "../game/pieces";
 import { pieceLabel, saidName } from "../game/environments";
 import { FIRST_PAID_WORLD, WORLDS } from "../worlds";
+import { site } from "../net/site";
 
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
@@ -86,7 +87,7 @@ function watchBuilders(testWorld: string | null): void {
     if (asking || document.hidden) return;
     asking = true;
     try {
-      const response = await fetch(`/api/worlds${testWorld ? `?world=${encodeURIComponent(testWorld)}` : ""}`, { cache: "no-store" });
+      const response = await fetch(site(`/api/worlds${testWorld ? `?world=${encodeURIComponent(testWorld)}` : ""}`), { cache: "no-store" });
       const { worlds } = (await response.json()) as { worlds?: { id: string; builders: number }[] };
       for (const w of worlds ?? []) {
         for (const el of document.querySelectorAll<HTMLElement>(`[data-builders="${w.id}"]`)) {

@@ -8,3 +8,9 @@
 # Built files have a hash of their contents in their name: safe to keep for a year.
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+  Access-Control-Allow-Origin: *
+
+# Which version the site is serving, for the iPhone and iPad app to fetch (see src/native/).
+/app.json
+  Cache-Control: no-cache
+  Access-Control-Allow-Origin: *

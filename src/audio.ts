@@ -24,7 +24,8 @@ export class Sfx {
       this.master.gain.value = this.volume;
       this.master.connect(this.ctx.destination);
     }
-    if (this.ctx.state === "suspended") void this.ctx.resume();
+    // (Suspended, or on an iPhone interrupted: a call, or the app in the background.)
+    if (this.ctx.state !== "running" && this.ctx.state !== "closed") void this.ctx.resume().catch(() => {});
   }
 
   yelp(): void {

@@ -38,6 +38,7 @@ import { Input } from "./input";
 import { TouchControls } from "./ui/touch";
 import { NetClient, pageBuild, worldUrl } from "./net/client";
 import { olderBuild, type SeatReason } from "./net/protocol";
+import { inApp, site } from "./net/site";
 import { flooding, PIN_AIM_RANGE, PIN_RANGE, type ChatTo } from "./net/chat";
 import { ChatView } from "./ui/chat";
 import { Blocks, PlayersView } from "./ui/players";
@@ -434,7 +435,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       button.innerHTML = `Use it here<kbd class="desk">U</kbd>`;
     } else {
       what.innerHTML = `<b>Visiting ${saidName(env)}</b> · building here comes with the Full Game`;
-      button.innerHTML = `Unlock · ${PRICE}<kbd class="desk">U</kbd>`;
+      button.innerHTML = inApp ? "Unlock" : `Unlock · ${PRICE}<kbd class="desk">U</kbd>`;
     }
   }
   /** Visiting (no building: nothing selected, the hotbar faded) or building. */
@@ -683,8 +684,8 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       input.unlock();
     } else hud.show("update");
   }
-  /** Reloads the page, noting where the builder is, so the new version puts them back there. */
-  function restart(): void {
+  /** Reloads the page, noting where the builder is, so the new version puts them back there. In the app, the new version is fetched first. */
+  async function restart(): Promise<void> {
     const resume: Resume = {
       env: env.id,
       at: Date.now(),
@@ -696,9 +697,20 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       pitch: rig.pitch,
     };
     sessionStorage.setItem(RESUME_KEY, JSON.stringify(resume));
-    location.reload();
+    if (!inApp) return location.reload();
+    const button = document.getElementById("update-restart") as HTMLButtonElement;
+    const label = button.textContent;
+    button.disabled = true;
+    button.textContent = "Updating…";
+    const { updateNow } = await import("./native/app");
+    // (It comes back only when it could not be done.)
+    const why = await updateNow();
+    sessionStorage.removeItem(RESUME_KEY);
+    button.disabled = false;
+    button.textContent = label;
+    document.querySelector(".update-note")!.textContent = why;
   }
-  document.getElementById("update-restart")!.addEventListener("click", restart);
+  document.getElementById("update-restart")!.addEventListener("click", () => void restart());
   /**
    * A second way to hear of a new version, besides the world saying so when it
    * reconnects (Cloudflare moves a running world onto new code a little after a
@@ -708,7 +720,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
   async function checkVersion(): Promise<void> {
     if (outdated || document.hidden) return;
     try {
-      const { build } = (await (await fetch("/api/store", { cache: "no-store" })).json()) as { build?: string };
+      const { build } = (await (await fetch(site("/api/store"), { cache: "no-store" })).json()) as { build?: string };
       if (build && olderBuild(pageBuild(), build)) showUpdate();
     } catch {
       // Offline: the next check, or the world on reconnecting, will tell.
@@ -1243,6 +1255,8 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     },
     welcome(you, pieces, players, moves, extras) {
       joined = true;
+      // The app: a version that joins a world is one to keep.
+      if (inApp) void import("./native/app").then((app) => app.keep());
       leaveCrew();
       crews.clear();
       for (const [id, by] of extras.crews) crews.set(id, by);

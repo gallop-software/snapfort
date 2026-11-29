@@ -1,6 +1,7 @@
 import { saidName } from "../game/environments";
 import { worldAtPath } from "../worlds";
 import { cleanKey } from "../net/keys";
+import { inApp, site } from "../net/site";
 
 /** Where the key is kept in this browser. */
 const KEY = "snapfort.key";
@@ -87,9 +88,13 @@ export class Store {
     document.getElementById("thanks-close")!.addEventListener("click", () => (document.getElementById("thanks")!.hidden = true));
   }
 
-  /** Buying is possible here: always on a live site, in test mode only with ?testpay. */
+  /**
+   * Buying is possible here: always on a live site, in test mode only with
+   * ?testpay. Never in the app: Apple sells what is bought there (to come), so
+   * the app shows no prices and no way to Stripe.
+   */
   get canBuy(): boolean {
-    return this.ready && (this.live || this.testpay);
+    return !inApp && this.ready && (this.live || this.testpay);
   }
 
   /** Sets the unlock panel up: the Full Game for some number of players, or (`add`) more seats on this device's key. */
@@ -115,7 +120,7 @@ export class Store {
   /** Learns what the server sells, checks a saved key, and finishes a purchase coming back from Stripe. */
   async init(): Promise<void> {
     try {
-      const store = (await (await fetch("/api/store")).json()) as { ready: boolean; live: boolean };
+      const store = (await (await fetch(site("/api/store"))).json()) as { ready: boolean; live: boolean };
       this.ready = store.ready;
       this.live = store.live;
     } catch {
@@ -177,7 +182,7 @@ export class Store {
     if (!this.key) return;
     this.say("Sending…");
     try {
-      const response = await fetch("/api/replace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: this.key }) });
+      const response = await fetch(site("/api/replace"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: this.key }) });
       const data = (await response.json()) as { ok?: boolean; to?: string; error?: string };
       if (!data.ok) return this.say(data.error ?? "Could not send the link. Try again in a moment.", true);
       this.say(`We emailed a link to ${data.to}. Tap it to switch to a new key: the old one then stops working everywhere.`);
@@ -188,7 +193,7 @@ export class Store {
 
   private async confirmReplace(token: string): Promise<void> {
     try {
-      const response = await fetch("/api/replace/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
+      const response = await fetch(site("/api/replace/confirm"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
       const data = (await response.json()) as { key?: string; seats?: number; error?: string };
       if (!data.key) {
         this.onNotice(data.error ?? "That link did not work.");
@@ -208,7 +213,7 @@ export class Store {
   /** The key this device's cookie remembers, if it is still good. */
   private async checkCookie(): Promise<{ key: string; seats: number } | null> {
     try {
-      const response = await fetch("/api/key", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const response = await fetch(site("/api/key"), { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
       const data = (await response.json()) as { valid?: boolean; key?: string | null; seats?: number };
       return data.valid && data.key ? { key: data.key, seats: data.seats ?? 1 } : null;
     } catch {
@@ -232,7 +237,7 @@ export class Store {
       button.textContent = "Opening checkout…";
     }
     try {
-      const response = await fetch("/api/buy", {
+      const response = await fetch(site("/api/buy"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ path: location.pathname, testpay: this.testpay, seats, ...(adding ? { key: this.key } : {}) }),
@@ -269,7 +274,7 @@ export class Store {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return this.say("Type the email address you paid with.", true);
     this.say("Sending…");
     try {
-      const response = await fetch("/api/lost", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: address }) });
+      const response = await fetch(site("/api/lost"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: address }) });
       if (!response.ok) return this.say(((await response.json()) as { error?: string }).error ?? "Could not send it. Try again in a moment.", true);
       this.showLost(false);
       this.say("If that email bought the Full Game, a link is on its way: open it on this device and tap the button. (Check spam too.)");
@@ -280,7 +285,7 @@ export class Store {
 
   private async claim(session: string): Promise<void> {
     try {
-      const data = (await (await fetch(`/api/claim?session=${encodeURIComponent(session)}`)).json()) as { status?: string; key?: string; seats?: number; added?: boolean; error?: string; emailed?: boolean };
+      const data = (await (await fetch(site(`/api/claim?session=${encodeURIComponent(session)}`))).json()) as { status?: string; key?: string; seats?: number; added?: boolean; error?: string; emailed?: boolean };
       if (data.status === "paid" && data.key) {
         const seats = data.seats ?? 1;
         // Bought while using someone else's key: this device moves to the new one.
@@ -308,7 +313,7 @@ export class Store {
   /** The seats of a key that is good here; 0 when it is not. */
   private async check(key: string): Promise<number> {
     try {
-      const response = await fetch("/api/key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) });
+      const response = await fetch(site("/api/key"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) });
       const data = (await response.json()) as { valid?: boolean; seats?: number };
       return data.valid === true ? (data.seats ?? 1) : 0;
     } catch {
@@ -342,7 +347,7 @@ export class Store {
     this.say("Removing…");
     try {
       // First the cookie: were it left, the key would be back on the next visit.
-      if (!(await fetch("/api/forget", { method: "POST" })).ok) throw new Error("not forgotten");
+      if (!(await fetch(site("/api/forget"), { method: "POST" })).ok) throw new Error("not forgotten");
     } catch {
       return this.say("Could not remove it. Check your connection and try again.", true);
     }

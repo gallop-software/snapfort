@@ -1,0 +1,15 @@
+{
+  "appId": "io.snapfort.app",
+  "appName": "SnapFort",
+  "webDir": "dist/client",
+  "appendUserAgent": "SnapFortApp/1",
+  "backgroundColor": "#fbe9c8",
+  "zoomEnabled": false,
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false,
+    "allowsLinkPreview": false,
+    "preferredContentMode": "mobile",
+    "path": "ios"
+  }
+}

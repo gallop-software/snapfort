@@ -2,6 +2,7 @@ import type { Environment } from "../src/game/environments";
 import { DEFAULT_WORLD, worldAtPath, worldOf, WORLDS } from "../src/worlds";
 import { cleanKey } from "../src/net/keys";
 import { BUILD_ID } from "../src/net/protocol";
+import { isAppOrigin } from "../src/net/appOrigins";
 import { ban, overview } from "./admin";
 import { cleanUid } from "../src/net/moderation";
 import type { Paid } from "./ledger";
@@ -32,11 +33,13 @@ export default {
       return forward(world(env, request), request);
     }
     if (url.pathname.startsWith("/api/")) {
+      // (A browser asks first whether the app's page may send JSON here.)
+      if (request.method === "OPTIONS") return forApp(request, new Response(null, { status: 204, headers: { Allow: "GET, POST" } }));
       try {
-        return await api(url, request, env, ctx);
+        return forApp(request, await api(url, request, env, ctx));
       } catch (error) {
         console.error(error);
-        return Response.json({ error: "Something went wrong. Try again in a moment." }, { status: 502 });
+        return forApp(request, Response.json({ error: "Something went wrong. Try again in a moment." }, { status: 502 }));
       }
     }
     if (url.pathname.startsWith("/admin/")) {
@@ -277,6 +280,25 @@ async function api(url: URL, request: Request, env: Env, ctx: ExecutionContext):
     }
   }
   return new Response("Not found", { status: 404 });
+}
+
+/**
+ * Lets the iPhone and iPad app's own pages read the answer (their address is
+ * not this site's). Nobody else's, and never with cookies: the app keeps its
+ * key itself.
+ */
+function forApp(request: Request, response: Response): Response {
+  const origin = request.headers.get("origin");
+  if (!origin || !isAppOrigin(origin)) return response;
+  const headers = new Headers(response.headers);
+  headers.set("Access-Control-Allow-Origin", origin);
+  headers.append("Vary", "Origin");
+  if (request.method === "OPTIONS") {
+    headers.set("Access-Control-Allow-Methods", "GET, POST");
+    headers.set("Access-Control-Allow-Headers", "Content-Type");
+    headers.set("Access-Control-Max-Age", "86400");
+  }
+  return new Response(response.body, { status: response.status, headers });
 }
 
 /** The key this device was unlocked with (a year-long cookie), if any. */

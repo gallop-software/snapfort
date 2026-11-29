@@ -47,6 +47,8 @@ npm run qa:load -- 100  # 100 bot builders and a real page
 npm run qa:mobile       # phones and tablets: fit on screen, and every touch control
 npm run qa:chat         # chat: nearby, everyone, pings, limits, the filter
 npm run qa:moderation   # block, report and ban: the Players panel, blocks that last, reports with what was said, a banned device refused
+npm run qa:app          # the iPhone and iPad app's logic (npm run build first): joins, keeps its key, sells nothing, updates itself
+npm run app:sync        # builds, and puts the game in the iOS project (ios/); then npx cap open ios
 npm run qa:moon         # the Moon: look, visitors, low gravity, the launcher, thrown into space and back
 npm run qa:rover        # the Moon's rovers: driving, lift-off, thrown clear, rockets back
 npm run qa:mojave       # Mojave: choosing an army, mining, the row's menus, building with a preview, the queue, orders, Troopers, fighting, turrets, reports on the map, pieces, two generals in one army, changing sides

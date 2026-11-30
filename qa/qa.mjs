@@ -63,7 +63,7 @@ check("siege button hidden for now", !(await page.isVisible("#play-siege")));
 await page.mouse.move(640, 380);
 await page.click("#play-free");
 await wait(400);
-check("Start building captures the mouse", await sf(() => window.snapfort.input.locked));
+check("Play captures the mouse", await sf(() => window.snapfort.input.locked));
 check("panel hidden while playing", !(await page.isVisible("#overlay")));
 check("crosshair visible while playing", await page.evaluate(() => getComputedStyle(document.getElementById("crosshair")).opacity === "1"));
 check("FPS readout in development", /fps/.test(await page.textContent("#stats")), await page.textContent("#stats"));
@@ -245,13 +245,13 @@ check("remove tool removes it with a left click", (await pieces()).length === 0)
 
 // ---------- Materials ----------
 await clear();
-const chip0 = await page.textContent("#material");
+const chip0 = await page.textContent("#t-material .label");
 await page.keyboard.press("KeyT"); await frames(1);
-const chip1 = await page.textContent("#material");
+const chip1 = await page.textContent("#t-material .label");
 await pose(2.5, 0, 2.5, 0, 0.15); await pick("KeyZ"); await frames(2); await click();
 const mat1 = (await pieces())[0]?.material;
 await page.keyboard.press("KeyT"); await page.keyboard.press("KeyT"); await frames(1);
-check("T cycles wood → brick → metal → wood", chip0.startsWith("Wood") && chip1.startsWith("Brick") && (await page.textContent("#material")).startsWith("Wood"), `${chip0} / ${chip1}`);
+check("T cycles wood → brick → metal → wood", chip0.startsWith("Wood") && chip1.startsWith("Brick") && (await page.textContent("#t-material .label")).startsWith("Wood"), `${chip0} / ${chip1}`);
 check("new pieces use the chosen material", mat1 === "brick", mat1);
 
 // ---------- Ramp rotation ----------
@@ -327,7 +327,7 @@ check("pausing during an edit cancels it", (await pieces()).find((p) => p.id ===
 check("pause panel shows when the mouse is released", await page.isVisible("#view-paused"));
 await wait(1200);
 await page.click("#resume"); await wait(600);
-check("Back to building captures the mouse again", await sf(() => window.snapfort.input.locked));
+check("Keep playing captures the mouse again", await sf(() => window.snapfort.input.locked));
 await page.evaluate(() => document.exitPointerLock()); await wait(1200);
 check("no Start over button in the shared world", (await page.$("#start-over")) === null);
 await page.click("#resume"); await wait(600);
@@ -465,7 +465,7 @@ check("pressing the selected piece's key again puts it away (nothing highlighted
 check("…no preview shows", !(await ghostLookNow()), `${await ghostLookNow()}`);
 await click(); await page.mouse.down(); await wait(300); await page.mouse.up(); await frames(2);
 check("…and clicking builds nothing", (await pieces()).length === 0, `${(await pieces()).length} pieces`);
-check("…and it says so", (await toast()).startsWith("Building off"), await toast());
+check("…and it says so", (await toast()).startsWith("Pick a piece"), await toast());
 await page.keyboard.press("KeyZ"); await frames(2);
 check("pressing the key once more selects it again", (await selected()) === "Wall" && (await ghostLookNow()) === "ghost-ok");
 await page.keyboard.press("KeyZ"); await frames(1); await page.keyboard.press("KeyF"); await frames(2);

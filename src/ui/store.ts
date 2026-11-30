@@ -79,6 +79,8 @@ export class Store {
       e.preventDefault();
       void this.enter(this.input.value);
     });
+    // Computers: what is seldom needed (another key, a new one, taking it off) is behind More.
+    document.getElementById("store-more")!.addEventListener("click", () => document.getElementById("full-game")!.classList.add("more"));
     document.getElementById("store-enter-cancel")!.addEventListener("click", () => this.showEnter(false));
     document.getElementById("store-lost-open")!.addEventListener("click", () => this.showLost(true));
     for (const button of document.querySelectorAll(".store-replace")) button.addEventListener("click", () => void this.replace());

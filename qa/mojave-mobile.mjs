@@ -85,7 +85,7 @@ for (const name of screens) {
   await p.addStyleTag({ content: "#t-players[hidden], #t-ping[hidden] { display: flex !important; }" });
   states.push(["choosing an army", choosing[choosing.length - 1]]);
   states.push(["nothing selected", await layoutProblems(p)]);
-  check(`${name}: there is no material button (one material), and the bank is on screen`, await p.evaluate(() => getComputedStyle(document.getElementById("t-material")).display === "none" && /Lithium/.test(document.getElementById("mj-bank").textContent) && document.getElementById("mj-bank").getBoundingClientRect().width > 50));
+  check(`${name}: there is no material button (one material), and the bank is on screen`, await p.evaluate(() => !document.getElementById("t-material") && /Lithium/.test(document.getElementById("mj-bank").textContent) && document.getElementById("mj-bank").getBoundingClientRect().width > 50));
   await p.evaluate(() => window.snapfort.feature.run("menu:0"));
   await wait(700);
   states.push(["the build menu", await layoutProblems(p)]);

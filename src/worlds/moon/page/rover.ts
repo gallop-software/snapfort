@@ -12,7 +12,7 @@ import { PhysicsShapeSphere } from "@babylonjs/core/Physics/v2/physicsShape";
 import { Solids } from "../../../game/solids";
 import { BUILDER_GROUP, FRAME_GROUP } from "../../../render/physicsGroups";
 import { paintMesh } from "../../../render/paint";
-import type { DriveInput, PageGame, Ride, WorldFeature } from "../../pageDoors";
+import type { DriveInput, PageGame, Ride, WorldFeature, Thumbs } from "../../pageDoors";
 import { ROVER, type RoverPose, type ToPage, type ToServer } from "../roverRules";
 
 /**
@@ -444,7 +444,7 @@ export function startRovers(game: PageGame): WorldFeature & { rovers: Map<number
     },
 
     /** On phones: the stick drives, and there is nothing else to press. */
-    thumbs: () => ({}),
+    thumbs: (): Thumbs => ({ keys: [["wasd", "Drive"]] }),
   };
 
   /** The rover within reach of the player, nearest first. */

@@ -16,6 +16,8 @@
     "qa:load": "node qa/load.mjs",
     "qa:trebuchet": "node qa/trebuchet.mjs",
     "qa:chaos": "node qa/chaos.mjs",
+    "qa:desk": "node qa/desk.mjs",
+    "qa:desk-look": "node qa/desk-look.mjs",
     "qa:mobile": "node qa/mobile.mjs",
     "qa:mobile-rides": "node qa/mobile-rides.mjs",
     "qa:mobile-look": "node qa/mobile-look.mjs",

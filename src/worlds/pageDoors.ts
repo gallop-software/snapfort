@@ -52,7 +52,7 @@ export interface WorldPage {
    * This world's own controls, for the Controls panel, after the ones every
    * world has: keys and what they do, lines for phones, and a few words under them.
    */
-  controls?: { keys: readonly (readonly [string, string])[]; touch?: readonly string[]; note?: string };
+  controls?: { /** Computers: its own pictures in How to play, in place of those about building: keys ("B", "left", "Z F"), a word, and a few more. */ cards?: readonly (readonly [string, string, string])[]; keys: readonly (readonly [string, string])[]; touch?: readonly string[]; note?: string };
   /**
    * Starts whatever this world has that no other does (vehicles, say), once
    * the game is set up. Optional. It reaches the game only through `game`.
@@ -90,12 +90,14 @@ export interface RowTile {
   on?: boolean;
 }
 
-/** Phones and tablets: what the thumbs have besides the stick and looking around, while riding something of the world's own. */
+/** While riding something of the world's own: what the thumbs have besides the stick and looking around (phones), and the keys shown for it (computers). */
 export interface Thumbs {
   /** The big button (it does what a click does: `act`): its picture (the inside of a 40 by 40 SVG) and one word. */
   act?: { icon: string; word: string };
   /** The button held for what the jump key does here, in one word ("Up"). */
   up?: string;
+  /** Computers: other keys there are while riding, as shown: the key ("wasd", "S", or a mouse: "look") and one word. */
+  keys?: readonly (readonly [string, string])[];
   /** The button held for what the run key does here, in one word ("Down"). With it, pushing the stick all the way is not running. */
   down?: string;
 }
@@ -235,7 +237,7 @@ export interface WorldFeature {
   busy?(): boolean;
   /** While busy, the player clicked (or tapped the main button). */
   act?(): void;
-  /** Phones and tablets: riding something (while busy), the buttons the thumbs have ({}: only the stick); building has none of its own then. Null: not riding. Asked every frame. */
+  /** Riding something (while busy), what can be done: the buttons the thumbs have ({}: only the stick); building has none of its own then. Null: not riding. Asked every frame. */
   thumbs?(): Thumbs | null;
   /**
    * Phones and tablets: a quick tap on the world itself. While this is asked,

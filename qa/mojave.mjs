@@ -72,10 +72,10 @@ check("(two Full Game keys, for two generals)", /^SNAP-/.test(keyA ?? "") && /^S
 // ── A general arrives, and chooses an army ───────────────────────────────
 const a = await open("A", keyA);
 await until(a, () => window.snapfort.feature.why === "choose" && window.snapfort.feature.generals.length === 8);
-await rowHas(a, ["Red", "Blue", "Computer"]);
+await rowHas(a, ["Red", "Blue", "Teal"]);
 let tiles = await row(a);
-check("arriving, the row offers the seven armies to serve, each with its number, and the computer's (pink), not to be chosen; nothing of the war is known yet", tiles.length === 8 && tiles.map((t) => t.key).join("") === "1234567" && tiles.slice(0, 7).every((t) => t.sub === "nobody") && tiles[7].label === "Computer" && tiles[7].off && await sf(a, () => window.snapfort.feature.slot === -1 && window.snapfort.feature.army.units.size === 0), tiles.map((t) => `${t.key}:${t.label} (${t.sub})`).join(" "));
-check("each tile is in its army's colour", await sf(a, () => { const fills = [...document.querySelectorAll("#hotbar .slot svg path[style]")].map((p) => p.style.fill); return fills.length === 8 && new Set(fills).size === 8; }));
+check("arriving, the row offers the seven armies to serve, each with its number (the computer's is not among them); nothing of the war is known yet", tiles.length === 7 && tiles.map((t) => t.key).join("") === "1234567" && tiles.slice(0, 7).every((t) => t.sub === "nobody") && await sf(a, () => window.snapfort.feature.slot === -1 && window.snapfort.feature.army.units.size === 0), tiles.map((t) => `${t.key}:${t.label} (${t.sub})`).join(" "));
+check("each tile is in its army's colour", await sf(a, () => { const fills = [...document.querySelectorAll("#hotbar .slot svg path[style]")].map((p) => p.style.fill); return fills.length === 7 && new Set(fills).size === 7; }));
 await a.screenshot({ path: "qa/shots/mojave-choose.png" });
 await a.keyboard.press("1");
 await until(a, () => window.snapfort.feature.slot >= 0 && window.snapfort.feature.army.units.size >= 4);
@@ -102,7 +102,7 @@ check("they stand by their Core, at one of the eight starts", Math.hypot(wa.pos[
 check("nothing is picked to build with at first (pieces cost lithium here)", await sf(a, () => !document.querySelector("#hotbar .selected")));
 tiles = await row(a);
 check("the row: the Wall, the Floor and the Ramp (no canopy), Remove, then Build (B) and Select (`) where the siege engine is elsewhere", tiles.map((t) => t.label).join(",") === "Wall,Floor,Ramp,Remove,Build,Select" && keysOf(tiles).Build === "B" && keysOf(tiles).Select === "`", tiles.map((t) => `${t.key}:${t.label}`).join(" "));
-check("the bank is beside the row, where the material is elsewhere; there is no material to choose", await sf(a, () => { const m = document.getElementById("material"); const r = m.getBoundingClientRect(), h = document.getElementById("hotbar").getBoundingClientRect(); return /Lithium/.test(m.textContent) && /Supply/.test(m.textContent) && !m.querySelector(".swatch") && r.left >= h.right && r.width > 0 && Math.abs(r.bottom - h.bottom) < 30; }));
+check("the bank is over the map; there is no material to choose", await sf(a, () => { const m = document.getElementById("material"); const r = m.getBoundingClientRect(), h = document.getElementById("hotbar").getBoundingClientRect(); return /Lithium/.test(m.textContent) && /Supply/.test(m.textContent) && !m.querySelector(".swatch") && r.width > 0 && r.bottom <= document.getElementById("mj-map").getBoundingClientRect().top && r.right <= innerWidth; }));
 check("there is no command card, and the map is on screen", await sf(a, () => !document.getElementById("mj-card") && document.getElementById("mj-map").getBoundingClientRect().width > 100));
 const before = wa.l;
 await until(a, (l) => window.snapfort.feature.bank.l > l, before, 25000);
@@ -242,7 +242,7 @@ await click(a);
 await rowHas(a, ["Trooper"]);
 await dev(a, { do: "spawn", kind: "titan", n: 2 });
 await until(a, () => { const f = window.snapfort.feature; return f.bank.used >= f.bank.max; });
-const fullRow = await until(a, () => { const t = [...document.querySelectorAll("#hotbar .slot")].find((x) => /Tank/.test(x.textContent)); return t && t.classList.contains("off") && /no supply/.test(t.textContent) && /Supply is full \(\d+ \/ \d+\): build a Relay mast/.test(document.getElementById("world-panel").textContent) ? true : null; });
+const fullRow = await until(a, () => { const t = [...document.querySelectorAll("#hotbar .slot")].find((x) => /Tank/.test(x.textContent)); return t && t.classList.contains("off") && /no supply/.test(t.textContent) && /Army full: build a Relay mast/.test(document.getElementById("world-panel").textContent) ? true : null; });
 check("with supply full the units' tiles are faded, and the row says why and what to build", fullRow === true, await sf(a, () => document.getElementById("world-panel").textContent));
 const qFull = await sf(a, (id) => window.snapfort.feature.army.buildings.get(id).q.length, foundry);
 await a.keyboard.press("k");
@@ -596,8 +596,8 @@ await frames(a, 3);
 // (Esc in a real browser lets go of the mouse; headless, it has to be let go of by hand.)
 await sf(a, () => window.snapfort.input.unlock()); await wait(900);
 const escExtra = await sf(a, () => { const box = document.getElementById("paused-extras"); return !document.getElementById("view-paused").hidden && !box.hidden ? [...box.querySelectorAll("button")].map((b) => b.textContent).join(",") : null; });
-const escRow = await sf(a, () => { const r = document.getElementById("resume").getBoundingClientRect(), e = document.querySelector("#paused-extras button").getBoundingClientRect(); return Math.abs(r.top - e.top) < 2 && e.left >= r.right + 8; });
-check("Change army sits beside Back to building, a gap between them, not stacked on it", escRow === true);
+const escRow = await sf(a, () => { const r = document.getElementById("resume").getBoundingClientRect(), e = document.querySelector("#paused-extras button").getBoundingClientRect(); return Math.abs(r.left - e.left) < 2 && e.top >= r.bottom + 8; });
+check("Change army sits under Keep playing, with a gap between them", escRow === true);
 await a.screenshot({ path: "qa/shots/mojave-esc.png" });
 await a.click("#paused-extras button"); await wait(1500);
 if (!(await sf(a, () => window.snapfort.input.locked))) { await a.mouse.click(640, 300); await wait(1300); }
@@ -680,11 +680,11 @@ await c2.close();
   await dev(a, { do: "computer", on: true });
   check("the computer's army is begun, as anyone's is: pink, played by nobody", await until(a, () => { const g = window.snapfort.feature.generals[7]; return g && g.ai && g.pids.length === 0 ? true : null; }) === true);
   await a.keyboard.press("j");
-  await rowHas(a, ["Computer", "Back"]);
+  await rowHas(a, ["Teal", "Back"]);
   const pink = (await row(a)).find((t) => t.label === "Computer");
   await a.keyboard.press("8");
   await wait(600);
-  check("in Change army its tile says Computer and is faded; 8 does not take it", !!pink && pink.off && pink.key === "" && (await war(a)).slot === 0, JSON.stringify(pink));
+  check("in Change army it has no tile; 8 does not take it", !pink && (await war(a)).slot === 0, JSON.stringify(pink));
   await sf(a, () => window.snapfort.feature.run("back"));
   // A scout to the west start, to see it: its Core, and Haulers at work.
   await dev(a, { do: "spawn", kind: "scout", n: 1, at: [-340, 0, 10] });

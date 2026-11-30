@@ -64,6 +64,7 @@ import { checkRange, hitPoints, launchPoint, maxRange, openAirTarget, rangeTo, t
 import { Graphics } from "./render/graphics";
 import { ResolutionGovernor } from "./render/resolution";
 import { SoldierView } from "./render/soldierView";
+import { caps, DeskKeys, used, type KeyNow } from "./ui/deskKeys";
 import { clock, Hud, pictureOf, showStats, type HotbarItem } from "./ui/hud";
 
 type Tool = PieceType | "remove";
@@ -281,7 +282,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       startMode(next);
       void input.lock().then((locked) => {
         // The browser said no (it sometimes does right after Esc, or when the page is not in front).
-        if (!locked && !input.locked) hud.menuNote("Your browser did not let the game take the mouse. Click Start building again.");
+        if (!locked && !input.locked) hud.menuNote("Your browser did not let the game take the mouse. Click Play again.");
       });
     },
     resume() {
@@ -377,7 +378,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     hud.select(-1);
     ghost.hide();
     aimSpec = null;
-    hud.toast(touch ? "Pick a piece to build" : "Building off: press a piece key to build");
+    hud.toast("Pick a piece to build");
     sfx.select();
   }
 
@@ -436,7 +437,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       what.innerHTML = `<b>${seatsTaken()}</b>`;
       button.innerHTML = `Use it here<kbd class="desk">U</kbd>`;
     } else {
-      what.innerHTML = touch ? "<b>Just visiting</b>" : `<b>Visiting ${saidName(env)}</b> · building here comes with the Full Game`;
+      what.innerHTML = "<b>Just visiting</b>";
       button.innerHTML = inApp ? "Unlock" : `Unlock · ${PRICE}<kbd class="desk">U</kbd>`;
     }
   }
@@ -474,13 +475,16 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     shownMaterial = key;
     const mine = env.materials[chosen], shown = env.materials[used];
     const note = used === chosen ? reachOf(env, chosen) : `${mine.label} only to storey ${mine.maxLevel + 1}`;
-    hud.setMaterial(shown.label, shown.color, "T", note);
+    hud.setMaterial(shown.label, shown.color, note);
   }
 
   function cycleMaterial(): void {
     if (page.row?.material) return;
     materialIndex = (materialIndex + 1) % MATERIALS.length;
     showMaterial();
+    // (Where it can go, when that is not everywhere.)
+    const m = env.materials[MATERIALS[materialIndex]!];
+    if (m.maxLevel !== Infinity) hud.toast(`${m.label}: up to storey ${m.maxLevel + 1}`);
     sfx.select();
   }
 
@@ -549,6 +553,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       }
       placedCount++;
       placedTotal++;
+      used("build");
       placedKinds.add(piece.type);
       flash.play(aimSpec);
       sfx.place();
@@ -564,6 +569,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       return sfx.deny();
     }
     if (!piece || !history.do({ kind: "remove", id })) return;
+    used("remove");
     const loose = findLooseAfterRemoval(state, [piece]).map((p) => ({ ...p }));
     for (const p of loose) history.extend({ kind: "remove", id: p.id });
     // What the removed piece held up comes down as rubble, as it does when a stone hits.
@@ -592,13 +598,19 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
 
   function undo(): void {
     finishEdit(false);
-    if (history.undo()) sfx.undo();
+    if (history.undo()) {
+      used("undo");
+      sfx.undo();
+    }
     else hud.toast("Nothing to undo");
   }
 
   function redo(): void {
     finishEdit(false);
-    if (history.redo()) sfx.redo();
+    if (history.redo()) {
+      used("redo");
+      sfx.redo();
+    }
     else hud.toast("Nothing to redo");
   }
 
@@ -936,11 +948,15 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       if (n >= 1 && n <= TOOLS.length) toggleTool(n - 1);
     } else if (code === "KeyG") {
       if (editing) finishEdit(true);
-      else startEdit();
+      else {
+        startEdit();
+        if (editing) used("door");
+      }
     } else if (code === "Enter") finishEdit(true);
     else if (code === "KeyT") cycleMaterial();
     else if (code === "KeyR") {
       setTurn((rotation + 1) % 4);
+      used("turn");
       hud.toast(`Ramp turned: ${TURN_NAMES[rotation]}`);
       sfx.rotate();
     } else if (code === "KeyQ") undo();
@@ -1602,6 +1618,8 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
   let boardable: string | null = null;
   /** On a siege engine: it would fire now. */
   let canFire = false;
+  /** …and how far its scope is zoomed in, as a magnification. */
+  let zoomed = "1×";
   function updateCrewHud(now: number): void {
     const t = crewOn ? state.get(crewOn) : undefined;
     // Off it somehow (thrown, or its floor gave way): let go of it.
@@ -1623,7 +1641,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       else {
         const d = Math.round(rangeTo(t, target));
         const range = checkRange(t, target, env);
-        const ready = touch ? "ready!" : "ready: click to fire";
+        const ready = "ready!";
         if (targetOpen) status = range !== "ok" ? { text: "Open air: aim lower to fire", ok: false } : reload > 0 ? { text: `Open air · reloading ${reload.toFixed(1)} s`, ok: false } : { text: `Open air · ${ready}`, ok: true };
         else if (range === "near") status = { text: `Target ${d} m: too close (min ${env.siege.minRange} m)`, ok: false };
         else if (range === "far") status = { text: `Target ${d} m: out of range (max ${Math.round(maxRange(t, env))} m)`, ok: false };
@@ -1633,7 +1651,8 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       // Zoom as a magnification: how much bigger things look than without the scope.
       const magnify = Math.tan(SCOPE_ZOOMS[0] / 2) / Math.tan(SCOPE_ZOOMS[rig.zoom]! / 2);
       canFire = !!target && reload <= 0 && status.ok;
-      hud.setCrew({ ...status, zoom: `${magnify < 1.05 ? 1 : magnify.toFixed(1)}×` });
+      zoomed = `${magnify < 1.05 ? 1 : magnify.toFixed(1)}×`;
+      hud.setCrew(status);
       return;
     }
     hud.setCrew(null);
@@ -1643,10 +1662,11 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     const own = !near && input.locked && !solo && !player.knockedDown ? (feature?.prompt?.() ?? null) : null;
     // Touch: a Get on button instead of the key hint.
     boardable = own?.button ? own.button : near && !busy ? "Get on" : null;
-    if (own) return hud.setHint(touch ? null : own.text);
+    // (Riding, how to get off is with the other keys; building there is a piece in the way, so it is said under the crosshair.)
+    if (own) return hud.setHint(touch || riding() ? null : own.text, true);
     if (!near) return hud.setHint(null);
     if (touch && !busy) return hud.setHint(null);
-    hud.setHint(busy ? `Someone is on this ${engineName}` : `<kbd>H</kbd> get on the ${engineName}`);
+    hud.setHint(busy ? `Someone is on this ${engineName}` : `<kbd>H</kbd> get on the ${engineName}`, !busy);
   }
 
   /** What the crosshair is on can have doors and windows cut in it, by this builder. */
@@ -1654,11 +1674,40 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     const piece = aimPieceId ? state.get(aimPieceId) : undefined;
     return !!piece && builder && !!editGrid(piece.type) && !feature?.keeps?.(piece);
   }
+  /** Riding something of the world's own (which says what can be done there), not only busy with it (a world's own menu). */
+  const riding = () => (!crewOn && feature?.busy?.() ? (feature.thumbs?.() ?? null) : null);
+  /** Computers: the keys that do something now. */
+  const deskKeys = input.touch ? null : new DeskKeys();
+  function keysNow(): KeyNow[] {
+    if (!input.locked || input.typing || player.knockedDown || siege.captured) return [];
+    if (crewOn) return [{ cap: "H", word: "Get off" }, { cap: "wheel", word: `Zoom ${zoomed}` }, { cap: "left", word: "Fire", kind: canFire ? "main" : "off" }];
+    if (editing) return [{ cap: "right", word: "Reset" }, { cap: "left", word: "Cut", kind: "main" }, { cap: "G", word: "Done", kind: "done" }];
+    const ride = riding();
+    if (ride) {
+      return [
+        ...(boardable ? [{ cap: "H", word: boardable }] : []),
+        ...(ride.keys ?? []).map(([cap, word]) => ({ cap, word })),
+        ...(ride.down ? [{ cap: "Shift", word: ride.down }] : []),
+        ...(ride.up ? [{ cap: "Space", word: ride.up }] : []),
+        ...(ride.act ? [{ cap: "left", word: ride.act.word, kind: "main" as const }] : []),
+      ];
+    }
+    // (A world's own menu on the row has its keys on its tiles.)
+    if (!builder || feature?.busy?.() || hud.menuOnRow) return [];
+    const tool = toolIndex < 0 ? null : TOOLS[toolIndex]!;
+    return [
+      ...(history.canUndo ? [{ cap: "Q", word: "Undo", learn: "undo" }] : []),
+      ...(history.canRedo ? [{ cap: "E", word: "Redo", learn: "redo" }] : []),
+      ...(tool === "ramp" ? [{ cap: "R", word: "Turn", learn: "turn" }] : []),
+      ...(tool !== "remove" && cuttable() ? [{ cap: "G", word: "Door", learn: "door" }] : []),
+      ...(tool !== "remove" && aimPieceId && !feature?.keeps?.(state.get(aimPieceId)!) ? [{ cap: "right", word: "Remove", learn: "remove" }] : []),
+      ...(tool === "remove" ? [{ cap: "left", word: "Remove", kind: "remove" as const, learn: "remove" }] : tool !== null ? [{ cap: "left", word: "Build", kind: "main" as const, learn: "build" }] : []),
+    ];
+  }
   /** Phones: what the thumbs can do now. */
   function showTouch(): void {
     if (!touch) return;
-    // Riding something of the world's own (which says what the thumbs have), not only busy with it (a world's own menu).
-    const thumbs = !crewOn && feature?.busy?.() ? (feature.thumbs?.() ?? null) : null;
+    const thumbs = riding();
     const tool = toolIndex < 0 ? null : TOOLS[toolIndex]!;
     const item = items[toolIndex];
     touch.show({
@@ -1728,9 +1777,9 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       },
       tap: tapWorld,
     });
-    // The material: the last tile on the row.
-    hud.addMaterialTile(() => input.onKey("KeyT", keyEvent));
   }
+  // The material: the last tile on the row.
+  if (!page.row?.material) hud.addMaterialTile("T", () => cycleMaterial());
   // The Full Game: a saved key goes with joining; buying or typing one in sends it at once.
   const store = new Store();
   store.onOwned = (key) => net.sendKey(key);
@@ -1860,6 +1909,9 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     );
     updateCrewHud(now);
     showTouch();
+    deskKeys?.show(keysNow());
+    document.body.classList.toggle("riding", !!riding());
+    document.body.classList.toggle("editing", !!editing);
     view.flush();
 
     // Now and then, make sure the picture is drawn at the canvas's real size (see fitCanvas).
@@ -2008,6 +2060,8 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     hud.select(-1);
   } else if (builder) selectTool(0);
   else setBuilder(false);
+  // The keys of what nobody builds here are not listed.
+  for (const el of document.querySelectorAll<HTMLElement>("[data-for]")) el.hidden = !TOOLS.includes(el.dataset.for!);
   // The world's own controls, after the shared ones in the Controls panel.
   if (page.controls) {
     const row = (parent: Element | null, html: string, cls: string) => {
@@ -2018,9 +2072,20 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       parent.appendChild(el);
     };
     const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+    const help = document.getElementById("desk-help")!;
+    if (page.controls.cards) {
+      for (const el of help.querySelectorAll(".shared")) el.remove();
+      const last = help.lastElementChild;
+      for (const [keys, title, text] of page.controls.cards) {
+        const el = document.createElement("div");
+        el.className = "how";
+        el.innerHTML = `${caps(esc(keys))}<b>${esc(title)}</b><span>${esc(text)}</span>`;
+        help.insertBefore(el, last);
+      }
+    }
     for (const [key, what] of page.controls.keys) row(document.querySelector("#view-controls .keys"), `<kbd>${esc(key)}</kbd><span>${esc(what)}</span>`, "keyrow");
     for (const line of page.controls.touch ?? []) row(document.getElementById("touch-help"), esc(line), "");
-    if (page.controls.note) row(document.querySelector("#view-controls .keys")?.parentElement ?? null, esc(page.controls.note), "small world-note");
+    if (page.controls.note) row(document.querySelector("#view-controls .all-keys-in"), esc(page.controls.note), "small world-note");
   }
   showMaterial();
   hud.showMouseSpeed(settings.mouseSpeed);

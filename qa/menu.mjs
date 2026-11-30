@@ -31,11 +31,14 @@ const tip = (page) => sf(page, () => { const t = document.getElementById("tip");
 // ── The menu ─────────────────────────────────────────────────────────────
 const p = await open("/");
 check("the menu: a card with a picture for each world (four), in one row, one button, no settings or key list in sight", (await p.locator(".world .pic").count()) === 4 && (await sf(p, () => new Set([...document.querySelectorAll(".world")].map((w) => Math.round(w.getBoundingClientRect().top))).size)) === 1 && (await p.isVisible("#play-free")) && !(await p.isVisible("#settings")) && !(await p.isVisible(".keys")) && (await fits(p)));
-check("…the meadow card is marked as where you are, the Moon's as the Full Game", await sf(p, () => document.querySelector('.world[data-env="meadow"]').classList.contains("current") && document.querySelector('.world[data-env="moon"] .badge').textContent === "Full Game"));
+check("…the meadow card is marked as where you are, the Moon's as the Full Game", await sf(p, () => document.querySelector('.world[data-env="meadow"]').classList.contains("current") && document.querySelector('.world[data-env="moon"] .badge').textContent === "Full Game" && getComputedStyle(document.querySelector('.world[data-env="moon"] .badge')).display !== "none" && getComputedStyle(document.querySelector('.world[data-env="meadow"] .badge')).display === "none"));
 check("…and the pictures load", await sf(p, () => Promise.all(["meadow", "moon", "mars", "mojave"].map((w) => new Promise((done) => { const i = new Image(); i.onload = () => done(i.naturalWidth === 960); i.onerror = () => done(false); i.src = `https://cdn.snapfort.io/worlds/${w}.jpg`; }))).then((a) => a.every(Boolean))));
 check("'Playing as' shows your name and colour", (await p.textContent("#me-name")) === (await p.inputValue("#player-name")) && !!(await sf(p, () => document.getElementById("me-dot").style.background)));
 await p.click("#open-controls");
-check("Controls opens the key list, and fits", (await p.isVisible(".keys")) && (await fits(p)));
+check("How to play opens the pictures, and fits", (await p.locator("#desk-help .how").count()) === 12 && (await p.isVisible("#desk-help")) && !(await p.isVisible(".keys")) && (await fits(p)));
+await p.click(".all-keys summary"); await wait(200);
+check("…every key is a click away, none of the words cut off, and Back stays in sight", (await p.isVisible(".keys")) && (await p.isVisible("#controls-back")) && (await fits(p)) && (await sf(p, () => [...document.querySelectorAll(".keyrow span")].every((s) => s.scrollWidth <= s.clientWidth + 1))));
+await p.click(".all-keys summary");
 await p.click("#controls-back");
 await p.click("#playing-as");
 check("'Playing as' opens Settings, with your name and colour to change", (await p.isVisible("#settings")) && (await p.isVisible("#player-name")) && (await fits(p)));
@@ -46,25 +49,25 @@ check("the Moon card goes to the Moon (keeping the test world)", (await p.getAtt
 
 // ── First-game tips ──────────────────────────────────────────────────────
 await p.click("#play-free"); await wait(800);
-check("a first game starts with a tip: how to move", (await tip(p)).includes("W A S D"), await tip(p));
+check("a first game starts with a tip: how to move", (await tip(p)) === "Walk" && (await sf(p, () => [...document.querySelectorAll("#tip kbd")].map((k) => k.textContent).join(""))) === "WASD", await tip(p));
 await p.keyboard.down("KeyW"); await wait(700); await p.keyboard.up("KeyW"); await wait(300);
-check("…walking moves it on: click to place a wall", (await tip(p)).includes("Click"), await tip(p));
+check("…walking moves it on: look around", (await tip(p)) === "Look around", await tip(p));
+for (let i = 0; i < 24; i++) { await sf(p, () => window.snapfort.input.addLook(45, 0)); await wait(25); }
+await wait(300);
+check("…looking moves it on: click to build", (await tip(p)) === "Click to build!", await tip(p));
 await sf(p, () => { window.snapfort.rig.pitch = 0.35; }); await wait(200);
 await p.mouse.down(); await p.mouse.up(); await wait(400);
-check("…placing moves it on: other pieces", (await tip(p)).includes("floor"), await tip(p));
+check("…placing moves it on: other pieces", (await tip(p)) === "Try another piece", await tip(p));
 await p.keyboard.press("KeyF"); await wait(200);
 await p.mouse.down(); await p.mouse.up(); await wait(400);
 check("…a floor moves it on: hold to keep placing", (await tip(p)).includes("Hold"), await tip(p));
 await p.keyboard.press("KeyZ"); await wait(100);
 await p.keyboard.down("KeyA"); await p.mouse.down(); await wait(1600); await p.mouse.up(); await p.keyboard.up("KeyA"); await wait(400);
-check("…holding to place moves it on: pieces need support", (await tip(p)).includes("support"), await tip(p));
-await wait(7600);
-check("…then, last: press Enter to chat", (await tip(p)).includes("chat"), await tip(p));
+check("…holding to place finishes the tips", (await tip(p)) === "" && (await sf(p, () => localStorage.getItem("snapfort.tips"))) === "done", await tip(p));
 check("a chat chip (Enter) is in the corner while playing", (await p.isVisible("#chat-chip")) && (await p.textContent("#chat-chip")).includes("Enter"));
 await p.keyboard.press("Slash"); await wait(300);
 check("'/' opens the chat line too, with nothing typed in it", (await sf(p, () => !document.getElementById("chat-box").hidden && document.getElementById("chat-input").value === "")));
 await p.keyboard.press("Enter"); await wait(300);
-check("…opening chat finishes the tips", (await tip(p)) === "" && (await sf(p, () => localStorage.getItem("snapfort.tips"))) === "done");
 // Someone else talks: the chip glows, and the first time a hint says how to reply.
 const other = await open("/");
 await other.click("#play-free"); await wait(600);

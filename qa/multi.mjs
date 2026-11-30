@@ -45,7 +45,7 @@ const a = await open("A");
 const b = await open("B");
 check("both pages join the world", await sf(a, () => window.snapfort.net.online) && await sf(b, () => window.snapfort.net.online));
 await new Promise((r) => setTimeout(r, 300));
-check("each sees two builders online", (await a.textContent("#online")) === "2 builders online" && (await b.textContent("#online")) === "2 builders online", `${await a.textContent("#online")} / ${await b.textContent("#online")}`);
+check("each sees two builders online", (await a.textContent("#online")) === "2" && (await b.textContent("#online")) === "2", `${await a.textContent("#online")} / ${await b.textContent("#online")}`);
 
 // A builds a small fort: 50 pieces.
 const fort = [];
@@ -123,7 +123,7 @@ await b.screenshot({ path: "qa/shots/multi-b.png" });
 // B leaves; A's count drops.
 await b.context().close();
 await new Promise((r) => setTimeout(r, 500));
-check("when a builder leaves, the others see it", (await a.textContent("#online")) === "1 builder online", await a.textContent("#online"));
+check("when a builder leaves, the others see it", (await a.textContent("#online")) === "1", await a.textContent("#online"));
 
 check("no errors or warnings in the console", errors.length === 0, errors.slice(0, 5).join(" | "));
 const failed = results.filter((r) => !r.ok);

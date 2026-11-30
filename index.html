@@ -60,7 +60,9 @@
     <div id="hud">
       <div id="crosshair"></div>
       <div id="stats"></div>
-      <div id="online" hidden></div>
+      <div id="online" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="4.5" fill="currentColor"/><path d="M3 22c0-5.5 4-9 9-9s9 3.5 9 9Z" fill="currentColor"/></svg><b></b></div>
+      <!-- Computers: the keys that do something right now (src/ui/deskKeys.ts). -->
+      <div id="keys-now" aria-hidden="true" hidden></div>
       <div id="net" hidden></div>
       <div id="crew" hidden></div>
       <div id="hint" hidden></div>
@@ -73,7 +75,7 @@
       <div id="tip" hidden></div>
       <div id="away-note">Click or press any key to keep building</div>
       <button type="button" id="chat-chip" aria-label="Chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 4.5h14A2.5 2.5 0 0 1 21.5 7v8a2.5 2.5 0 0 1-2.5 2.5h-6.6l-4.5 3.6c-.5.4-1.4.1-1.4-.6v-3H5A2.5 2.5 0 0 1 2.5 15V7A2.5 2.5 0 0 1 5 4.5Z"/></svg><kbd>Enter</kbd><span class="label">Chat</span></button>
-      <div id="edit-hint" hidden><span class="desk">Editing: click or drag tiles to cut them · <b>G</b> confirm · <b>Right click</b> reset</span><span class="mobile">Tap squares to cut a door or window</span></div>
+      <div id="edit-hint" hidden><span class="desk">Click squares to cut a door or window</span><span class="mobile">Tap squares to cut a door or window</span></div>
       <!-- The hotbar stays centred; the material badge sits just to its right, however wide it is. -->
       <div id="hotbar-wrap"><div id="hotbar"></div><div id="material"></div></div>
     </div>
@@ -90,6 +92,8 @@
           </div>
           <!-- The world cards, written from the list of worlds (src/ui/worlds.ts). -->
           <div id="worlds"></div>
+          <!-- Computers: one line on the world you are in, or the one pointed at. -->
+          <p id="world-line" class="desk"></p>
           <div id="paid-offer" hidden>
             <button type="button" id="offer-buy" class="buy-big">Unlock · $7</button>
             <span class="offer-note">One time, yours to keep · <button type="button" class="link" id="offer-more">Playing together?</button> · <button type="button" class="link" id="offer-key">Have a key?</button></span>
@@ -100,13 +104,13 @@
           </div>
           <p id="touch-note" hidden>SnapFort needs a keyboard and mouse. Open snapfort.io on a computer to build.</p>
           <div id="menu-links">
-            <button type="button" class="link me" id="playing-as"><span class="desk">Playing as </span><b id="me-name"></b><i id="me-dot"></i></button>
-            <span class="links"><a class="link open-app" hidden>Open in the app</a><button type="button" class="link" id="open-controls" aria-label="How to play"><svg class="mobile" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 9a3.5 3.5 0 1 1 5.2 3c-1.2.7-1.7 1.3-1.7 2.6M12 18.5v.2"/></svg><span class="desk">Controls</span></button><button type="button" class="link" id="open-settings" aria-label="Settings"><svg class="mobile" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg><span class="desk">Settings</span></button><a class="link" href="/terms" target="_blank" rel="noopener">Terms</a></span>
+            <button type="button" class="link me" id="playing-as"><b id="me-name"></b><i id="me-dot"></i></button>
+            <span class="links"><a class="link open-app" hidden>Open in the app</a><button type="button" class="link" id="open-controls" aria-label="How to play" title="How to play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 9a3.5 3.5 0 1 1 5.2 3c-1.2.7-1.7 1.3-1.7 2.6M12 18.5v.2"/></svg></button><button type="button" class="link" id="open-settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button><a class="link" href="/terms" target="_blank" rel="noopener">Terms</a></span>
           </div>
         </div>
 
         <div id="view-controls" hidden>
-          <h2><span class="desk">Controls</span><span class="mobile">How to play</span></h2>
+          <h2>How to play</h2>
           <div id="touch-help" class="mobile">
             <div class="how"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="14"/><circle cx="20" cy="14" r="6" class="fill"/></svg><b>Walk</b><span>Left thumb</span></div>
             <div class="how"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M4 20h32M10 14l-6 6 6 6M30 14l6 6-6 6"/><circle cx="20" cy="20" r="5" class="fill"/></svg><b>Look</b><span>Right thumb</span></div>
@@ -115,6 +119,23 @@
             <div class="how"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M4 26h32l-4-9H14l-3-6H6Z" class="fill"/><circle cx="12" cy="29" r="5"/><circle cx="28" cy="29" r="5"/></svg><b>Ride</b><span>Stand close and tap</span></div>
             <div class="how"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 8h28v18H19l-8 7v-7H6Z" class="fill"/></svg><b>Chat</b><span>Say hi to builders</span></div>
           </div>
+          <div id="desk-help" class="desk">
+            <div class="how"><span class="caps wasd"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><b>Walk</b></div>
+            <div class="how"><span class="caps"><svg class="mouse look" viewBox="0 0 24 32" aria-hidden="true"><rect x="3" y="2" width="18" height="28" rx="9"/><path class="l" d="M12 2.5v11H3.5V11A8.5 8.5 0 0 1 12 2.5Z"/><path class="r" d="M12 2.5v11h8.5V11A8.5 8.5 0 0 0 12 2.5Z"/><path class="w" d="M12 7v4"/></svg></span><b>Look</b><span>Move the mouse</span></div>
+            <div class="how shared"><span class="caps"><kbd>Space</kbd></span><b>Jump</b></div>
+            <div class="how shared"><span class="caps"><svg class="mouse left" viewBox="0 0 24 32" aria-hidden="true"><rect x="3" y="2" width="18" height="28" rx="9"/><path class="l" d="M12 2.5v11H3.5V11A8.5 8.5 0 0 1 12 2.5Z"/><path class="r" d="M12 2.5v11h8.5V11A8.5 8.5 0 0 0 12 2.5Z"/><path class="w" d="M12 7v4"/></svg></span><b>Build</b><span>Click, or hold</span></div>
+            <div class="how shared"><span class="caps"><svg class="mouse right" viewBox="0 0 24 32" aria-hidden="true"><rect x="3" y="2" width="18" height="28" rx="9"/><path class="l" d="M12 2.5v11H3.5V11A8.5 8.5 0 0 1 12 2.5Z"/><path class="r" d="M12 2.5v11h8.5V11A8.5 8.5 0 0 0 12 2.5Z"/><path class="w" d="M12 7v4"/></svg></span><b>Remove</b><span>Right click</span></div>
+            <div class="how shared"><span class="caps"><kbd>Z</kbd><kbd>F</kbd><kbd>X</kbd><kbd>C</kbd></span><b>Pieces</b><span>Or the wheel</span></div>
+            <div class="how shared"><span class="caps"><kbd>G</kbd></span><b>Doors</b><span>Then click squares</span></div>
+            <div class="how shared of-material"><span class="caps"><kbd>T</kbd></span><b>Material</b><span id="material-names"></span></div>
+            <div class="how shared"><span class="caps"><kbd>Q</kbd><kbd>E</kbd></span><b>Undo</b><span>And redo</span></div>
+            <div class="how shared"><span class="caps"><kbd>Shift</kbd></span><b>Run</b></div>
+            <div class="how shared"><span class="caps"><kbd>H</kbd></span><b>Ride</b><span>Stand close</span></div>
+            <div class="how"><span class="caps"><kbd>Enter</kbd></span><b>Chat</b><span>Say hi</span></div>
+          </div>
+          <details class="all-keys desk">
+            <summary>All keys</summary>
+            <div class="all-keys-in">
           <div class="keys">
             <div class="keyrow"><kbd>W A S D / Arrows</kbd><span>Move</span></div>
             <div class="keyrow"><kbd>Shift</kbd><span>Run faster</span></div>
@@ -122,44 +143,45 @@
             <div class="keyrow"><kbd>Z / F1</kbd><span>Wall</span></div>
             <div class="keyrow"><kbd>F / F2</kbd><span>Floor</span></div>
             <div class="keyrow"><kbd>X / F3</kbd><span>Ramp</span></div>
-            <div class="keyrow"><kbd>C / F4</kbd><span data-piece="roof">Roof</span></div>
-            <div class="keyrow"><kbd>B / 6</kbd><span data-piece="trebuchet">Trebuchet</span></div>
+            <div class="keyrow" data-for="roof"><kbd>C / F4</kbd><span data-piece="roof">Roof</span></div>
+            <div class="keyrow" data-for="trebuchet"><kbd>B / 6</kbd><span data-piece="trebuchet">Trebuchet</span></div>
             <div class="keyrow"><kbd>Click / hold</kbd><span>Place</span></div>
             <div class="keyrow"><kbd>Right click</kbd><span>Remove</span></div>
             <div class="keyrow"><kbd>G</kbd><span>Cut a door</span></div>
-            <div class="keyrow"><kbd>T</kbd><span>Material</span></div>
+            <div class="keyrow of-material"><kbd>T</kbd><span>Material</span></div>
             <div class="keyrow"><kbd>R</kbd><span>Turn ramp</span></div>
             <div class="keyrow"><kbd>Q / E</kbd><span>Undo / redo</span></div>
-            <div class="keyrow"><kbd>H</kbd><span data-piece="trebuchet" data-verb="Board">Board trebuchet</span></div>
+            <div class="keyrow" data-for="trebuchet"><kbd>H</kbd><span data-piece="trebuchet" data-verb="Board">Board trebuchet</span></div>
             <div class="keyrow"><kbd>Enter or /</kbd><span>Chat</span></div>
             <div class="keyrow"><kbd>Middle click</kbd><span>Ping a spot</span></div>
             <div class="keyrow"><kbd>Same key</kbd><span>Put piece away</span></div>
           </div>
-          <p class="small">Pieces go where your crosshair points. Anything that loses its connection to the ground falls, and ramps turn only on a floor. <span id="materials-note"></span></p>
+          <p class="small">Pieces go where your crosshair points. Anything that loses its connection to the ground falls, and ramps turn only on a floor. <span id="materials-note" class="of-material"></span></p>
+            </div>
+          </details>
 
           <div class="buttons"><button id="controls-back" class="primary" type="button">Back</button></div>
         </div>
 
         <div id="view-paused" hidden>
-          <p class="desk">Settings · the world keeps going while you are here</p>
-          <div class="buttons">
-            <button id="resume" class="primary" type="button"><span class="desk">Back to building</span><span class="mobile">Keep playing</span></button>
+                    <div class="buttons">
+            <button id="resume" class="primary" type="button">Keep playing</button>
             <span id="paused-extras" hidden></span>
           </div>
           <div class="mini-worlds" id="mini-worlds" aria-label="Switch world"></div>
-          <p class="paused-links"><button type="button" class="link" id="paused-controls"><span class="desk">Controls</span><span class="mobile">How to play</span></button><button type="button" class="link" id="paused-players"><span class="mobile">Players</span><span class="desk">Players · Block or report</span></button><a class="link mobile" href="/terms" target="_blank" rel="noopener">Terms</a></p>
+          <p class="paused-links"><button type="button" class="link" id="paused-controls">How to play</button><button type="button" class="link" id="paused-players">Players</button><a class="link" href="/terms" target="_blank" rel="noopener">Terms</a></p>
         </div>
 
         <div id="view-players" hidden>
           <h2>Players here</h2>
-          <p class="players-intro"><span class="desk">Block someone to hide their chat on this device. Report them and we'll take a look.</span><span class="mobile">Someone being mean? Block or report them.</span></p>
+          <p class="players-intro">Someone being mean? Block or report them.</p>
           <div id="players-list"></div>
           <p id="players-blocked" hidden><span></span> · <button type="button" class="link" id="players-unblock-all">Unblock everyone</button></p>
           <div class="buttons"><button id="players-back" class="primary" type="button">Back</button></div>
         </div>
 
         <div id="view-settings" hidden>
-          <p class="desk">Settings</p>
+          <h2 class="desk">Settings</h2>
           <div class="buttons"><button id="settings-back" class="primary" type="button">Done</button></div>
         </div>
 
@@ -212,7 +234,7 @@
           <div class="setting" id="full-game">
             <span class="label">Full Game</span>
             <div class="store">
-              <div class="store-line" id="store-owned" hidden><span class="tick">✓ Yours</span><code id="store-key"></code><button type="button" id="store-copy" class="small">Copy</button><span id="store-seats" class="note"></span><span class="store-links"><button type="button" class="link store-add-seats">Add seats</button><button type="button" id="store-other-key" class="link">Switch key</button><button type="button" id="store-own-buy" class="link store-own-buy">Buy my own · $7</button><button type="button" id="store-replace" class="link store-replace">Replace my key</button><button type="button" id="store-remove-open" class="link store-remove">Remove from this device</button></span></div>
+              <div class="store-line" id="store-owned" hidden><span class="tick">✓ Yours</span><code id="store-key"></code><button type="button" id="store-copy" class="small">Copy</button><span id="store-seats" class="note"></span><span class="store-links"><button type="button" class="link store-add-seats">Add seats</button><button type="button" id="store-more" class="link desk">More…</button><button type="button" id="store-other-key" class="link">Switch key</button><button type="button" id="store-own-buy" class="link store-own-buy">Buy my own · $7</button><button type="button" id="store-replace" class="link store-replace">Replace my key</button><button type="button" id="store-remove-open" class="link store-remove">Remove from this device</button></span></div>
               <div class="store-line store-offer">
                 <span id="store-buy" hidden><button type="button" id="store-buy-button" class="buy">Unlock · $7</button></span>
                 <span id="store-soon" class="note" hidden>Opens soon</span>

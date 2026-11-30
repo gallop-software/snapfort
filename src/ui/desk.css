@@ -1,0 +1,264 @@
+/*
+ * Computers (not body.touch). The same look as phones (touch.css): pictures
+ * before words, and only what can be used now on the screen. What is their
+ * own is the keys: on the tiles, in the corner (deskKeys.ts) and in the tips.
+ */
+
+/* Key caps, and the mouse with what to press filled in. */
+body:not(.touch) kbd, .caps kbd { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 8px; background: var(--cream); color: var(--ink); font: inherit; font-size: 13px; font-weight: 900; line-height: 1; box-shadow: 0 2px 0 rgba(31, 42, 55, 0.45); }
+svg.mouse { width: 22px; height: 30px; fill: var(--cream); stroke: var(--ink); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; overflow: visible; }
+svg.mouse .l, svg.mouse .r { fill: none; stroke-width: 1.6; }
+svg.mouse.left .l, svg.mouse.right .r { fill: var(--coral); }
+svg.mouse.wheel .w { stroke: var(--coral); stroke-width: 4.5; }
+svg.mouse.look .l, svg.mouse.look .r { stroke: none; }
+.caps { display: inline-flex; align-items: center; gap: 4px; }
+.caps.wasd { display: inline-grid; grid-template-columns: repeat(3, auto); gap: 3px; }
+.caps.wasd kbd:first-child { grid-area: 1 / 2; }
+.caps.wasd kbd:nth-child(2) { grid-area: 2 / 1; }
+.caps.wasd kbd:nth-child(3) { grid-area: 2 / 2; }
+.caps.wasd kbd:nth-child(4) { grid-area: 2 / 3; }
+
+/* ───────────── Playing ───────────── */
+
+/* Nothing of the game's over a menu, nor what cannot be used: riding, cutting a door, visiting. */
+body:not(.touch):not(.playing):not(.away) :is(#hotbar-wrap, #online, #world-panel, #crew, #hint, #edit-hint, #toast, #visit-bar, #keys-now, #chat-feed, #tip) { display: none; }
+body:not(.touch):is(.riding, .editing, .visiting) #hotbar-wrap { display: none; }
+body:not(.touch).scoped :is(#hotbar, #material, #t-material) { display: none; }
+
+body:not(.touch) #hotbar { gap: 9px; padding: 9px; }
+body:not(.touch) .slot { width: 70px; height: 74px; }
+body:not(.touch) .slot svg { width: 40px; height: 40px; }
+body:not(.touch) .slot .label { font-size: 12px; letter-spacing: -0.01em; }
+body:not(.touch) .slot .key { top: -9px; left: -7px; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 8px; font-size: 13px; font-weight: 900; line-height: 24px; text-align: center; }
+/* The pieces are drawn in what they will be made of; Remove is red. */
+body:not(.touch) .slot:is([data-tool="wall"], [data-tool="floor"], [data-tool="ramp"], [data-tool="roof"]) svg { fill: var(--made-of, rgba(47, 143, 138, 0.22)); }
+body:not(.touch) .slot[data-tool="remove"] svg { fill: rgba(217, 72, 59, 0.3); stroke: #b23227; }
+body:not(.touch) .slot[data-tool="remove"].selected { background: #ffd2ca; }
+body:not(.touch) #t-material .swatch { width: 34px; height: 34px; margin-top: 3px; border-radius: 10px; border: 2.5px solid var(--ink); }
+body:not(.touch) #t-material { margin-left: 6px; }
+body:not(.touch) #material:not(.own) { display: none; }
+body:not(.touch) .slot.menu { height: auto; min-height: 76px; }
+body:not(.touch) .slot.menu .label small { font-size: 11px; white-space: normal; line-height: 1.05; letter-spacing: -0.02em; opacity: 0.75; }
+body:not(.touch) #hotbar:has(.slot:nth-child(9)) { gap: 7px; }
+body:not(.touch) #hotbar:has(.slot:nth-child(9)) .slot { width: 66px; }
+body:not(.touch) #hotbar:has(.slot:nth-child(11)) .slot { width: 62px; }
+@media (max-width: 900px) { body:not(.touch) #hotbar:has(.slot:nth-child(9)) { gap: 4px; } body:not(.touch) #hotbar:has(.slot:nth-child(9)) .slot { width: 58px; } }
+
+/* The keys that do something now: the right corner, the main one at the bottom. */
+#keys-now { position: absolute; right: 16px; bottom: 22px; display: grid; gap: 7px; justify-items: end; pointer-events: none; }
+#keys-now[hidden] { display: none; }
+body.touch #keys-now { display: none; }
+#keys-now .now { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 8px 4px 15px; border-radius: 14px; background: rgba(24, 33, 46, 0.62); color: var(--cream); font-size: 15px; font-weight: 800; }
+#keys-now .now.main { background: var(--coral); box-shadow: 0 3px 0 #b9492f; }
+#keys-now .now.remove { background: #d9483b; box-shadow: 0 3px 0 #962c22; }
+#keys-now .now.done { background: #2fa35a; box-shadow: 0 3px 0 #1c6b39; }
+#keys-now .now.off { opacity: 0.55; }
+#keys-now svg.mouse { width: 23px; height: 31px; }
+#keys-now .main svg.mouse { --coral: #1f2a37; }
+#keys-now .remove svg.mouse { --coral: #1f2a37; }
+/* A row as long as the screen: above it. */
+@media (max-width: 1120px) { #keys-now { bottom: 122px; } body:is(.riding, .editing, .scoped) #keys-now { bottom: 22px; } }
+body.chatting #keys-now { display: none; }
+
+/* Get on: the key and its word, hard to miss. */
+body:not(.touch) #hint { top: calc(50% + 40px); padding: 8px 16px; font-size: 15px; }
+body:not(.touch) #hint.go { display: flex; align-items: center; gap: 9px; padding: 8px 18px 8px 9px; border: 2px solid #fff; background: var(--sun); color: var(--ink); font-size: 17px; font-weight: 900; box-shadow: 0 4px 0 #c9961c; animation: come-on 1.5s ease-in-out infinite; }
+body:not(.touch) #hint.go[hidden] { display: none; }
+body:not(.touch) #hint.go kbd { background: #fff; min-width: 32px; height: 32px; font-size: 17px; }
+#hint .say { display: inline-block; }
+#hint .say::first-letter { text-transform: uppercase; }
+
+/* Who is here, with company: a person and how many, as on phones. */
+body:not(.touch) #online { display: flex; align-items: center; gap: 6px; right: 14px; top: 14px; padding: 6px 13px 6px 10px; border-radius: 999px; font-size: 16px; font-weight: 800; }
+body:not(.touch) #online svg { width: 18px; height: 18px; }
+body:not(.touch) #online:is(.alone, [hidden]) { display: none; }
+
+/* Words over the game: few, and big enough. */
+#world-panel { display: block; }
+#world-panel small { display: block; margin-top: 2px; }
+body:not(.touch) #world-panel { bottom: 124px; padding: 9px 18px; font-size: 16px; }
+body:not(.touch) #world-panel small { font-size: 14px; }
+body:not(.touch).row-menu #world-panel { bottom: 144px; }
+body:not(.touch):is(.riding, .scoped) :is(#world-panel, #crew), body:not(.touch).editing #edit-hint { bottom: 26px; }
+body:not(.touch) #crew { padding: 10px 20px; }
+body:not(.touch) #crew .status { margin: 0; font-size: 17px; }
+body:not(.touch) #toast { top: calc(50% + 46px); padding: 8px 18px; font-size: 16px; font-weight: 700; }
+body:not(.touch):has(#hint:not([hidden])) #toast { top: calc(50% + 100px); }
+body:not(.touch) #edit-hint { padding: 9px 18px; font-size: 15px; font-weight: 700; }
+body:not(.touch) #visit-bar { font-size: 16px; }
+body:not(.touch) #visit-buy, body:not(.touch) #visit-own { height: 40px; padding: 0 8px 0 18px; font-size: 16px; }
+body:not(.touch) #chat-chip { height: 42px; padding: 0 14px 0 12px; font-size: 15px; gap: 9px; }
+body:not(.touch) #chat-chip svg { width: 22px; height: 22px; }
+body:not(.touch) #chat-chip .label { display: none; }
+body:not(.touch) :is(#chat-chip, #visit-bar) kbd { font-size: 13px; }
+body:not(.touch) .chat-line, body:not(.touch) .chat-bubble { font-size: 16px; }
+body:not(.touch) #chat-box { bottom: 124px; }
+body:not(.touch) #chat-input { height: 42px; font-size: 17px; }
+body:not(.touch) #chat-box button { height: 42px; font-size: 15px; }
+body:not(.touch) #chat-note { font-size: 13px; }
+body:not(.touch) #chat-note kbd { min-width: 0; height: 22px; font-size: 12px; }
+body:not(.touch) #chat-note i { display: inline-block; width: 14px; }
+body:not(.touch) #away-note { padding: 14px 26px; font-size: 20px; }
+
+/* First-game tips: the key or the mouse, moving as it should, and a few words; what it is about glows. */
+body:not(.touch) #tip { bottom: 130px; gap: 16px; padding: 14px 24px 14px 18px; border-radius: 20px; font-size: 21px; font-weight: 900; pointer-events: none; animation: tip-in 0.25s ease-out; }
+body:not(.touch) #tip :is(.tip-n, .tip-skip) { display: none; }
+body:not(.touch) #tip kbd { min-width: 34px; height: 34px; border-radius: 10px; background: var(--ink); color: var(--cream); font-size: 17px; box-shadow: 0 3px 0 #000; }
+body:not(.touch) #tip svg.mouse { width: 34px; height: 46px; }
+body:not(.touch)[data-tip="walk"] #tip kbd { animation: press-me 2s infinite; }
+body:not(.touch)[data-tip="walk"] #tip kbd:nth-child(2) { animation-delay: 0.5s; }
+body:not(.touch)[data-tip="walk"] #tip kbd:nth-child(3) { animation-delay: 1s; }
+body:not(.touch)[data-tip="walk"] #tip kbd:nth-child(4) { animation-delay: 1.5s; }
+@keyframes press-me { 0%, 24%, 100% { background: var(--ink); color: var(--cream); translate: 0; } 8%, 16% { background: var(--sun); color: var(--ink); translate: 0 2px; } }
+body:not(.touch)[data-tip="look"] #tip svg.mouse { animation: mouse-across 1.6s ease-in-out infinite; }
+@keyframes mouse-across { 0%, 100% { translate: -8px 0; } 50% { translate: 8px 0; } }
+body:not(.touch)[data-tip="place"] #tip svg.mouse .l { animation: click-me 1.1s steps(1) infinite; }
+@keyframes click-me { 0%, 100% { fill: var(--coral); } 55% { fill: none; } }
+body:not(.touch)[data-tip="row"] #hotbar { animation: look-here 1.1s ease-in-out infinite; }
+@keyframes look-here { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 201, 60, 0.95); } 60% { box-shadow: 0 0 0 14px rgba(255, 201, 60, 0); } }
+@keyframes tip-in { from { opacity: 0; scale: 0.85; } }
+@keyframes come-on { 50% { box-shadow: 0 4px 0 #c9961c, 0 0 0 9px rgba(255, 201, 60, 0.35); } }
+body:not(.touch):has(#hint.go:not([hidden])) #tip, body:not(.touch):has(#world-panel:not([hidden])) #tip { display: none; }
+
+/* ───────────── Panels ───────────── */
+body:not(.touch) .panel { padding: 24px 28px; }
+body:not(.touch) .panel h1 { font-size: 40px; }
+body:not(.touch) .panel [hidden] { display: none !important; }
+body:not(.touch) .panel :is(button, a, summary, input, select):focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+body:not(.touch) .buttons button, body:not(.touch) button.buy-big { height: 56px; padding: 0 30px; border-radius: 18px; font-size: 20px; font-weight: 900; }
+body:not(.touch) .panel :is(button, a).link { font-size: 15px; }
+
+/* The menu: the worlds, one line, one button, and who you are. */
+body:not(.touch) #worlds { gap: 16px; margin: 18px 0 0; }
+body:not(.touch) .world { cursor: pointer; }
+body:not(.touch) .world:not([href]):hover { transform: translateY(-2px); }
+body:not(.touch) .world .pic { aspect-ratio: 4 / 3; }
+body:not(.touch) .world .info { padding: 9px 13px 11px; }
+body:not(.touch) .world .info b { font-size: 20px; }
+body:not(.touch) .world .info small, body:not(.touch) .world.current .pic::after { display: none; }
+body:not(.touch) .world.current { box-shadow: 0 0 0 4px var(--coral), 0 5px 0 rgba(240, 118, 90, 0.4); }
+body:not(.touch) .builders.none { display: none; }
+body:not(.touch) .builders { font-size: 13.5px; }
+body:not(.touch) .world .badge { display: none; }
+body:not(.touch):not(.owned) .world .badge.paid { display: block; left: 10px; top: 10px; width: 36px; height: 36px; padding: 0; border-radius: 50%; font-size: 0; background: var(--sun) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231f2a37' stroke-width='2.6' stroke-linejoin='round'%3E%3Crect x='6' y='11' width='12' height='9' rx='2' fill='%231f2a37'/%3E%3Cpath d='M8.5 11V8.5a3.5 3.5 0 0 1 7 0V11'/%3E%3C/svg%3E") center / 24px no-repeat; }
+body:not(.touch) #world-line { min-height: 20px; margin: 14px 0; font-size: 16px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0.8; }
+body:not(.touch) #view-menu:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; }
+body:not(.touch) #view-menu > * { grid-column: 1 / -1; }
+body:not(.touch) #view-menu > .buttons { grid-column: 2; grid-row: 6; }
+body:not(.touch) #view-menu > #touch-note { grid-row: 5; margin: 0 0 12px; }
+body:not(.touch) #view-menu > #paid-offer { grid-row: 4; margin: 0 0 16px; }
+body:not(.touch) #view-menu > #menu-links { display: contents; }
+body:not(.touch) #playing-as { grid-column: 1; grid-row: 6; justify-self: start; max-width: calc(100% - 12px); height: 48px; padding: 0 18px 0 10px; border-radius: 999px; background: #fff; box-shadow: 0 0 0 2px rgba(31, 42, 55, 0.1); font-size: 16px; text-decoration: none; }
+body:not(.touch) #playing-as b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body:not(.touch) #me-dot { order: -1; flex: none; width: 26px; height: 26px; }
+body:not(.touch) #menu-links .links { grid-column: 3; grid-row: 6; justify-self: end; align-items: center; gap: 8px; }
+body:not(.touch) :is(#open-controls, #open-settings) { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px rgba(31, 42, 55, 0.1); color: var(--ink); }
+body:not(.touch) :is(#open-controls, #open-settings, #playing-as):hover { box-shadow: 0 0 0 3px var(--coral); }
+body:not(.touch) :is(#open-controls, #open-settings) svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+body:not(.touch) #menu-links .links a { margin-left: 6px; }
+body:not(.touch) #play-free { min-width: 220px; font-size: 25px; height: 60px; }
+body:not(.touch) #play-free:not(:disabled)::before { content: "▶"; margin-right: 12px; font-size: 0.75em; }
+body:not(.touch) #paid-offer { gap: 8px; }
+body:not(.touch).paid-world:not(.owned) #view-menu .buttons .primary { height: 52px; font-size: 18px; }
+
+/* How to play: pictures, and every key for whoever wants them. */
+body:not(.touch) .panel:has(#view-controls:not([hidden])) { width: min(820px, calc(100vw - 32px)); }
+body:not(.touch) .panel:has(:is(#view-controls, #view-players, #view-unlock, #view-settings):not([hidden])) > h1 { display: none; }
+body:not(.touch) .panel h2 { margin: 0 0 14px; font-size: 26px; }
+#desk-help { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 0 0 14px; text-align: left; }
+body:not(.touch) .how { min-height: 70px; grid-template-columns: 96px 1fr; padding: 8px 14px; column-gap: 12px; }
+body:not(.touch) .how .caps { grid-row: 1 / span 2; justify-self: center; align-self: center; opacity: 1; }
+body:not(.touch) .how b { font-size: 18px; }
+body:not(.touch) .how b:last-child { grid-row: 1 / span 2; align-self: center; }
+body:not(.touch) .how > span:not(.caps) { font-size: 14px; }
+body:not(.touch) .how kbd { background: var(--ink); color: var(--cream); }
+body:not(.touch) .how .caps:has(kbd:nth-child(4)):not(.wasd) kbd { min-width: 22px; padding: 0 3px; }
+body:not(.touch) .how .wasd kbd { height: 23px; }
+body:not(.touch) .how svg.mouse { width: 30px; height: 40px; fill: #fff; }
+body.one-material .of-material { display: none; }
+.all-keys { margin: 0 0 14px; }
+body.touch .all-keys { display: none; }
+.all-keys summary { display: inline-block; padding: 4px 10px; border-radius: 10px; color: var(--teal); font-size: 15px; font-weight: 800; cursor: pointer; list-style: none; }
+.all-keys summary::after { content: " ▾"; }
+.all-keys[open] summary::after { content: " ▴"; }
+.all-keys summary::-webkit-details-marker { display: none; }
+/* (The pictures make room for the list, which scrolls by itself: Back is always in sight.) */
+#view-controls:has(.all-keys[open]) #desk-help { display: none; }
+.all-keys-in { max-height: calc(100vh - 290px); margin-top: 8px; padding: 14px 16px; border-radius: 16px; background: #fff; overflow-y: auto; text-align: left; }
+.all-keys .keys { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); gap: 8px 12px; margin: 0; font-size: 14px; }
+.all-keys .keyrow span { white-space: normal; overflow: visible; line-height: 1.3; }
+.all-keys .keys kbd { align-self: start; background: var(--ink); color: var(--cream); }
+.all-keys p.small, .all-keys .world-note { margin: 14px 0 0; font-size: 13.5px; font-weight: 600; line-height: 1.5; opacity: 0.8; user-select: text; -webkit-user-select: text; }
+
+/* Paused: what to do on the left, the settings on the right. Settings: just those, then Done. */
+body:not(.touch) .panel:has(#view-paused:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); grid-template-rows: auto 1fr; column-gap: 26px; width: min(900px, calc(100vw - 32px)); }
+body:not(.touch) .panel:has(#view-paused:not([hidden])) > h1 { grid-column: 1; grid-row: 1; margin-top: 8px; }
+body:not(.touch) .panel > #view-paused { grid-column: 1; grid-row: 2; align-self: center; }
+body:not(.touch) .panel:has(#view-paused:not([hidden])) > #settings { grid-column: 2; grid-row: 1 / span 2; margin: 0; }
+body:not(.touch) #view-paused .buttons { flex-direction: column; align-items: stretch; gap: 10px; margin: 18px 0 16px; }
+body:not(.touch) #paused-extras button { height: 48px; font-size: 17px; }
+body:not(.touch) .mini-title { display: none; }
+body:not(.touch) .mini-worlds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; }
+body:not(.touch) .mini-world { position: relative; display: block; height: 74px; padding: 0; overflow: hidden; }
+body:not(.touch) .mini-world:hover { box-shadow: 0 0 0 3px var(--coral); }
+body:not(.touch) .mini-world .pic { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; }
+body:not(.touch) .mini-world b { position: absolute; left: 0; right: 0; bottom: 0; padding: 16px 11px 6px; background: linear-gradient(transparent, rgba(15, 22, 33, 0.85)); color: #fff; font-size: 16px; text-align: left; }
+body:not(.touch) .mini-world .builders { position: absolute; right: 10px; bottom: 8px; color: #fff; }
+body:not(.touch) .mini-world.current b::after { content: ""; }
+body:not(.touch) .paused-links { margin: 14px 0 0; opacity: 1; }
+body:not(.touch) .panel:has(#view-settings:not([hidden])) { display: flex; flex-direction: column; width: min(560px, calc(100vw - 32px)); }
+body:not(.touch) .panel > #view-settings { display: contents; }
+body:not(.touch) #view-settings h2 { order: 0; }
+body:not(.touch) .panel:has(#view-settings:not([hidden])) #settings { order: 1; margin: 0 0 18px; }
+body:not(.touch) #view-settings .buttons { order: 2; }
+body:not(.touch) .setting { min-height: 56px; grid-template-columns: 108px minmax(0, 1fr); }
+body:not(.touch) .setting > :is(label, .label) { font-size: 15px; }
+body:not(.touch) .setting :is(input[type="text"], select) { height: 42px; font-size: 16px; }
+body:not(.touch) .colors { gap: 6px; flex-wrap: nowrap; justify-content: space-between; }
+body:not(.touch) .colors button { flex: 0 1 28px; min-width: 0; width: auto; height: auto; aspect-ratio: 1; }
+body:not(.touch) .switch .track { width: 56px; height: 32px; }
+body:not(.touch) .switch .track::after { width: 26px; height: 26px; }
+body:not(.touch) .switch input:checked + .track::after { transform: translateX(24px); }
+body:not(.touch) .switch .state { font-size: 15px; }
+body:not(.touch) .slider input[type="range"] { height: 8px; }
+body:not(.touch) .slider input[type="range"]::-webkit-slider-thumb { width: 24px; height: 24px; }
+body:not(.touch) .slider input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; }
+/* What is seldom needed with a key is behind More (phones have room for none of it). */
+body.touch #store-more { display: none !important; }
+body:not(.touch) .store-links { flex-basis: auto; }
+body:not(.touch) #store-seats { font-size: 14px; }
+body:not(.touch) #full-game:not(.more) .store-links > :not(.store-add-seats, #store-more), body:not(.touch) #full-game.more #store-more { display: none; }
+
+body:not(.touch) #players-list .who b { font-size: 17px; }
+body:not(.touch) #view-players .players-intro { font-size: 15px; }
+
+/* The Full Game: its picture on the left, what it is on the right. */
+body:not(.touch) .panel:has(#view-unlock:not([hidden])) { width: min(860px, calc(100vw - 32px)); }
+body:not(.touch) #view-unlock:not([hidden]) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); column-gap: 26px; justify-items: center; align-items: center; }
+body:not(.touch) #view-unlock > * { grid-column: 2; }
+body:not(.touch) .unlock-pic { grid-column: 1 !important; grid-row: 1 / span 7; align-self: stretch; height: auto; min-height: 280px; margin: 0; aspect-ratio: auto; }
+body:not(.touch) #view-unlock h2 { margin: 0 0 12px; font-size: 28px; }
+body:not(.touch) .perks { grid-template-columns: 1fr; gap: 8px; justify-self: stretch; font-size: 16px; }
+body:not(.touch) .unlock-note .price { display: block; margin-bottom: 4px; }
+body:not(.touch) .unlock-note .price .desk { display: none; }
+body:not(.touch) .unlock-note { font-size: 13.5px !important; }
+body:not(.touch) #unlock-later { margin-top: 10px; }
+
+/* Short windows. */
+@media (max-height: 640px) {
+  body:not(.touch) #overlay { padding: 8px 16px 14px; }
+  body:not(.touch) .panel { padding: 16px 24px; }
+  body:not(.touch) .panel h1 { font-size: 32px; }
+  body:not(.touch) .world .pic { aspect-ratio: 16 / 9; }
+  body:not(.touch) #worlds { margin-top: 12px; }
+  body:not(.touch) #world-line { margin: 10px 0; }
+  body:not(.touch) .setting { min-height: 50px; }
+  body:not(.touch) .mini-world { height: 60px; }
+  body:not(.touch) .how { min-height: 58px; padding: 5px 12px; }
+  body:not(.touch) #desk-help { gap: 8px; }
+}
+/* Big screens: everything a little bigger. */
+@media (min-width: 1500px) and (min-height: 850px) {
+  body:not(.touch) :is(#hotbar-wrap, #keys-now, #tip, #hint, #world-panel, #crew, #visit-bar, #online, #chat-chip, #chat-box, #edit-hint, #toast) { zoom: 1.2; }
+  body:not(.touch) .panel { zoom: 1.2; }
+}

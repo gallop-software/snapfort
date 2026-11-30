@@ -24,6 +24,8 @@ const results = [];
 const errors = [];
 const check = (name, ok, detail = "") => { results.push({ name, ok }); console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? "  — " + detail : ""}`); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+/** What is seldom needed with a key is behind More. */
+const more = async (page) => { if (await page.isVisible("#store-more")) await page.click("#store-more"); };
 const api = (path, body) => fetch(new URL(path, base), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
 
 function sentEmails() {
@@ -184,8 +186,9 @@ await c.evaluate(() => document.exitPointerLock()); await wait(1300);
 // (Back to the menu, then Settings.)
 await go(c, moon);
 await c.click("#open-settings"); await wait(300);
+await more(c);
 check("an unlocked device has 'Replace my key' in Settings", await c.isVisible("#store-replace"));
-await c.click("#store-replace"); await wait(800);
+await more(c); await c.click("#store-replace"); await wait(800);
 const masked = await c.textContent("#store-message");
 check("…it emails a link to the buyer (address shown masked), and changes nothing yet", masked.includes("q***@example.com") && (await api("/api/key", { key })).valid === true, masked);
 const confirm = await email(/Replace your SnapFort key\?/);
@@ -216,8 +219,9 @@ check("an email link with the old key says it no longer works", !(await builder(
   await d.keyboard.press("KeyU"); await wait(1200);
   // (Esc: out of play, the mouse free again, the settings showing.)
   await d.evaluate(() => document.exitPointerLock()); await wait(1300);
+  await more(d);
   check("Settings on a device with a key: its seats, 'Add seats', 'Switch key' and 'Buy my own · $7' under the key", (await builder(d)) && (await d.textContent("#store-seats")) === "1 seat" && (await d.isVisible("#store-owned .store-add-seats")) && (await d.isVisible("#store-own-buy")) && (await d.isVisible("#store-other-key")), await d.textContent("#store-owned"));
-  await d.click("#store-other-key");
+  await more(d); await d.click("#store-other-key");
   await d.fill("#store-key-input", own.toLowerCase());
   await d.click("#store-enter button[type=submit]"); await wait(1200);
   check("typing their own key switches the device to it (saved, cookie, shown in Settings)", (await saved(d)) === own && (await cookieKey(d)) === own && (await d.textContent("#store-key")) === own && (await d.textContent("#store-message")).includes("Switched"), await d.textContent("#store-message"));
@@ -303,12 +307,13 @@ check("the meadow: everyone builds, key or not", await builder(a));
 
   // ── Remove from this device ───────────────────────────────────────────
   await m2.evaluate(() => document.exitPointerLock()); await wait(1300);
+  await more(m2);
   check("Settings on a device with a key has 'Remove from this device'", await m2.isVisible("#store-remove-open"));
-  await m2.click("#store-remove-open"); await wait(300);
+  await more(m2); await m2.click("#store-remove-open"); await wait(300);
   check("…it asks first, and nothing has changed yet", (await m2.isVisible("#store-remove-yes")) && (await saved(m2)) === one && (await builder(m2)), await m2.textContent("#store-remove"));
   await m2.click("#store-remove-cancel"); await wait(200);
   check("…✕ leaves the key where it is", !(await m2.isVisible("#store-remove-yes")) && (await saved(m2)) === one && (await cookieKey(m2)) === one);
-  await m2.click("#store-remove-open"); await m2.click("#store-remove-yes"); await wait(1200);
+  await more(m2); await m2.click("#store-remove-open"); await m2.click("#store-remove-yes"); await wait(1200);
   check("Remove: the device has no key (storage and cookie), and Settings offers Unlock again", (await saved(m2)) === null && !(await cookieKey(m2)) && !(await m2.isVisible("#store-owned")) && (await m2.isVisible("#store-have-key")) && (await m2.textContent("#store-message")).includes("Removed from this device"), await m2.textContent("#store-message"));
   check("…on the Moon it is back to visiting at once, offered the unlock (not 'Use it here')", !(await builder(m2)) && (await waiting(m2)) === null && (await m2.textContent("#visit-buy")).includes("Unlock"), await m2.textContent("#visit-bar"));
   check("…the key itself still works", (await api("/api/key", { key: one })).valid === true);

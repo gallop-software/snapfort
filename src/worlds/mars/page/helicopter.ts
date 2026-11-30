@@ -7,7 +7,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { CELL, WORLD_HALF_CELLS } from "../../../game/constants";
 import { paintMesh } from "../../../render/paint";
-import type { DriveInput, PageGame, WorldFeature } from "../../pageDoors";
+import type { DriveInput, PageGame, WorldFeature, Thumbs } from "../../pageDoors";
 import { ceilingIn, climbIn, enduranceIn, HELI, seatOf, speedIn, type HeliPose, type HeliToPage, type HeliToServer } from "../helicopterRules";
 import { sky } from "./air";
 import { ceilingOver, inWall, surfaceUnder } from "./solid";
@@ -312,8 +312,7 @@ export function startHelicopters(game: PageGame): HelicopterFeature {
           told = now;
           send({ k: "heli-fly", pose: h.pose, charge: h.charge });
         }
-        if (game.touch) game.panel(power ? `<b>${Math.round(Math.max(0, h.pose[1]))} m up · battery ${percent(h.charge)}</b>` : `<b class="bad">Battery flat: land to charge</b>`);
-        else game.panel(`<b>Helicopter</b> · battery ${percent(h.charge)} · ${Math.round(Math.max(0, h.pose[1]))} m up<small>${!power ? `<span class="bad">Battery flat</span> · it fills on the ground` : `Flies as high as ${Math.round(ceiling)} m and for ${Math.round(enduranceIn(air))} s in this air · <kbd>Space</kbd> up · <kbd>Shift</kbd> down`}</small>`);
+        game.panel(power ? `<b>${Math.round(Math.max(0, h.pose[1]))} m up · battery ${percent(h.charge)}</b>` : `<b class="bad">Battery flat: land to charge</b>`);
       }
       const sit = seatOf(h.pose, seat);
       game.ride(game.myId(), sit);
@@ -413,8 +412,8 @@ export function startHelicopters(game: PageGame): HelicopterFeature {
     },
 
     /** On phones: up and down, for the pilot. */
-    thumbs() {
-      return seat === 0 ? { up: "Up", down: "Down" } : {};
+    thumbs(): Thumbs {
+      return seat === 0 ? { up: "Up", down: "Down", keys: [["wasd", "Fly"]] } : {};
     },
   };
   return feature;

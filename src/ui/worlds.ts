@@ -45,6 +45,15 @@ export function paintWorlds(env: Environment, testWorld: string | null): void {
   }
   watchBuilders(testWorld);
 
+  // Computers: one line about the world you are in, or the one pointed at.
+  const line = document.getElementById("world-line")!;
+  const tell = (id?: string) => (line.textContent = (WORLDS.find((w) => w.id === id) ?? env).card.blurb);
+  tell();
+  for (const card of document.querySelectorAll<HTMLElement>(".world")) {
+    for (const event of ["pointerenter", "focus"]) card.addEventListener(event, () => tell(card.dataset.env));
+    for (const event of ["pointerleave", "blur"]) card.addEventListener(event, () => tell());
+  }
+
   // The offer of the Full Game, in a paid world to someone with no key saved here. (The store has the last word, once it
   // has checked: until then this is what it will most likely say, so the menu does not change shape under a finger.)
   let key: string | null = null;
@@ -77,6 +86,7 @@ export function paintWorlds(env: Environment, testWorld: string | null): void {
     const label = pieceLabel(el.dataset.piece as "roof" | "trebuchet", env);
     el.textContent = el.dataset.verb ? `${el.dataset.verb} ${label.toLowerCase()}` : label;
   }
+  document.getElementById("material-names")!.textContent = [...new Set(MATERIALS.map((m) => env.materials[m].label))].join(", ");
   // "Metal builds up to storey 10, brick to 30, wood all the way up."
   const limited = MATERIALS.filter((m) => env.materials[m].maxLevel !== Infinity).sort((a, b) => env.materials[a].maxLevel - env.materials[b].maxLevel);
   const free = MATERIALS.filter((m) => env.materials[m].maxLevel === Infinity);

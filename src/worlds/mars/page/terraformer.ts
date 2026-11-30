@@ -400,16 +400,16 @@ export function startTerraformers(game: PageGame): TerraformerFeature {
         const n = mend ?? nextPart(t);
         if (n === undefined || n === null) {
           preview = null;
-          game.panel(`${statusOf(t)}<small>${game.touch ? "Finished!" : "Whole. Keep it from being hit: a broken part stops it"}</small>`);
+          game.panel(`${statusOf(t)}<small>Finished!</small>`);
         } else {
           const far = reachTo(t, n, me) > TERRAFORMER.placeReach;
           const problem = mend !== undefined ? null : cannotPlace(game.build, t, n);
-          const why = problem === "needs" ? `put on ${needsOf(n).filter((m) => !t.parts.includes(m)).map((m) => `${m} · ${nameOf(m)}`).join(" and ")} first` : problem === "crowded" ? "something is built where it goes: remove it first" : problem ? "it cannot go there" : far ? ((why) => (!game.touch ? why : /above/.test(why) ? "too high, build up to it" : "come closer"))(outOfReach([boxOf(t, n)], me, TERRAFORMER.placeReach)) : null;
+          const why = problem === "needs" ? `put on ${needsOf(n).filter((m) => !t.parts.includes(m)).map((m) => `${m} · ${nameOf(m)}`).join(" and ")} first` : problem === "crowded" ? "something is built where it goes: remove it first" : problem ? "it cannot go there" : far ? ((why) => (!game.touch ? why.replace(/, to within \d+ m$/, "") : /above/.test(why) ? "too high, build up to it" : "come closer"))(outOfReach([boxOf(t, n)], me, TERRAFORMER.placeReach)) : null;
           if (mend === undefined) for (let m = n + 1; m <= PARTS; m++) ghost(boxOf(t, m), ghosts.plan);
           ghost(boxOf(t, n), why ? ghosts.bad : ghosts.ok, mend !== undefined ? 0.3 : 0);
           const label = game.touch ? nameOf(n) : `${n} · ${nameOf(n)}`;
           preview = { ask: why ? null : mend !== undefined ? { k: "terra-mend", id: t.id, n } : { k: "terra-part", id: t.id, n }, why: why ? `${label}: ${why}` : "" };
-          game.panel(`${statusOf(t)}<small>${why ? `<span class="bad">${label}: ${why}</span>` : `<span class="ok">${game.touch ? `${mend !== undefined ? "Fix" : "Next"}: ${nameOf(n)}` : `${label}</span> · click to ${mend !== undefined ? "mend it" : "put it on"}<span>`}</span>`}</small>`);
+          game.panel(`${statusOf(t)}<small>${why ? `<span class="bad">${label}: ${why}</span>` : `<span class="ok">${game.touch ? `${mend !== undefined ? "Fix" : "Next"}: ${nameOf(n)}` : `Click to ${mend !== undefined ? "fix" : "add"}: ${label}`}</span>`}</small>`);
         }
       } else {
         // A new one: centred on the spot aimed at; the whole of it shown, to see that it fits.
@@ -420,7 +420,7 @@ export function startTerraformers(game: PageGame): TerraformerFeature {
         for (let n = 2; n <= PARTS; n++) ghost(boxOf(site, n), ghosts.plan);
         ghost(boxOf(site, 1), problem ? ghosts.bad : ghosts.ok);
         preview = { ask: problem ? null : { k: "terra-new", ...site }, why: problem ?? "" };
-        game.panel(`<b>New Terraformer</b>${game.touch ? "" : ` · ${PARTS} parts, ${TALL} m tall`}<small>${problem ? `<span class="bad">${problem}</span>` : `<span class="ok">${game.touch ? "Tap Build to start here" : "1 · Foundation</span> · click to start it here. Whole, it thickens the air of all Mars<span>"}</span>`}</small>`);
+        game.panel(`<b>New Terraformer</b><small>${problem ? `<span class="bad">${problem}</span>` : `<span class="ok">${game.touch ? "Tap Build" : "Click"} to start here</span>`}</small>`);
       }
       hideUnused();
     },

@@ -44,6 +44,7 @@ npm run qa:multi        # two pages building together
 npm run qa:trebuchet    # trebuchets, throws, sleeping tabs
 npm run qa:chaos -- 180 # random input from two players
 npm run qa:load -- 100  # 100 bot builders and a real page
+npm run qa:desk         # computers: what shows when, the keys in the corner, panels on five screen sizes
 npm run qa:mobile       # phones and tablets: fit on screen, and every touch control
 npm run qa:chat         # chat: nearby, everyone, pings, limits, the filter
 npm run qa:moderation   # block, report and ban: the Players panel, blocks that last, reports with what was said, a banned device refused

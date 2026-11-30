@@ -3,6 +3,7 @@ import type { GraphicsMode } from "../render/graphics";
 import type { NetStatus } from "../net/client";
 import "./style.css";
 import "./touch.css";
+import "./desk.css";
 
 export interface HotbarItem {
   id: string;
@@ -142,12 +143,33 @@ export class Hud {
     });
     el("players-back").addEventListener("click", () => (this.playersFromPlay ? actions.resume() : this.show("paused")));
     el("open-settings").addEventListener("click", () => this.show("settings"));
-    // Phones: the card of the world you are in plays it.
+    // The card of the world you are in plays it.
     el("worlds").addEventListener("click", (e) => {
       const free = el<HTMLButtonElement>("play-free");
-      if (document.body.classList.contains("touch") && (e.target as HTMLElement).closest(".world.current") && !free.disabled) free.click();
+      if ((e.target as HTMLElement).closest(".world.current") && !free.disabled) free.click();
     });
     el("playing-as").addEventListener("click", () => this.show("settings"));
+    // Computers: Enter presses the panel's big button, and Esc goes back.
+    window.addEventListener("keydown", (e) => {
+      if (this.overlay.hidden || e.repeat || e.ctrlKey || e.metaKey || e.altKey || document.body.classList.contains("touch")) return;
+      const on = e.target as HTMLElement | null;
+      if (e.code === "Escape") {
+        // (Out of the box being typed in, or the list being chosen from, first.)
+        if (on?.closest("input, select")) return on.blur();
+        if (this.view === "controls") this.show(this.controlsFrom);
+        else if (this.view === "settings") this.show("menu");
+        else if (this.view === "unlock" && !document.body.classList.contains("in-game")) this.show("menu");
+        else return;
+        return e.stopImmediatePropagation();
+      }
+      if ((e.code !== "Enter" && e.code !== "NumpadEnter") || on?.closest("input, select, textarea, button, a, summary")) return;
+      const big = { menu: "play-free", paused: "resume", controls: "controls-back", settings: "settings-back", players: "players-back", captured: "retry", update: "update-restart", unlock: null }[this.view as View];
+      const button = big ? el<HTMLButtonElement>(big) : null;
+      if (!button || button.disabled) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      button.click();
+    });
     el("settings-back").addEventListener("click", () => this.show("menu"));
     const slider = el<HTMLInputElement>("mouse-speed");
     slider.addEventListener("input", () => {
@@ -162,7 +184,7 @@ export class Hud {
     // Typing a name must not steer the builder or pick tools.
     name.addEventListener("keydown", (e) => {
       e.stopPropagation();
-      if (e.key === "Enter") name.blur();
+      if (e.key === "Enter" || e.key === "Escape") name.blur();
     });
   }
 
@@ -263,25 +285,30 @@ export class Hud {
   setOnline(count: number | null): void {
     const node = el("online");
     node.hidden = count === null;
-    if (count !== null) node.textContent = `${count} ${count === 1 ? "builder" : "builders"} online`;
+    if (count === null) return;
+    // (Alone, there is nothing to say: see desk.css.)
+    node.classList.toggle("alone", count < 2);
+    node.querySelector("b")!.textContent = String(count);
+    node.title = `${count} ${count === 1 ? "builder" : "builders"} here`;
   }
 
-  /** The trebuchet panel: a status line and the controls; null hides it. */
-  setCrew(status: { text: string; ok: boolean; zoom?: string } | null): void {
+  /** The trebuchet panel: a status line (the controls are buttons, or the keys in the corner); null hides it. */
+  setCrew(status: { text: string; ok: boolean } | null): void {
     const node = el("crew");
     node.hidden = status === null;
     if (!status) return;
-    const html =
-      `<div class="status ${status.ok ? "ok" : "bad"}">${status.text}</div>` +
-      `<div class="controls"><kbd>Click</kbd> fire · <kbd>Wheel</kbd> zoom${status.zoom ? ` ${status.zoom}` : ""} · <kbd>H</kbd> get off</div>`;
+    const html = `<div class="status ${status.ok ? "ok" : "bad"}">${status.text}</div>`;
     if (node.innerHTML !== html) node.innerHTML = html;
   }
 
-  /** A short hint under the crosshair (HTML); null hides it. */
-  setHint(html: string | null): void {
+  /** A short hint under the crosshair (HTML); null hides it. `go`: something to press a key for, hard to miss. */
+  setHint(html: string | null, go = false): void {
     const node = el("hint");
     node.hidden = html === null;
-    if (html !== null && node.innerHTML !== html) node.innerHTML = html;
+    if (html === null) return;
+    node.classList.toggle("go", go);
+    const said = go ? html.replace(/<\/kbd> (.*)$/, `</kbd><span class="say">$1</span>`) : html;
+    if (said !== this.hinted) node.innerHTML = this.hinted = said;
   }
 
   /** Shows connection trouble at the top of the screen. */
@@ -306,18 +333,16 @@ export class Hud {
     el<HTMLButtonElement>("play-siege").disabled = false;
   }
 
-  /** What the button to play says. Phones: the shortest word there is. */
-  get playWord(): string {
-    return document.body.classList.contains("touch") ? "Play" : "Start building";
-  }
+  /** What the button to play says: the shortest word there is. */
+  readonly playWord = "Play";
 
-  /** Phones: the material, as the last tile on the row (a tap changes it). */
-  addMaterialTile(change: () => void): void {
+  /** The material, as the last tile on the row (its key, or a tap, changes it). */
+  addMaterialTile(key: string, change: () => void): void {
     const tile = document.createElement("button");
     tile.type = "button";
     tile.id = "t-material";
     tile.className = "slot";
-    tile.innerHTML = `<span class="swatch"></span><span class="label"></span>`;
+    tile.innerHTML = `<span class="key">${key}</span><span class="swatch"></span><span class="label"></span>`;
     tile.addEventListener("click", () => {
       change();
       // Its name, for a moment.
@@ -328,22 +353,21 @@ export class Hud {
     el("hotbar").appendChild(tile);
     this.materialTile = tile;
   }
+  private hinted = "";
   private materialTile: HTMLElement | null = null;
   private namedTimer = 0;
 
-  /** Shows the material new pieces are made of. `color` is RGB 0..1. */
-  setMaterial(label: string, color: readonly [number, number, number], key: string, note = ""): void {
+  /** Shows the material new pieces are made of. `color` is RGB 0..1; `note` is where it can go. */
+  setMaterial(label: string, color: readonly [number, number, number], note = ""): void {
     const css = `rgb(${color.map((c) => Math.round(c * 255)).join(", ")})`;
     if (this.materialTile) {
       (this.materialTile.querySelector(".swatch") as HTMLElement).style.background = css;
       this.materialTile.querySelector(".label")!.textContent = label;
       this.materialTile.setAttribute("aria-label", `Made of ${label}`);
+      this.materialTile.title = note;
       // (The pieces on the row are drawn in it.)
       el("hotbar").style.setProperty("--made-of", css);
     }
-    el("material").innerHTML =
-      `<span class="swatch" style="background:${css}"></span>` +
-      `<span class="name">${label}${note ? `<small>${note}</small>` : ""}</span><kbd>${key}</kbd>`;
   }
 
   setEditing(editing: boolean): void {
@@ -354,6 +378,10 @@ export class Hud {
     this.slots.forEach((slot, i) => slot.classList.toggle("selected", i === index));
   }
 
+  /** A world's own tiles are on the row. */
+  get menuOnRow(): boolean {
+    return this.rowHtml !== "";
+  }
   /** What the row last showed in place of the tools, so it is only rebuilt when that changes. */
   private rowHtml = "";
   private rowPick: (id: string) => void = () => {};
@@ -388,6 +416,7 @@ export class Hud {
       }
     }
     this.rowHtml = html;
+    document.body.classList.toggle("row-menu", !!tiles);
     // (The tools are taken off the row while a menu is on it, not only hidden: the row is sized by how many tiles it holds.)
     for (const old of [...bar.querySelectorAll(".slot")]) old.remove();
     bar.classList.toggle("menu", !!tiles);
@@ -416,6 +445,8 @@ export class Hud {
   setBadge(html: string | null): void {
     const badge = el("material");
     badge.classList.add("own");
+    // (Out of the row's box: in a corner of its own.)
+    el("hud").appendChild(badge);
     badge.hidden = html === null;
     if (html !== null && badge.innerHTML !== html) badge.innerHTML = html;
   }
@@ -440,6 +471,8 @@ export class Hud {
     document.body.classList.toggle("playing", playing);
     // Stepped away (or Esc out of the chat line): the world in view, a note that a click carries on.
     document.body.classList.toggle("away", away);
+    if (playing) document.body.classList.add("in-game");
+    else if (view === "menu") document.body.classList.remove("in-game");
     this.overlay.hidden = playing || away;
     for (const [name, node] of Object.entries(this.views)) node.hidden = name !== view;
   }

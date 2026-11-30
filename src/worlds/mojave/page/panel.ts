@@ -45,10 +45,15 @@ body.touch .mjq small { display: none; }
 .mj-bank .sw { width: 18px; height: 18px; border-radius: 6px; border: 2px solid #fff8ea; flex: none; }
 body.touch .mj-bank .sw { width: 11px; height: 11px; border-radius: 4px; border-width: 1.5px; }
 /* Beside the row (a computer): each number under its name, so the bank is narrow enough to stay on the screen beside a long row of tiles. */
-#material .mj-bank > span:not(.sw) { display: flex; flex-direction: column; line-height: 1.15; }
-#material .mj-bank i { font-size: 10.5px; margin: 0; }
-#material .mj-bank .up { font-size: 10.5px; max-width: 54px; white-space: normal; }
-@media (max-width: 1180px) { #material.own { left: auto; right: 0; bottom: calc(100% + 46px); } }
+#material .mj-bank { font-size: 16px; }
+#material .mj-bank > span:not(.sw) { display: flex; align-items: center; gap: 5px; }
+#material .mj-bank svg { width: 17px; height: 17px; }
+#material .mj-bank i { display: none; }
+#material .mj-bank .up { font-size: 12px; }
+/* (Over the map.) */
+body:not(.touch) #material.own { left: auto; right: 12px; top: 10px; bottom: auto; }
+body:not(.touch):not(.playing):not(.away) #material.own { display: none; }
+body:not(.touch)[data-env="mojave"] #online { right: 198px; top: 54px; }
 .mj-bank b { font-weight: 900; font-variant-numeric: tabular-nums; }
 .mj-bank .li b { color: #8fe8e0; }
 .mj-bank .pl b { color: #c9a2ff; }
@@ -61,7 +66,7 @@ body.touch .mj-bank .sw { width: 11px; height: 11px; border-radius: 4px; border-
 #mj-maphint { position: absolute; left: 50%; bottom: calc(50% + min(38vh, 38vw) + 10px); transform: translateX(-50%); font-size: 13px; padding: 5px 12px; border-radius: 10px; background: rgba(24, 30, 38, 0.85); white-space: nowrap; }
 #mj:not(.big) #mj-maphint { display: none; }
 #mj-notes { position: absolute; left: 12px; top: 52px; display: grid; gap: 5px; justify-items: start; }
-#mj-notes div { max-width: 340px; line-height: 1.35; padding: 6px 12px; border-radius: 10px; background: rgba(24, 30, 38, 0.82); font-size: 13px; animation: mj-note 7s forwards; }
+#mj-notes div { max-width: 340px; line-height: 1.3; padding: 8px 14px; border-radius: 12px; background: rgba(24, 30, 38, 0.82); font-size: 15px; animation: mj-note 7s forwards; }
 #mj-notes div.attack { background: rgba(196, 52, 44, 0.9); }
 #mj-notes div.ready { background: rgba(34, 120, 84, 0.9); }
 @keyframes mj-note { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
@@ -99,9 +104,9 @@ export interface MapDot {
 
 const HALF = HALF_CELLS * CELL;
 
-/** Phones: pictures in place of the bank's words (see setBank). */
-const gem = (color: string) => `<svg class="mobile" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1 17 8 10 19 3 8Z" fill="${color}"/></svg>`;
-const person = `<svg class="mobile" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="6" r="4" fill="currentColor"/><path d="M2 19c0-5 3.500-8 8-8s8 3 8 8Z" fill="currentColor"/></svg>`;
+/** Pictures in place of the bank's words (see setBank). */
+const gem = (color: string) => `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1 17 8 10 19 3 8Z" fill="${color}"/></svg>`;
+const person = `<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="6" r="4" fill="currentColor"/><path d="M2 19c0-5 3.500-8 8-8s8 3 8 8Z" fill="currentColor"/></svg>`;
 
 export class Panel {
   /** The phone's own button was tapped ("t-army", "t-go" or "t-map"). */
@@ -129,7 +134,7 @@ export class Panel {
     this.root.id = "mj";
     this.root.innerHTML =
       `<div id="mj-bank" class="mj-bank" hidden></div><div id="mj-status" hidden></div><div id="mj-notes"></div><canvas id="mj-map" width="344" height="344"></canvas>` +
-      `<div id="mj-maphint">Move the mouse · <b>right click</b> sends the selected there · <b>click</b> turns you to face it · <b>Tab</b> closes</div>` +
+      `<div id="mj-maphint"><b>Right click</b> sends your army · <b>Tab</b> closes</div>` +
       `<div id="mj-touch"><button type="button" class="touch-button" data-id="t-army"></button></div>`;
     (document.getElementById("hud") ?? document.body).appendChild(this.root);
     this.bank = this.root.querySelector("#mj-bank")!;
@@ -194,11 +199,10 @@ export class Panel {
   note(text: string, kind: "attack" | "ready" | "info"): void {
     const line = document.createElement("div");
     line.className = kind;
-    // Phones: only what happened (the rest of it is on the row, or plain to see), and one at a time.
-    const phone = document.body.classList.contains("touch");
-    line.textContent = phone ? text.split(/[:;.]\s/)[0]! : text;
+    // Only what happened (the rest of it is on the row, or plain to see), and one at a time on phones, two on computers.
+    line.textContent = text.split(/[:;.]\s/)[0]!;
     this.notes.appendChild(line);
-    while (this.notes.children.length > (phone ? 1 : 4)) this.notes.firstElementChild!.remove();
+    while (this.notes.children.length > (document.body.classList.contains("touch") ? 1 : 2)) this.notes.firstElementChild!.remove();
     setTimeout(() => line.remove(), 7000);
   }
 

@@ -42,7 +42,7 @@ for (const w of worlds) {
   await page.keyboard.down("KeyW"); await page.waitForTimeout(700); await page.keyboard.up("KeyW");
   await page.keyboard.press("Space");
   await page.waitForTimeout(800);
-  check(`${w.name}: playing (${w.paid ? "visiting" : "building"})`, (await page.isVisible("#hotbar")) && (await page.evaluate(() => document.body.classList.contains("visiting"))) === w.paid);
+  check(`${w.name}: playing (${w.paid ? "visiting" : "building"})`, (await page.isVisible("#hotbar")) !== w.paid && (await page.evaluate(() => document.body.classList.contains("visiting"))) === w.paid);
   const shot = await page.screenshot();
   const { PNG } = await import("pngjs");
   const png = PNG.sync.read(shot);

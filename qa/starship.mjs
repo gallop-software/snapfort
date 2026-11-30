@@ -61,7 +61,7 @@ await front(b);
 
 // ── The Starship tool, and building a site ──────────────────────────────
 const slots = await sf(b, () => [...document.querySelectorAll("#hotbar .slot .label")].map((e) => e.textContent));
-check("Starship is on the Meadow's hotbar, after the trebuchet", slots.at(-1) === "Starship" && slots.at(-2) === "Trebuchet", slots.join(" · "));
+check("Starship is on the Meadow's hotbar, after the trebuchet", slots.at(-2) === "Starship" && slots.at(-3) === "Trebuchet", slots.join(" · "));
 // The tower at cell (-12, -4), the mount 20 m on along +z.
 const TOWER = [-57.5, 0, -17.5], MOUNT = [-57.5, 0, 2.5];
 await stand(b, -57.5, 0.95, -32); await wait(200);
@@ -75,7 +75,7 @@ s = await star(b);
 check("a click starts it: tower section 1 stands", s.pads.length === 1 && s.pads[0].parts.join() === "1" && s.pads[0].drawn === 1, JSON.stringify(s.pads[0]?.parts));
 // From the ground the next section is out of reach: it starts 17.5 m up.
 await lookAt(b, TOWER[0], 6, TOWER[2]); await wait(250);
-check("from the ground, the second tower section is too far to put on", (await star(b)).preview?.part === 2 && !(await star(b)).preview.ok && /2 · Tower section 2: \d+ m above you.*build up .*to within 12 m/.test(await panel(b)), await panel(b));
+check("from the ground, the second tower section is too far to put on", (await star(b)).preview?.part === 2 && !(await star(b)).preview.ok && /2 · Tower section 2: \d+ m above you.*build up /.test(await panel(b)), await panel(b));
 await click(b); await wait(450);
 check("...and a click there builds nothing, and says why", (await star(b)).pads[0].parts.join() === "1" && /Tower section 2: \d+ m above you/.test(await b.textContent("#toast")), await b.textContent("#toast"));
 // So: scaffolding beside it, climbed as it goes up. Aimed at the tower, the tower goes up, then its arms; aimed at the mount, the mount, the booster and the ship.

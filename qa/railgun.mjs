@@ -242,7 +242,7 @@ await v.mouse.down(); await v.mouse.up(); await wait(500);
 check("it will not fire while it is charging", /Still charging/.test(await toast(v)) && !(await sf(v, () => window.snapfort.player.knockedDown)), await toast(v));
 // Everyone sits still while it charges (long enough for the Moon's room to sleep and wake).
 for (let i = 0; i < 40 && !/ready/.test(await panel(v)); i++) await wait(1000);
-check("charged: ready, click to launch", /Rail gun ready/.test(await panel(v)) && /to launch/.test(await panel(v)), await panel(v));
+check("charged: ready, click to launch", /Rail gun ready/.test(await panel(v)) && (await v.textContent("#keys-now .main")) === "Launch", await panel(v));
 // A tall platform far off to fly to: 12 storeys up, the other side of the Moon from the gun.
 const PAD = { x: 30, z: -30, level: 12 };
 await sf(b, (pad) => {
@@ -274,7 +274,7 @@ for (let i = 0; i < 90; i++) {
 check("a click fires it: down the rail", onRail && seenCapsuleRun);
 check("…and very high above the Moon: about 650 m, in about 5 seconds", top > 600 && top < 700 && flyingAt > 4.5 && flyingAt < 8, `${top.toFixed(0)} m up after ${flyingAt.toFixed(1)} s`);
 const start = await state();
-check("…where the rockets are the rider's own: flying, the view still theirs, and just two things to know", start.flying && start.aloft && start.locked && cams.size === 1 && start.cam === "camera" && /Arrows steer · Space slow the fall$/.test(await panel(v)) && /Rockets · \d+ m up/.test(await panel(v)), await panel(v));
+check("…where the rockets are the rider's own: flying, the view still theirs, and just two things to know", start.flying && start.aloft && start.locked && cams.size === 1 && start.cam === "camera" && /SteerWASD/.test(await v.textContent("#keys-now")) && /SlowSpace/.test(await v.textContent("#keys-now")) && /Rockets · \d+ m up/.test(await panel(v)), await panel(v));
 // Hands off: straight down, steadily.
 await wait(2000);
 const sunk = await state();

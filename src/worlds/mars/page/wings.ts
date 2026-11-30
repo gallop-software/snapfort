@@ -112,7 +112,7 @@ export function startWings(game: PageGame): WingsFeature {
     busy: () => flying !== null,
 
     /** On phones: a button that flaps (where the air is thick enough to). */
-    thumbs: () => (sky.air >= WINGS.flapFrom ? { up: "Flap" } : {}),
+    thumbs: () => ({ ...(sky.air >= WINGS.flapFrom ? { up: "Flap" } : {}), keys: [["look", "Steer"], ["S", "Brake"]] }),
 
     /** On phones the button spreads them; with keys it is the jump key. */
     board(): boolean {
@@ -120,9 +120,8 @@ export function startWings(game: PageGame): WingsFeature {
     },
 
     prompt() {
-      // (On phones the hint would put up a button that does nothing: the jump button flaps there.)
-      if (flying && game.touch) return null;
-      if (flying) return { text: sky.air >= WINGS.flapFrom ? "Look where you want to fly · hold <kbd>Space</kbd> to flap up · <kbd>S</kbd> brakes" : "Look where you want to fly: down to gain speed · <kbd>S</kbd> brakes", button: "" };
+      // (Flying, the keys and the buttons say it.)
+      if (flying) return null;
       if (sky.air >= WINGS.least && canOpen()) return { text: "<kbd>Space</kbd> spread your wings", button: "Wings" };
       return null;
     },

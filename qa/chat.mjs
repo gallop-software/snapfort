@@ -123,7 +123,7 @@ await a.keyboard.type("me again");
 await a.keyboard.press("Enter");
 await say(a, "me again", "all");
 check("messages go back to back, the same words twice too", (await lines(c)).filter((l) => l.includes("me again")).length === 2, JSON.stringify(await lines(c)));
-check("on a computer there are no Send or ✕ buttons (the mouse is the game's): the keys do it all", !(await a.isVisible("#chat-send")) && !(await a.isVisible("#chat-close")) && (await a.textContent("#chat-note")).includes("on empty closes"));
+check("on a computer there are no Send or ✕ buttons (the mouse is the game's): the keys do it all", !(await a.isVisible("#chat-send")) && !(await a.isVisible("#chat-close")) && (await a.textContent("#chat-note")).includes("send"));
 // Backspace on an empty line closes it.
 await a.keyboard.press("Enter"); await frames(a, 2);
 await a.keyboard.type("ab");

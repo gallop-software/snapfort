@@ -29,6 +29,17 @@ export const page: WorldPage = {
   // (And is told how a general plays by Mojave's own first notes, not to try placing walls.)
   ownTips: true,
   controls: {
+    cards: [
+      ["left", "Pick", "Click a unit or building"],
+      ["right", "Send", "Right click: go, or attack"],
+      ["left", "Pick many", "Hold on the ground, sweep"],
+      ["`", "Army", "Again for everyone"],
+      ["B", "Build", "Pick one, click a spot"],
+      ["F", "Attack", "Fight all the way there"],
+      ["Tab", "Map", "Right click to send"],
+      ["J", "Change army", ""],
+      ["⌫", "Back", "Or let go"],
+    ],
     keys: [
       ["Click a unit", "Select (twice: all of that kind near it; hold and sweep: all you pass)"],
       ["Hold on the ground", "Look away and let go: every unit of yours in the ring is selected (Shift adds)"],

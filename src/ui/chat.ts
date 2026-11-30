@@ -247,7 +247,7 @@ export class ChatView {
     this.note.hidden = !problem && this.touch;
     this.note.innerHTML = problem
       ? escape(problem)
-      : `<kbd>Enter</kbd> send · <kbd>Enter</kbd> or <kbd>⌫</kbd> on empty closes · <kbd>Tab</kbd> ${this.to === "near" ? "everyone" : "nearby"} · <kbd>Esc</kbd> menu`;
+      : `<kbd>Enter</kbd> send <i></i> <kbd>Tab</kbd> to ${this.to === "near" ? "everyone" : "builders nearby"}`;
   }
 
   private bubble(said: WireSaid, me: string, now: number): void {

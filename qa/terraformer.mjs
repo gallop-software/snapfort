@@ -59,7 +59,7 @@ await hover(b, 22.5, 0.95, -20);
 await sf(b, () => { const s = window.snapfort; s.rig.yaw = 0; s.rig.pitch = 0.5; });
 await b.keyboard.press("KeyN"); await frames(b, 6);
 const offer = await panel(b);
-check("picked, it offers a new one where you aim, all 24 parts shown", offer.includes("New Terraformer") && offer.includes("Foundation") && (await sf(b, () => window.snapfort.scene.meshes.filter((m) => m.name === "terra-plan" && m.isEnabled()).length)) === 24, offer);
+check("picked, it offers a new one where you aim, all 24 parts shown", offer.includes("New Terraformer") && offer.includes("Click to start here") && (await sf(b, () => window.snapfort.scene.meshes.filter((m) => m.name === "terra-plan" && m.isEnabled()).length)) === 24, offer);
 await b.screenshot({ path: "qa/shots/terra-plan.png" });
 await b.mouse.down(); await b.mouse.up(); await wait(700);
 let t = await terra(b);
@@ -89,7 +89,7 @@ check("the towers, reactor, ducts, fans, dome and collar go on, each from beside
 await hover(b, site.x * 5 + 46, 0.95, site.z * 5 + 20);
 await look(b, site.x * 5 + 20, 40, site.z * 5 + 20); await frames(b, 8);
 const far = await panel(b);
-check("from the ground the stack is out of reach, and the panel says how far up it is", far.includes("19 · Stack 1") && /\d+ m above you/.test(far) && far.includes("within 12 m"), far);
+check("from the ground the stack is out of reach, and the panel says how far up it is", far.includes("19 · Stack 1") && /\d+ m above you/.test(far) && far.includes("build up"), far);
 await b.screenshot({ path: "qa/shots/terra-half.png" });
 // Nothing can be built into it.
 const before = await ids(b);
@@ -138,7 +138,7 @@ await b.keyboard.press("KeyH"); await wait(300);
 await b.keyboard.press("KeyN"); await frames(b, 3);
 await hover(b, ...beside(fan)); await frames(b, 8);
 const mend = await panel(b);
-check("the tool offers to mend it", mend.includes("stopped") && mend.includes("13 · Intake fan A") && mend.includes("mend"), mend);
+check("the tool offers to mend it", mend.includes("stopped") && mend.includes("13 · Intake fan A") && mend.includes("fix"), mend);
 for (const n of t.broken) { await hover(b, ...beside(box[n - 1])); await frames(b, 6); await b.mouse.down(); await b.mouse.up(); await wait(600); }
 t = await terra(v);
 check("a click from beside each broken part mends it, and it runs again", t.broken.length === 0 && t.lights && (await air(v)).to === 1, `broken: ${t.broken.join(", ")}`);

@@ -100,7 +100,7 @@ await t.keyboard.press("KeyH"); await wait(600);
 await t.keyboard.down("Space"); await wait(7000); await t.keyboard.up("Space");
 const high = (await helis(t))[1];
 check("in thick air it climbs twice as fast and well past red Mars's ceiling", high.pose[1] > 50, `${high.pose[1].toFixed(0)} m up after 7 s`);
-check("…and the panel says how high and how long it can fly in this air", /as high as 330 m and for 180 s/.test(await panel(t)), await panel(t));
+check("…and the panel says how high it is and how much battery is left", /\d+ m up · battery \d+%/.test(await panel(t)), await panel(t));
 
 // A missile beside a parked one throws it.
 list = await helis(a);

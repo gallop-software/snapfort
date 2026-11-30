@@ -1,3 +1,5 @@
+import { caps } from "./deskKeys";
+
 /** Where it is noted that this browser has seen all the tips. */
 const KEY = "snapfort.tips";
 
@@ -18,37 +20,21 @@ export interface TipProgress {
 interface Step {
   /** What it says (HTML). */
   say: string;
-  /** Phones: the control it is about, which glows, with the words beside it. */
-  at?: "joy" | "look" | "place" | "row";
+  /** What it is about: that glows, and on phones the words are beside it. */
+  at?: "joy" | "walk" | "look" | "place" | "row";
+  /** Computers: the keys it is about, drawn (see `caps`). */
+  keys?: string;
   /** Done once this is true (`at` is the progress when the step was first shown). */
   done(now: TipProgress, at: TipProgress, shownFor: number): boolean;
 }
 
+/** Computers: the key or the mouse, drawn, and the same few words as phones. */
 const DESK: Step[] = [
-  {
-    say: "Move with <kbd>W A S D</kbd> and look around with the mouse",
-    done: (now) => now.moved > 4,
-  },
-  {
-    say: "<kbd>Click</kbd> to place a wall where the crosshair points",
-    done: (now, at) => now.placed > at.placed,
-  },
-  {
-    say: "Other pieces: <kbd>F</kbd> floor · <kbd>X</kbd> ramp · <kbd>C</kbd> roof",
-    done: (now) => [...now.kinds].some((k) => k !== "wall"),
-  },
-  {
-    say: "<b>Hold</b> the mouse button to keep placing, and build up!",
-    done: (now, at) => now.placed >= at.placed + 4,
-  },
-  {
-    say: "Pieces need support: knock out the bottom and what's above falls",
-    done: (_now, _at, shownFor) => shownFor > 7000,
-  },
-  {
-    say: "Press <kbd>Enter</kbd> to chat with other builders",
-    done: (now, _at, shownFor) => now.chatted || shownFor > 9000,
-  },
+  { at: "walk", keys: "wasd", say: "Walk", done: (now) => now.moved > 4 },
+  { at: "look", keys: "look", say: "Look around", done: (now, at) => now.turned > at.turned + 0.8 },
+  { at: "place", keys: "left", say: "Click to build!", done: (now, at) => now.placed > at.placed },
+  { at: "row", keys: "F X C", say: "Try another piece", done: (now, _at, shownFor) => [...now.kinds].some((k) => k !== "wall") || shownFor > 25000 },
+  { at: "place", keys: "left", say: "Hold to keep building", done: (now, at, shownFor) => now.placed >= at.placed + 4 || shownFor > 25000 },
 ];
 
 /** Phones: each points at the control it is about, in a few words a child can read. */
@@ -96,7 +82,7 @@ export class Tips {
       if (this.step >= this.steps.length) this.finish();
       return;
     }
-    this.paint(`<span class="tip-n">${this.step + 1}/${this.steps.length}</span><span class="tip-text">${step.say}</span><button type="button" class="tip-skip" aria-label="Hide tips">✕</button>`, step.at);
+    this.paint(`${step.keys ? caps(step.keys) : ""}<span class="tip-text">${step.say}</span><button type="button" class="tip-skip" aria-label="Hide tips">✕</button>`, step.at);
   }
 
   /** No more tips in this browser. */

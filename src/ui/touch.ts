@@ -15,6 +15,8 @@ export interface TouchActions {
   chat(): void;
   /** Marks the spot under the crosshair. */
   ping(): void;
+  /** Shows who is here. */
+  players(): void;
   /** A quick tap on the world itself (CSS pixels). */
   tap(x: number, y: number): void;
 }
@@ -34,8 +36,8 @@ export interface TouchState {
   cut: boolean;
   /** A ramp is in hand: it can be turned. */
   turn: boolean;
-  /** Somebody else is here: there is someone to show a spot to. */
-  company: boolean;
+  /** How many are here, this player included: with company there is someone to show a spot to, and who is here to look at. */
+  here: number;
   /** Something to get on (or off), as its button says. */
   board: string | null;
   /** On a siege engine: whether it can fire now. */
@@ -136,6 +138,7 @@ export class TouchControls {
     // Phones only show the keyboard for a text field focused as a finger lifts.
     add("t-chat", "Chat", chatIcon, () => {}, () => actions.chat());
     add("t-ping", "Show everyone this spot", pingIcon, () => actions.ping());
+    add("t-players", "Players here", personIcon, () => actions.players());
     this.word("t-leave", "Get off");
     this.word("t-fire", "Fire");
 
@@ -174,7 +177,7 @@ export class TouchControls {
     layer.addEventListener("pointerup", end);
     layer.addEventListener("pointercancel", end);
     document.body.insertBefore(this.root, document.getElementById("hud"));
-    this.show({ mode: "build", action: null, undo: false, redo: false, cut: false, turn: false, company: false, board: null, ready: false, thumbs: null });
+    this.show({ mode: "build", action: null, undo: false, redo: false, cut: false, turn: false, here: 1, board: null, ready: false, thumbs: null });
     this.visible = false;
   }
 
@@ -210,7 +213,12 @@ export class TouchControls {
     this.on("t-down", ride && !!thumbs?.down);
     this.on("t-place", !!act);
     this.on("t-board", (build || ride) && s.board !== null);
-    this.on("t-ping", s.company && !edit);
+    this.on("t-ping", s.here > 1 && !edit);
+    this.on("t-players", s.here > 1);
+    if (s.here > 1) {
+      this.word("t-players", String(s.here));
+      this.buttons.get("t-players")!.setAttribute("aria-label", `${s.here} players here`);
+    }
     for (const id of ["t-fire", "t-zoom", "t-leave"]) this.on(id, crew);
     if (act) {
       const el = this.buttons.get("t-place")!;
@@ -317,6 +325,8 @@ function div(id: string, html: string): HTMLDivElement {
 
 const chatIcon =
   '<svg viewBox="0 0 24 24" aria-label="Chat"><path fill="currentColor" d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-4.6 3.7c-.5.4-1.4.1-1.4-.6V16h-.5A2.5 2.5 0 0 1 2 13.5Z" transform="translate(1 1)"/></svg>';
+const personIcon =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="4.5" fill="currentColor"/><path fill="currentColor" d="M3 21c0-5 4-8 9-8s9 3 9 8Z"/></svg>';
 const pingIcon =
   '<svg viewBox="0 0 24 24" aria-label="Ping"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7Zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5Z"/></svg>';
 

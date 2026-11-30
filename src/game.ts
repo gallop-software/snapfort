@@ -730,11 +730,11 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
   setInterval(() => void checkVersion(), 45_000);
   document.addEventListener("visibilitychange", () => void checkVersion());
   /** The panel to show once play has stopped (it stops first: the mouse is released, or on touch the controls hide). */
-  let nextView: "unlock" | "settings" | "paused" | "update" | null = null;
+  let nextView: "unlock" | "settings" | "paused" | "update" | "players" | null = null;
   /** Leaving for another world, still playing (see `travel`): the browser lets go of the mouse as this page goes, and that is not Esc. */
   let leaving = false;
   /** Stops playing (if playing) and shows a panel. */
-  function openPanel(view: "unlock" | "settings" | "paused"): void {
+  function openPanel(view: "unlock" | "settings" | "paused" | "players"): void {
     if (input.locked) {
       nextView = view;
       input.unlock();
@@ -1668,7 +1668,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       redo: builder && history.canRedo,
       cut: tool !== "remove" && cuttable(),
       turn: tool === "ramp",
-      company: remotes.list().length > 0,
+      here: remotes.list().length + 1,
       board: boardable,
       ready: canFire,
       thumbs,
@@ -1721,6 +1721,11 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       settings: () => input.unlock(),
       chat: () => chat.open(),
       ping: () => ping(),
+      players: () => {
+        playersView.show(remotes.list());
+        hud.playersFromPlay = true;
+        openPanel("players");
+      },
       tap: tapWorld,
     });
     // The material: the last tile on the row.

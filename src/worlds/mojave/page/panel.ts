@@ -69,13 +69,14 @@ body.touch .mj-bank .sw { width: 11px; height: 11px; border-radius: 4px; border-
 body.touch #mj-bank { display: flex; top: calc(var(--t) + 66px * var(--u)); gap: 14px; padding: 3px 14px; font-size: calc(14px * var(--u)); }
 body.touch #mj-bank .up, body.touch #mj-bank i { display: none; }
 body.touch #mj-bank svg { width: 1.15em; height: 1.15em; margin-right: 4px; vertical-align: -0.2em; }
-body.touch #mj-status { display: block; top: calc(var(--t) + 94px * var(--u)); font-size: calc(13px * var(--u)); padding: 4px 14px; max-width: min(54vw, 440px); white-space: normal; text-align: center; line-height: 1.25; }
+body.touch #mj-status { display: block; top: calc(var(--t) + 94px * var(--u)); font-size: calc(13px * var(--u)); padding: 4px 14px; max-width: min(54vw, 440px, 100vw - 2 * (var(--r) + 160px * var(--u))); white-space: normal; text-align: center; line-height: 1.25; }
 body.touch #mj-map { --m: calc(min(92px, 100vh - 270px) * var(--u)); top: calc(var(--t) + 70px * var(--u)); right: calc(var(--r) - 2px); width: var(--m); height: var(--m); pointer-events: auto; }
 body.touch #mj.big #mj-map { top: 50%; right: auto; width: calc(100vh - 36px); height: calc(100vh - 36px); }
 body.touch #mj-maphint { display: none; }
 body.touch.playing:has(#mj.big) #hotbar-wrap, body.touch.playing:has(#mj.big) #mj-notes { display: none; }
 body.touch #mj.big #mj-bank, body.touch #mj.big #mj-status { display: none; }
-body[data-env="mojave"] #t-ping { right: calc(var(--r) + 102px * var(--u)); }
+body[data-env="mojave"] #t-players { right: calc(var(--r) + 100px * var(--u)); top: calc(var(--t) + 72px * var(--u)); }
+body[data-env="mojave"] #t-ping { right: calc(var(--r) + 100px * var(--u)); top: calc(var(--t) + 117px * var(--u)); }
 body.touch #mj-notes { top: auto; bottom: calc(var(--b) + 58px); left: 50%; transform: translateX(-50%); justify-items: center; }
 body.touch #mj-notes div { max-width: 44vw; font-size: calc(14px * var(--u)); padding: 6px 16px; text-align: center; }
 #mj-touch { display: none; }

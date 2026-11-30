@@ -94,6 +94,8 @@ export class Hud {
   };
   /** Where Back goes from Controls (the menu, or the settings while playing). */
   private controlsFrom: View = "menu";
+  /** The Players panel was opened straight from playing: Back goes back to that. */
+  playersFromPlay = false;
   private toastTimer = 0;
   private bannerTimer = 0;
 
@@ -118,8 +120,15 @@ export class Hud {
     el("retry").addEventListener("click", () => actions.play("siege"));
     el("resume").addEventListener("click", () => actions.resume());
     // A click beside the settings panel (on the dimmed world) also goes back to building.
+    // (Pressed there too, not only let go: the finger that opened the panel lifts over it.)
+    let pressedBeside = false;
+    this.overlay.addEventListener("pointerdown", (e) => {
+      pressedBeside = e.target === this.overlay;
+    });
     this.overlay.addEventListener("click", (e) => {
-      if (e.target === this.overlay && (this.view === "paused" || this.view === "unlock" || this.view === "players")) actions.resume();
+      const beside = pressedBeside && e.target === this.overlay;
+      pressedBeside = false;
+      if (beside && (this.view === "paused" || this.view === "unlock" || this.view === "players")) actions.resume();
     });
     el("captured-menu").addEventListener("click", () => actions.menu());
     // The menu's links: Controls and Settings are panels of their own, with a way back.
@@ -128,9 +137,10 @@ export class Hud {
     el("controls-back").addEventListener("click", () => this.show(this.controlsFrom));
     el("paused-players").addEventListener("click", () => {
       actions.players();
+      this.playersFromPlay = false;
       this.show("players");
     });
-    el("players-back").addEventListener("click", () => this.show("paused"));
+    el("players-back").addEventListener("click", () => (this.playersFromPlay ? actions.resume() : this.show("paused")));
     el("open-settings").addEventListener("click", () => this.show("settings"));
     // Phones: the card of the world you are in plays it.
     el("worlds").addEventListener("click", (e) => {
@@ -253,11 +263,7 @@ export class Hud {
   setOnline(count: number | null): void {
     const node = el("online");
     node.hidden = count === null;
-    if (count === null) return;
-    node.textContent = `${count} ${count === 1 ? "builder" : "builders"} online`;
-    // (Phones show only the number, and only when there is company.)
-    node.dataset.count = String(count);
-    node.classList.toggle("alone", count < 2);
+    if (count !== null) node.textContent = `${count} ${count === 1 ? "builder" : "builders"} online`;
   }
 
   /** The trebuchet panel: a status line and the controls; null hides it. */

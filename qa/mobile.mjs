@@ -34,7 +34,7 @@ async function open(device, world) {
 /** Everything shown that goes off the screen, and shown controls that overlap. */
 const layoutProblems = (p, ids) => p.evaluate((ids) => {
   const W = innerWidth, H = innerHeight, problems = [];
-  const shown = (el) => { if (!el) return false; const s = getComputedStyle(el); const r = el.getBoundingClientRect(); return s.display !== "none" && s.visibility !== "hidden" && r.width > 0 && r.height > 0 && el.closest("[hidden]") === null; };
+  const shown = (el) => { if (!el) return false; const s = getComputedStyle(el); const r = el.getBoundingClientRect(); return s.display !== "none" && s.visibility !== "hidden" && r.width > 0 && r.height > 0 && (el.closest("[hidden]") === null || s.display === "flex" && /^t-(players|ping)$/.test(el.id)); };
   // Off screen: anything visible in the HUD, the touch controls or the menu panel.
   for (const el of document.querySelectorAll("#hud *, #touch *, #overlay .panel")) {
     if (!shown(el) || el.closest("#toast, #banner, #joy-base")) continue;
@@ -52,7 +52,7 @@ const layoutProblems = (p, ids) => p.evaluate((ids) => {
   return problems;
 }, ids);
 
-const controlIds = ["hotbar-wrap", "joy-rest", "t-chat", "t-ping", "t-settings", "t-undo", "t-redo", "t-jump", "t-down", "t-place", "t-remove", "t-edit", "t-turn", "t-board", "t-fire", "t-zoom", "t-leave", "crew", "edit-hint", "tip"];
+const controlIds = ["hotbar-wrap", "joy-rest", "t-chat", "t-ping", "t-players", "t-settings", "t-undo", "t-redo", "t-jump", "t-down", "t-place", "t-remove", "t-edit", "t-turn", "t-board", "t-fire", "t-zoom", "t-leave", "crew", "edit-hint", "tip"];
 
 // ── 1. Fit on many screens ───────────────────────────────────────────────
 const screens = [
@@ -76,6 +76,11 @@ for (const [name, device] of screens) {
   await wait(2200);
   const play = await layoutProblems(p, controlIds);
   check(`${name}: playing, every control on screen and none overlapping`, play.length === 0, play.slice(0, 4).join("; "));
+  // As it is with company.
+  const company = await p.addStyleTag({ content: "#t-players[hidden], #t-ping[hidden] { display: flex !important; }" });
+  const together = await layoutProblems(p, controlIds);
+  check(`${name}: with others here, the count and Ping fit too`, together.length === 0, together.slice(0, 4).join("; "));
+  await company.evaluate((s) => s.remove());
   // The chat line open, with a line for everyone showing.
   await p.evaluate(() => { const s = window.snapfort; s.chat.show({ by: "x", name: "Somebody Long Named", color: "#55aaff", text: "a long message to everyone that goes on and on to the limit of eighty chars", to: "all" }, s.myId, performance.now()); });
   await p.tap("#t-chat"); await wait(300);
@@ -339,9 +344,16 @@ await tap("#chat-close"); await wait(200);
 check("✕ closes the line", await sf(() => document.getElementById("chat-box").hidden));
 await wait(1800);
 await sf(() => { window.snapfort.rig.pitch = 0.5; }); await frames(3);
-check("alone, there is no Ping button and no count of builders", !(await p.isVisible("#t-ping")) && !(await p.isVisible("#online")));
+check("alone, there is no Ping button and no count of players", !(await p.isVisible("#t-ping")) && !(await p.isVisible("#t-players")));
 const friend = await browser.newPage(); await friend.goto(p.url()); await friend.waitForSelector("body.ready"); await friend.click("#play-free"); await wait(1500);
-check("with someone else here, both are", (await p.isVisible("#t-ping")) && (await p.isVisible("#online")) && (await sf(() => getComputedStyle(document.getElementById("online"), "::before").content)) === '"2"');
+check("with someone else here, both are, clear of everything else", (await p.isVisible("#t-ping")) && (await p.isVisible("#t-players")) && (await p.textContent("#t-players")) === "2" && (await layoutProblems(p, controlIds)).length === 0, (await layoutProblems(p, controlIds)).join("; "));
+await tap("#t-players"); await wait(500);
+check("a tap on the count shows who is here, with Block and Report", (await p.isVisible("#view-players")) && (await p.locator("#players-list .player").count()) >= 1 && /Block/.test(await p.textContent("#players-list")) && /Report/.test(await p.textContent("#players-list")), await p.textContent("#players-list"));
+await p.screenshot({ path: "qa/shots/mobile-players.png" });
+check("…and it stays open (the finger lifting is not a tap beside it)", !(await sf(() => window.snapfort.input.locked)));
+if (await p.isVisible("#players-back")) await tap("#players-back");
+await wait(500);
+check("…and Back goes back to playing", await sf(() => window.snapfort.input.locked));
 await tap("#t-ping"); await wait(500);
 check("Ping marks the spot the crosshair is on", await sf(() => document.querySelectorAll(".chat-pin").length === 1), await p.textContent("#toast"));
 await p.screenshot({ path: "qa/shots/mobile-chat.png" });
@@ -361,6 +373,9 @@ check("the picture follows a screen size change that comes with no resize event 
 await friend.close(); await wait(500);
 // Settings and back.
 await tap("#t-settings"); await wait(500);
+await tap("#resume"); await wait(400);
+{ const [x, y] = await centre("#t-settings"); await down(91, x, y); await wait(450); await up(91); await wait(400); }
+check("…pressed slowly too (the finger lifting is not a tap beside the panel)", await p.isVisible("#view-paused"));
 check("the gear opens the settings, and the controls hide", await p.isVisible("#view-paused") && !(await p.isVisible("#t-place")));
 await tap("#resume"); await wait(500);
 check("Back to building returns to play", await sf(() => window.snapfort.input.locked) && (await p.isVisible("#t-place")));

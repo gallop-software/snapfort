@@ -101,12 +101,12 @@ body.touch canvas, body.touch button, body.touch #hud, body.touch #hud * { touch
 #t-turn { left: var(--l); top: calc(var(--t) + 112px * var(--u)); }
 #t-turn.on { width: auto; min-width: calc(76px * var(--u)); border-radius: 999px; flex-direction: row; gap: 5px; padding: 0 12px 0 8px; background: var(--coral); border-color: #fff; }
 #t-chat { right: var(--r); top: var(--t); }
-#t-ping { right: var(--r); top: calc(var(--t) + 56px * var(--u)); }
-body.chatting #t-chat, body.chatting #t-ping { display: none; }
-/* How many are here: a number on the chat button's corner, when there is company. */
-body.touch #online { top: calc(var(--t) + 31px * var(--u)); right: calc(var(--r) + 30px * var(--u)); z-index: 2; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #2fa35a; color: #fff; font-size: 0; line-height: 20px; text-align: center; pointer-events: none; }
-body.touch #online::before { content: attr(data-count); font-size: 12px; font-weight: 900; }
-body.touch #online.alone, body.touch:not(.playing) #online, body.touch.chatting #online { display: none; }
+#t-ping { right: var(--r); top: calc(var(--t) + 98px * var(--u)); }
+body.chatting #t-chat, body.chatting #t-ping, body.chatting #t-players { display: none; }
+/* Who is here, with company: a person and how many; a tap shows them. */
+#t-players { right: var(--r); top: calc(var(--t) + 53px * var(--u)); flex-direction: row; gap: 4px; width: auto; min-width: calc(46px * var(--u)); height: calc(38px * var(--u)); padding: 0 8px; border-radius: 999px; font-size: calc(15px * var(--u)); }
+#t-players svg { width: calc(17px * var(--u)); height: calc(17px * var(--u)); }
+body.touch #online { display: none; }
 
 /* ───────────── The row of pieces, along the top: pictures; the one in hand says its name ───────────── */
 body.touch:not(.playing) #hotbar-wrap, body.touch.visiting #hotbar-wrap, body.touch.chatting #hotbar-wrap { display: none; }

@@ -56,13 +56,13 @@ async function aim(p, spot) {
 /** Everything shown that goes off the screen, and shown controls that overlap. */
 const layoutProblems = (p) => p.evaluate(() => {
   const W = innerWidth, H = innerHeight, problems = [];
-  const shown = (el) => { if (!el) return false; const s = getComputedStyle(el); const r = el.getBoundingClientRect(); return s.display !== "none" && s.visibility !== "hidden" && r.width > 0 && r.height > 0 && el.closest("[hidden]") === null; };
+  const shown = (el) => { if (!el) return false; const s = getComputedStyle(el); const r = el.getBoundingClientRect(); return s.display !== "none" && s.visibility !== "hidden" && r.width > 0 && r.height > 0 && (el.closest("[hidden]") === null || s.display === "flex" && /^t-(players|ping)$/.test(el.id)); };
   for (const el of document.querySelectorAll("#hud *, #touch *")) {
     if (!shown(el) || el.closest("#toast, #banner, #joy-base, #mj-notes")) continue;
     const r = el.getBoundingClientRect();
     if (r.left < -1 || r.top < -1 || r.right > W + 1 || r.bottom > H + 1) problems.push(`${el.id || el.dataset.id || el.className || el.tagName} off screen (${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.right)},${Math.round(r.bottom)})`);
   }
-  const ids = ["hotbar-wrap", "online", "t-chat", "t-ping", "t-settings", "t-undo", "t-redo", "t-jump", "t-place", "t-remove", "t-edit", "t-turn", "t-board", "joy-rest", "mj-bank", "mj-status", "mj-map", "world-panel"];
+  const ids = ["hotbar-wrap", "online", "t-chat", "t-ping", "t-players", "t-settings", "t-undo", "t-redo", "t-jump", "t-place", "t-remove", "t-edit", "t-turn", "t-board", "joy-rest", "mj-bank", "mj-status", "mj-map", "world-panel"];
   const boxes = [...ids.map((id) => [id, document.getElementById(id)]), ["the big button", document.querySelector("#mj-touch button")]].filter(([, el]) => shown(el)).map(([id, el]) => [id, el.getBoundingClientRect()]);
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
     const [a, ra] = boxes[i], [b, rb] = boxes[j];
@@ -81,6 +81,8 @@ for (const name of screens) {
   const { p, ctx } = await open(device, n++);
   check(`${name}: it is a phone or tablet to the game, playing`, await p.evaluate(() => document.body.classList.contains("touch") && document.body.classList.contains("playing")));
   const states = [];
+  // (As it is with company: the count of players and Ping there all along.)
+  await p.addStyleTag({ content: "#t-players[hidden], #t-ping[hidden] { display: flex !important; }" });
   states.push(["choosing an army", choosing[choosing.length - 1]]);
   states.push(["nothing selected", await layoutProblems(p)]);
   check(`${name}: there is no material button (one material), and the bank is on screen`, await p.evaluate(() => getComputedStyle(document.getElementById("t-material")).display === "none" && /Lithium/.test(document.getElementById("mj-bank").textContent) && document.getElementById("mj-bank").getBoundingClientRect().width > 50));

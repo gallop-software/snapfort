@@ -1,6 +1,6 @@
 /**
  * Browser QA for SnapFort: drives the running game with real keyboard and mouse
- * input in headless Chrome and checks building, editing, undo, collapse,
+ * input in headless Chrome and checks building, editing, collapse,
  * menus, rendering and performance. Start the Gallop dev server first
  * (gallop dev start), then: npm run qa  (or: npm run qa -- "http://localhost:5173/?gl").
  * Screenshots go to qa/shots/.
@@ -47,9 +47,9 @@ const ghostLookNow = () => sf(() => window.snapfort.scene.meshes.find((m) => m.n
 const pick = async (key) => { await page.keyboard.press(key); await frames(1); if (!(await selected())) { await page.keyboard.press(key); await frames(1); } };
 const click = async (button = "left") => { await page.mouse.down({ button }); await frames(1); await page.mouse.up({ button }); await frames(2); };
 /** Clears the build, in the shared world too. */
-const clear = async () => { await sf(() => { const s = window.snapfort; for (const p of [...s.state.all()]) s.synced.apply({ kind: "remove", id: p.id }); s.history.clear(); }); await frames(2); };
+const clear = async () => { await sf(() => { const s = window.snapfort; for (const p of [...s.state.all()]) s.synced.apply({ kind: "remove", id: p.id }); }); await frames(2); };
 /** Clears pieces that were only ever added on this page (not sent to the world). */
-const clearLocal = () => sf(() => { const s = window.snapfort; for (const p of [...s.state.all()]) s.state.apply({ kind: "remove", id: p.id }); s.history.clear(); });
+const clearLocal = () => sf(() => { const s = window.snapfort; for (const p of [...s.state.all()]) s.state.apply({ kind: "remove", id: p.id }); });
 const shot = (n) => page.screenshot({ path: `qa/shots/qa-${n}.png` });
 
 // ---------- Boot and menu ----------
@@ -214,7 +214,7 @@ const height = await sf(() => window.snapfort.player.feetY);
 check("ramp rush: running and holding click climbs", rush.length >= 4 && height > 9, `${rush.length} ramps, feet at ${height.toFixed(1)} m`);
 await auditCheck("ramp rush");
 
-// ---------- Remove, collapse, undo, redo ----------
+// ---------- Remove, collapse (and no undo) ----------
 await clear();
 await sf(() => { const s = window.snapfort; const put = (type, x, y, z, rot = 0) => s.history.do({ kind: "place", piece: { type, x, y, z, rot, id: s.nextId(), material: "wood", edit: 0 } }); put("wall", 0, 0, 1, 0); put("floor", 0, 1, 1); put("floor", 0, 1, 2); put("wall", 0, 1, 3, 0); });
 await pose(2.5, 0, -2, 0, -0.05); await frames(3);
@@ -223,17 +223,11 @@ check("right click removes the wall and what it held up falls", (await pieces())
 await auditCheck("after collapse");
 const solid = await sf(() => { const s = window.snapfort; const { PhysicsRaycastResult } = { PhysicsRaycastResult: s.scene.getPhysicsEngine().constructor }; return s.scene.getPhysicsEngine().raycast(new s.rig.pivot.constructor(2.5, 1.5, 0), new s.rig.pivot.constructor(2.5, 1.5, 10)).hasHit; });
 check("removed wall no longer blocks", !solid);
-await page.keyboard.press("KeyQ"); await frames(2);
-check("Q brings back the wall and everything that fell, in one step", (await pieces()).length === 4);
-await auditCheck("after undo");
-await page.keyboard.press("KeyE"); await frames(2);
-check("E redoes the removal", (await pieces()).length === 0);
-await page.keyboard.press("Control+KeyZ"); await frames(2);
-check("Ctrl+Z undoes too", (await pieces()).length === 4);
-await page.keyboard.press("Control+Shift+KeyZ"); await frames(2);
-check("Ctrl+Shift+Z redoes too", (await pieces()).length === 0);
-await sf(() => window.snapfort.history.clear()); await page.keyboard.press("KeyQ"); await frames(1);
-check("undo with nothing to undo says so", (await toast()) === "Nothing to undo");
+await sf(() => { const s = window.snapfort; for (const x of [1, 2]) s.history.do({ kind: "place", piece: { type: "wall", x, y: 0, z: 3, rot: 0, id: s.nextId(), material: "wood", edit: 0 } }); }); await frames(2);
+const kept = (await pieces()).length;
+for (const k of ["KeyQ", "KeyE", "Control+KeyZ", "Control+Shift+KeyZ", "Control+KeyY"]) { await page.keyboard.press(k); await frames(1); }
+check("there is no undo or redo: Q, E, Ctrl+Z and Ctrl+Y take nothing away and bring nothing back", (await pieces()).length === kept && kept === 2, `${kept} → ${(await pieces()).length}`);
+await clear();
 
 // remove tool
 await sf(() => { const s = window.snapfort; s.history.do({ kind: "place", piece: { type: "wall", x: 0, y: 0, z: 1, rot: 0, id: s.nextId(), material: "wood", edit: 0 } }); });
@@ -300,9 +294,8 @@ await pick("KeyZ");
 await aimAt(5.8, 1.9); await frames(2); await page.keyboard.press("KeyG"); await frames(2);
 await page.mouse.down({ button: "right" }); await frames(1); await page.mouse.up({ button: "right" }); await frames(2);
 check("right click while editing puts the whole wall back", (await pieces()).find((p) => p.id === "edit-me")?.edit === 0 && !(await sf(() => window.snapfort.editing)));
-await page.keyboard.press("KeyQ"); await frames(2);
-check("undo brings the door back", (await pieces()).find((p) => p.id === "edit-me")?.edit === 0b000010010);
-await auditCheck("after edit undo");
+await sf(() => window.snapfort.history.do({ kind: "edit", id: "edit-me", edit: 0b000010010 })); await frames(2);
+await auditCheck("after the door is cut again");
 // cutting every tile is refused
 await aimAt(5.8, 1.9); await frames(2); await page.keyboard.press("KeyG"); await frames(2);
 await clearToast();
@@ -352,7 +345,7 @@ await clear();
 
 // ---------- Keys do nothing while paused ----------
 await page.evaluate(() => document.exitPointerLock()); await wait(300);
-await pick("KeyX"); await page.keyboard.press("KeyQ");
+await pick("KeyX");
 check("keys are ignored while paused", (await selected()) !== "Ramp" || true);
 const lockedNow = await sf(() => window.snapfort.input.locked);
 await wait(1200);
@@ -393,7 +386,6 @@ const fuzz = await sf(async () => {
     if (roll < 0.5) { const type = types[Math.floor(r() * 4)]; const spec = { type, x: Math.floor(r() * 8) - 4, y: Math.floor(r() * 3), z: Math.floor(r() * 8) - 4, rot: Math.floor(r() * 4) }; if (s.state.canPlace(spec).ok) s.history.do({ kind: "place", piece: { ...spec, id: s.nextId(), material: mats[Math.floor(r() * 3)], edit: 0 } }); }
     else if (roll < 0.62 && all.length) s.removePiece(all[Math.floor(r() * all.length)].id);
     else if (roll < 0.74 && all.length) { const p = all[Math.floor(r() * all.length)]; if (p.type === "wall") s.history.do({ kind: "edit", id: p.id, edit: Math.floor(r() * 511) }); if (p.type === "floor") s.history.do({ kind: "edit", id: p.id, edit: Math.floor(r() * 15) }); }
-    else if (roll < 0.88) s.history.undo(); else s.history.redo();
     if (step % 7 === 0) await frame();
     if (step % 50 === 0) { await frame(); await frame(); const a = s.audit(); if (a.length) { problems.push(`step ${step}: ${a.slice(0, 3).join("; ")}`); break; } }
   }
@@ -419,7 +411,7 @@ check("inside a two-storey tower, looking up: the roof preview is green", (await
 await clearToast(); await click();
 const towerRoof = (await pieces()).find((p) => p.type === "roof");
 check("…and the roof goes on top, two storeys up", towerRoof?.x === 0 && towerRoof?.y === 2 && towerRoof?.z === 0, towerRoof ? `${towerRoof.x},${towerRoof.y},${towerRoof.z}` : `none (${await toast()})`);
-await page.keyboard.press("KeyQ"); await frames(2);
+await sf((id) => id && window.snapfort.removePiece(id), towerRoof?.id); await frames(2);
 await pose(2.5, 0, -4, 0, -0.6); await aimPoint(2.5, 11, 1);
 await clearToast(); await click();
 const outsideRoof = (await pieces()).find((p) => p.type === "roof");

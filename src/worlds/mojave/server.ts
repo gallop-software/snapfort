@@ -1,5 +1,5 @@
 import type { WorldServer } from "../serverDoors";
-import { openWar, warBlocks, warJoined, warLeft, warMayChange, warMayPlace, warMessage, warPlaced, warSolids } from "./armies";
+import { openWar, warAccess, warBlocks, warJoined, warLeft, warMayChange, warMayPlace, warMessage, warPlaced, warSolids } from "./armies";
 
 /**
  * What Mojave does on the server beyond the shared rules: the war. There are
@@ -15,6 +15,9 @@ export const server: WorldServer = {
   },
   joined(room, playerId) {
     warJoined(room, playerId);
+  },
+  access(room, playerId) {
+    warAccess(room, playerId);
   },
   left(room, playerId) {
     warLeft(room, playerId);

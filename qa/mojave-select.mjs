@@ -134,8 +134,8 @@ for (const [k, name] of [["z", "Wall"], ["F1", "Wall"], ["F2", "Floor"], ["F3", 
   if (v.q !== before.q) check(`1. …and ${k} does not touch the Core's queue`, false, `${before.q} → ${v.q}`);
 }
 
-// With the Core selected F, X and C (the floor's, the ramp's and the canopy's letters elsewhere) pick nothing: the Core stays selected.
-for (const k of ["f", "x", "c"]) {
+// With the Core selected F and C (the floor's, the ramp's and the canopy's letters elsewhere) pick nothing: the Core stays selected.
+for (const k of ["f", "c"]) {
   await selectCore(`1: Core selected, then ${k} (not a piece while something is selected)`);
   await a.keyboard.press(k);
   await frames(a, 4);
@@ -204,23 +204,22 @@ say("Z", v);
 check("4. placing a building, Z gives up on it for the Wall, with its preview", v.pieceGhost && v.mode === null && v.selB === 0, JSON.stringify(v));
 check("4. …and does not cancel what the Core is making", v.q === q4, `${q4} → ${v.q}`);
 
-// ── 4b. Core selected, H then Q: Q cancels the last Hauler (Z no longer does) ──
-await selectCore("4b: Core selected, H, then Q");
+// ── 4b. Core selected, H then X: X cancels the last Hauler (Z no longer does) ──
+await selectCore("4b: Core selected, H, then X");
 await a.keyboard.press("h");
 await until(a, () => { const f = window.snapfort.feature; return [...f.army.buildings.values()].some((b) => b.o === f.slot && b.kind === "core" && b.q.length > 0); });
 const q4b = (await look(a)).q;
 say("H", await look(a));
-check("4b. the Core's row shows Cancel last on Q", /Q:Cancel last/.test((await look(a)).row), (await look(a)).row);
-await a.keyboard.press("q");
+check("4b. the Core's row shows Cancel last on X", /X:Cancel last/.test((await look(a)).row), (await look(a)).row);
+await a.keyboard.press("x");
 const q4c = await until(a, (n) => { const f = window.snapfort.feature; const q = [...f.army.buildings.values()].find((b) => b.o === f.slot && b.kind === "core")?.q.length; return q < n ? q + 1 : null; }, q4b);
-check("4b. Q cancels the last Hauler ordered", !!q4c, `${q4b} → ${q4c ? q4c - 1 : "unchanged"}`);
+check("4b. X cancels the last Hauler ordered", !!q4c, `${q4b} → ${q4c ? q4c - 1 : "unchanged"}`);
 
 // ── 4c. Units selected: order keys are orders; a piece key that is no order builds ──
 await sf(a, () => window.snapfort.feature.run("desel"));
 await dev(a, { do: "spawn", kind: "trooper", n: 4 });
 await until(a, () => [...window.snapfort.feature.army.units.values()].filter((u) => u.kind === "trooper").length >= 4, null, 10000);
-await a.keyboard.press("Backquote");
-await a.keyboard.press("Backquote");
+await a.keyboard.press("r");
 await frames(a, 3);
 v = await look(a);
 console.log("\n── 4c: units selected");
@@ -231,24 +230,22 @@ v = await look(a);
 say("F", v);
 check("4c. with Troopers selected, F is Attack (waits for a click)", v.mode === "target:amove" && v.selU > 0, JSON.stringify(v));
 await a.keyboard.press("Backspace");
-await a.keyboard.press("c");
+await a.keyboard.press("l");
 await frames(a, 4);
 v = await look(a);
-say("C (not an order)", v);
-check("4c. with Troopers selected, C (not an order) does nothing: the Troopers stay selected", v.mode === null && v.selU > 0 && !v.pieceGhost, JSON.stringify(v));
+say("L (not an order)", v);
+check("4c. with Troopers selected, L (not an order) does nothing: the Troopers stay selected", v.mode === null && v.selU > 0 && !v.pieceGhost, JSON.stringify(v));
 // What is selected is shown as pictures over the row: a tile for each kind, how many on it, and a bar for their health.
 await sf(a, () => { const s = window.snapfort, p = s.player.position; s.net.sendWorld({ m: "dev", do: "spawn", kind: "tank", n: 3, at: [p.x + 8, 0, p.z + 8] }); });
 await until(a, () => { const f = window.snapfort.feature; return [...f.army.units.values()].filter((u) => u.owner === f.slot && u.kind === "tank").length >= 3 || null; });
 await sf(a, () => window.snapfort.feature.run("desel"));
-await a.keyboard.press("Backquote");
-await a.keyboard.press("Backquote");
+await a.keyboard.press("r");
 const pics = await until(a, () => { const q = document.querySelector("#world-panel .mjq"); const tiles = q ? [...q.querySelectorAll(".q.sel i.sel")] : []; return tiles.length >= 2 ? { title: q.querySelector("b").textContent, tiles: tiles.map((t) => ({ n: t.querySelector(":scope > b")?.textContent ?? "1", icon: !!t.querySelector("svg path, svg circle, svg rect"), hp: parseFloat(t.querySelector("u.hp")?.style.width ?? "0") })), words: q.querySelector("small")?.textContent ?? "", italic: getComputedStyle(tiles[0].querySelector(":scope > b")).fontStyle } : null; });
 const selCount = await sf(a, () => window.snapfort.feature.selected.size);
 await a.screenshot({ path: "qa/shots/mojave-selected.png" });
 check("4e. what is selected is shown as pictures: a tile for each kind with its count (upright) and a health bar, the counts adding up, no words under them", !!pics && /\d+ selected/.test(pics.title) && pics.tiles.every((t) => t.icon && t.hp > 0) && pics.tiles.reduce((n, t) => n + Number(t.n), 0) === selCount && pics.tiles.some((t) => t.n === "3") && pics.words === "" && pics.italic === "normal", JSON.stringify(pics));
 await sf(a, () => window.snapfort.feature.run("desel"));
-await a.keyboard.press("Backquote");
-await a.keyboard.press("Backquote");
+await a.keyboard.press("r");
 await a.keyboard.press("z");
 await frames(a, 4);
 v = await look(a);
@@ -371,7 +368,7 @@ await wait(2500);
 const w2 = await work();
 check("10. an Armory working on weapons shows it as a picture with a bar, and the bar fills", !!armory && !!w1 && /Weapons 1 · \d+ s/.test(w1.words) && /Armory/.test(w1.title) && !!w2 && w2.width > w1.width, `${JSON.stringify(w1)} then ${JSON.stringify(w2)}`);
 await a.screenshot({ path: "qa/shots/mojave-research.png" });
-await a.keyboard.press("q");
+await a.keyboard.press("x");
 await sf(a, () => window.snapfort.feature.run("desel"));
 
 // ── 11. Patrol takes two clicks, one for each end, and they go back and forth between them ──
@@ -380,8 +377,7 @@ await sf(a, () => window.snapfort.feature.run("desel"));
 const endA = [core.x + inX * 12, 0, core.z + inZ * 30], endB = [core.x + inX * 12, 0, core.z + inZ * 55];
 const from11 = [core.x, core.z + inZ * 42];
 await sf(a, ([x, z]) => window.snapfort.player.teleport(x, 0.95, z), from11);
-await a.keyboard.press("Backquote");
-await a.keyboard.press("Backquote");
+await a.keyboard.press("r");
 await a.keyboard.press("p");
 await frames(a, 3);
 const pat = () => sf(a, () => { const f = window.snapfort.feature; return { mode: f.mode?.k === "target" ? f.mode.what : null, from: !!f.mode?.from, line: document.getElementById("world-panel").textContent }; });
@@ -417,11 +413,9 @@ const within = () => sf(a, () => { const s = window.snapfort, f = s.feature, p =
 await a.keyboard.press("Backquote");
 await frames(a, 3);
 const selRow = (await look(a)).row;
-check("12. ` opens the select menu: the whole army on ` again, and a tile for each kind, far off or near (the Tanks 160 m away too)", /`:Whole army/.test(selRow) && /T:Troopers/.test(selRow) && /K:Tanks/.test(selRow), selRow);
-await a.keyboard.press("Backquote");
-await frames(a, 3);
+check("12. ` (as R) selects the whole army at once, and the row has a tile for each kind, far off or near (the Tanks 160 m away too), with the orders", /R:Everyone\*/.test(selRow) && /T:Trooper/.test(selRow) && /K:Tank/.test(selRow) && /F:Attack/.test(selRow), selRow);
 let w12 = await within();
-check("12. ` again selects the whole army, wherever it is (the far Tanks too)", w12.far.length >= 2 && JSON.stringify(w12.sel) === JSON.stringify([...w12.near, ...w12.far].sort()), JSON.stringify(w12));
+check("12. …the whole of it, wherever it is (the far Tanks too)", w12.far.length >= 2 && JSON.stringify(w12.sel) === JSON.stringify([...w12.near, ...w12.far].sort()), JSON.stringify(w12));
 await sf(a, () => window.snapfort.feature.run("desel"));
 await a.keyboard.press("Backquote");
 await a.keyboard.press("k");

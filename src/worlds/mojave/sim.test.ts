@@ -308,6 +308,119 @@ describe("getting about", () => {
 });
 
 describe("nothing passes through anything", () => {
+  it("a big slow army gets where it is sent, not short of it (it used to stop as much as 16 m away)", () => {
+    for (const kinds of [Array<"titan">(12).fill("titan"), Array.from({ length: 40 }, (_, i) => (["trooper", "trooper", "trooper", "tank", "scout", "artillery", "missile", "titan"] as const)[i % 8]!)]) {
+      const { sim, general, run } = setup();
+      const g = general("p1", 0);
+      const side = Math.ceil(Math.sqrt(kinds.length));
+      const us = kinds.map((k, i) => sim.addUnit(k, g.slot, 100 + (i % side) * 4, -100 + Math.floor(i / side) * 4));
+      run(1);
+      const mid = () => [us.reduce((n, u) => n + u.x, 0) / us.length, us.reduce((n, u) => n + u.z, 0) / us.length] as const;
+      const [x, z] = mid();
+      sim.command(g.slot, us.map((u) => u.id), { k: "move", x, z: z + 100, l: 0 });
+      run(60);
+      const [ex, ez] = mid();
+      expect(Math.hypot(ex - x, ez - (z + 100))).toBeLessThan(3);
+      expect(us.every((u) => u.arrived)).toBe(true);
+    }
+  });
+
+  it("sent somewhere there is no way to (inside a building, or walled in), an army goes as near as it can, never nowhere", () => {
+    const { sim, general, run, piece } = setup();
+    const g = general("p1", 0);
+    const core = [...sim.buildings.values()].find((b) => b.owner === g.slot && b.kind === "core")!;
+    const c = sim.centreOf(core);
+    const us = Array.from({ length: 8 }, (_, i) => sim.addUnit(i % 2 ? "tank" : "trooper", g.slot, c[0] + 90 + (i % 4) * 4, c[2] + 90 + Math.floor(i / 4) * 4));
+    run(1);
+    sim.command(g.slot, us.map((u) => u.id), { k: "move", x: c[0], z: c[2], l: 0 });
+    run(40);
+    for (const u of us) expect(Math.hypot(u.x - c[0], u.z - c[2])).toBeLessThan(30);
+    // A cell with walls all round it, out in the open.
+    const cx = Math.floor(OPEN[0] / CELL), cz = Math.floor(OPEN[1] / CELL);
+    for (const [x, z, r] of [[cx, cz, 0], [cx, cz + 1, 0], [cx, cz, 1], [cx + 1, cz, 1]] as const) piece("p1", "wall", x, 0, z, r);
+    const two = Array.from({ length: 6 }, (_, i) => sim.addUnit("trooper", g.slot, OPEN[0] + 80 + i * 2, OPEN[1]));
+    run(1);
+    sim.command(g.slot, two.map((u) => u.id), { k: "move", x: (cx + 0.5) * CELL, z: (cz + 0.5) * CELL, l: 0 });
+    run(30);
+    for (const u of two) expect(Math.hypot(u.x - (cx + 0.5) * CELL, u.z - (cz + 0.5) * CELL)).toBeLessThan(20);
+  });
+
+  it("a Titan and Troopers head to head in a lane one cell wide, or a Hauler in it: they get by each other in the end", () => {
+    const { sim, general, run, piece } = setup();
+    const g = general("p1", 0);
+    const cx = Math.floor(OPEN[0] / CELL), cz = Math.floor(OPEN[1] / CELL);
+    for (let i = 0; i < 12; i++) {
+      piece("p1", "wall", cx, 0, cz + i, 1);
+      piece("p1", "wall", cx + 1, 0, cz + i, 1);
+    }
+    const x = (cx + 0.5) * CELL;
+    const up = sim.addUnit("titan", g.slot, x, (cz + 2.5) * CELL), down = sim.addUnit("titan", g.slot, x, (cz + 9.5) * CELL);
+    sim.command(g.slot, [up.id], { k: "move", x, z: (cz + 20) * CELL, l: 0 });
+    sim.command(g.slot, [down.id], { k: "move", x, z: (cz - 8) * CELL, l: 0 });
+    run(90);
+    expect(up.z).toBeGreaterThan((cz + 17) * CELL);
+    expect(down.z).toBeLessThan((cz - 5) * CELL);
+  });
+
+  it("artillery set up and in range shells on when told to attack again, and does not pack up for it", () => {
+    const { sim, general, run } = setup();
+    const a = general("p1", 0), b = general("p2", 4);
+    a.shield = b.shield = null;
+    const gun = sim.addUnit("artillery", a.slot, OPEN[0], OPEN[1]);
+    const target = sim.addBuilding("relay", b.slot, Math.floor(OPEN[0] / CELL), Math.floor((OPEN[1] + 60) / CELL), true);
+    target.hp = 1e6;
+    sim.command(a.slot, [gun.id], { k: "attack", tk: T_BUILDING, id: target.id });
+    run(8);
+    expect(gun.deployedAt).toBeGreaterThan(0);
+    for (let i = 0; i < 10; i++) {
+      sim.command(a.slot, [gun.id], { k: i % 2 ? "attack" : "amove", ...(i % 2 ? { tk: T_BUILDING, id: target.id } : { x: OPEN[0], z: OPEN[1] + 60, l: 0 }) } as never);
+      run(0.5);
+      expect(gun.deployedAt).toBeGreaterThan(0);
+    }
+    // (Told to move, it does pack up, and goes.)
+    sim.command(a.slot, [gun.id], { k: "move", x: OPEN[0] + 30, z: OPEN[1], l: 0 });
+    run(10);
+    expect(gun.x).toBeGreaterThan(OPEN[0] + 20);
+  });
+
+  it("units ordered at several buildings are shared out, each to whichever is done soonest; calling off takes the newest", () => {
+    const { sim, general, run } = setup();
+    const g = general("p1", 0);
+    g.lithium = g.plasma = 100_000;
+    const at = (n: number) => [Math.floor(OPEN[0] / CELL) + n * 6, Math.floor(OPEN[1] / CELL)] as const;
+    for (let i = 0; i < 6; i++) sim.addBuilding("core", g.slot, at(i)[0], at(i)[1] + 20, true);
+    const works = [0, 1, 2].map((i) => sim.addBuilding("foundry", g.slot, ...at(i), true)), ids = works.map((b) => b.id);
+    const lengths = () => works.map((b) => b.queue.length);
+    // One already busy with a Tank is the last to be given anything.
+    expect(sim.make(g.slot, ids[0]!, "tank")).toBe("");
+    expect(sim.makeAmong(g.slot, ids, "trooper", 2)).toBe("");
+    expect(lengths()).toEqual([1, 1, 1]);
+    expect(sim.makeAmong(g.slot, ids, "trooper")).toBe("");
+    expect(sim.makeAmong(g.slot, ids, "trooper")).toBe("");
+    expect(lengths()).toEqual([1, 2, 2]);
+    // The newest goes, wherever it is, and what was paid for it comes back.
+    const before = g.lithium;
+    expect(sim.cancelNewest(g.slot, ids)).toBe("");
+    expect(lengths().reduce((x, y) => x + y)).toBe(4);
+    expect(g.lithium).toBe(before + UNITS.trooper.lithium);
+    expect(sim.cancelNewest(g.slot, ids)).toBe("");
+    expect(lengths()).toEqual([1, 1, 1]);
+    // What cannot make it has no part in it; nor another army's.
+    const bay = sim.addBuilding("titanbay", g.slot, ...at(3), true);
+    expect(sim.makeAmong(g.slot, [bay.id, ...ids], "trooper")).toBe("");
+    expect(bay.queue).toHaveLength(0);
+    expect(sim.makeAmong(g.slot, [bay.id], "trooper")).toBe("Not made here");
+    expect(sim.makeAmong(general("p2", 4).slot, ids, "trooper")).toBe("Not made here");
+    // Only as much as there is money for, and then it says why.
+    g.lithium = UNITS.trooper.lithium * 2;
+    expect(sim.makeAmong(g.slot, ids, "trooper", 5)).toBe("");
+    expect(g.lithium).toBe(0);
+    expect(sim.makeAmong(g.slot, ids, "trooper")).toMatch(/lithium/);
+    run(60);
+    expect(lengths()).toEqual([0, 0, 0]);
+    expect(sim.cancelNewest(g.slot, ids)).toBe("Nothing to cancel");
+  });
+
   it("Haulers at work keep out of each other, the crystals and the Core, and still bring lithium in", () => {
     const { sim, general, mine } = setup();
     const g = general("p1", 0);

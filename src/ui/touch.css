@@ -93,12 +93,10 @@ body.touch canvas, body.touch button, body.touch #hud, body.touch #hud * { touch
 #t-zoom { right: calc(var(--r) + 110px * var(--u)); bottom: calc(var(--b) + 24px * var(--u)); }
 #t-leave { right: calc(var(--r) + 110px * var(--u)); bottom: calc(var(--b) + 88px * var(--u)); flex-direction: row; gap: 6px; width: auto; height: calc(46px * var(--u)); padding: 0 16px 0 12px; border-radius: 999px; font-size: calc(14px * var(--u)); }
 
-/* The corners: the menu, and (only when they do something) undo, redo and turn; chat, and showing a spot to someone who is there. */
-#t-settings, #t-chat, #t-ping, #t-undo, #t-redo, #t-turn { width: calc(46px * var(--u)); height: calc(46px * var(--u)); }
+/* The corners: the menu, and (only with a ramp in hand) turn; chat, and showing a spot to someone who is there. */
+#t-settings, #t-chat, #t-ping, #t-turn { width: calc(46px * var(--u)); height: calc(46px * var(--u)); }
 #t-settings { left: var(--l); top: var(--t); }
-#t-undo { left: var(--l); top: calc(var(--t) + 56px * var(--u)); }
-#t-redo { left: calc(var(--l) + 54px * var(--u)); top: calc(var(--t) + 56px * var(--u)); }
-#t-turn { left: var(--l); top: calc(var(--t) + 112px * var(--u)); }
+#t-turn { left: var(--l); top: calc(var(--t) + 56px * var(--u)); }
 #t-turn.on { width: auto; min-width: calc(76px * var(--u)); border-radius: 999px; flex-direction: row; gap: 5px; padding: 0 12px 0 8px; background: var(--coral); border-color: #fff; }
 #t-chat { right: var(--r); top: var(--t); }
 #t-ping { right: var(--r); top: calc(var(--t) + 98px * var(--u)); }

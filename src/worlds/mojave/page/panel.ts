@@ -69,6 +69,15 @@ body:not(.touch)[data-env="mojave"] #online { right: 198px; top: 54px; }
 #mj-notes div { max-width: 340px; line-height: 1.3; padding: 8px 14px; border-radius: 12px; background: rgba(24, 30, 38, 0.82); font-size: 15px; animation: mj-note 7s forwards; }
 #mj-notes div.attack { background: rgba(196, 52, 44, 0.9); }
 #mj-notes div.ready { background: rgba(34, 120, 84, 0.9); }
+/* Computers, by the crosshair: the order in hand, and what was just ordered (and to how many), or why not. */
+#mj-said, #mj-armed { position: absolute; left: 50%; top: calc(50% + 44px); transform: translateX(-50%); padding: 5px 15px; border-radius: 999px; background: rgba(24, 33, 46, 0.78); color: #fff8ea; font-size: 16px; font-weight: 900; white-space: nowrap; pointer-events: none; }
+#mj-said:empty, #mj-armed[hidden], body.touch :is(#mj-said, #mj-armed) { display: none; }
+#mj-said.go { background: rgba(34, 120, 84, 0.92); }
+#mj-said.attack, #mj-armed.attack { background: rgba(196, 52, 44, 0.94); }
+#mj-said.no { background: rgba(31, 42, 55, 0.9); color: #ffb0a2; }
+#mj-said { top: calc(50% + 82px); }
+body:not(.touch)[data-env="mojave"] #toast { top: calc(50% + 122px); }
+@keyframes mj-said { 0% { opacity: 0; scale: 0.8; } 12%, 70% { opacity: 1; scale: 1; } 100% { opacity: 0; } }
 @keyframes mj-note { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
 /* Phones: the bank under the row, what is selected under that, the map under the chat button, one big button by the right thumb. Units and ground are tapped. */
 body.touch #mj-bank { display: flex; top: calc(var(--t) + 66px * var(--u)); gap: 14px; padding: 3px 14px; font-size: calc(14px * var(--u)); }
@@ -134,7 +143,7 @@ export class Panel {
     this.root.id = "mj";
     this.root.innerHTML =
       `<div id="mj-bank" class="mj-bank" hidden></div><div id="mj-status" hidden></div><div id="mj-notes"></div><canvas id="mj-map" width="344" height="344"></canvas>` +
-      `<div id="mj-maphint"><b>Right click</b> sends your army · <b>Tab</b> closes</div>` +
+      `<div id="mj-armed" hidden></div><div id="mj-said"></div><div id="mj-maphint"><b>Right click</b> sends your army · <b>Tab</b> closes</div>` +
       `<div id="mj-touch"><button type="button" class="touch-button" data-id="t-army"></button></div>`;
     (document.getElementById("hud") ?? document.body).appendChild(this.root);
     this.bank = this.root.querySelector("#mj-bank")!;
@@ -193,6 +202,25 @@ export class Panel {
     b.classList.toggle("go", !!main.go);
     b.setAttribute("aria-label", main.word);
     b.innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true">${main.icon}</svg><span class="word">${main.word}</span>`;
+  }
+
+  /** Computers: what was just ordered (or why not), by the crosshair for a moment. */
+  said(text: string, kind: "go" | "attack" | "no"): void {
+    const el = this.root.querySelector<HTMLElement>("#mj-said")!;
+    el.textContent = text;
+    el.className = kind;
+    el.style.animation = "none";
+    void el.offsetWidth;
+    el.style.animation = `mj-said ${kind === "no" ? 1.6 : 1}s forwards`;
+  }
+
+  /** Computers: the order waiting for its click, by the crosshair. Null: none. */
+  armed(text: string | null, attack = false): void {
+    const el = this.root.querySelector<HTMLElement>("#mj-armed")!;
+    el.hidden = text === null;
+    if (text === null) return;
+    if (el.textContent !== text) el.textContent = text;
+    el.classList.toggle("attack", attack);
   }
 
   /** A note from the war: it shows for a few seconds. */

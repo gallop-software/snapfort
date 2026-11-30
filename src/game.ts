@@ -286,6 +286,8 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       });
     },
     resume() {
+      // (Closing the offer of the Full Game, not playing yet: the menu, not into the game.)
+      if (mode === "menu") return hud.show("menu");
       backToBuilding();
     },
     setMouseSpeed(speed) {
@@ -339,7 +341,6 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       for (const piece of [...state.all()]) state.apply({ kind: "remove", id: piece.id });
       synced.reset([...state.all()]);
     } else if (wasSolo) net.requestSnapshot();
-    history.clear();
     placedCount = 0;
     mode = next;
     siege.reset(next === "siege");
@@ -560,7 +561,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     }
   }
 
-  /** Removes a piece and, in the same undo step, everything that no longer connects to the ground. */
+  /** Removes a piece and everything that no longer connects to the ground. */
   function removePiece(id: string): void {
     const piece = state.get(id);
     const kept = piece ? feature?.keeps?.(piece) : null;
@@ -571,7 +572,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     if (!piece || !history.do({ kind: "remove", id })) return;
     used("remove");
     const loose = findLooseAfterRemoval(state, [piece]).map((p) => ({ ...p }));
-    for (const p of loose) history.extend({ kind: "remove", id: p.id });
+    for (const p of loose) history.do({ kind: "remove", id: p.id });
     // What the removed piece held up comes down as rubble, as it does when a stone hits.
     fallAsRubble(loose);
     if (loose.length > 0) sfx.crumble();
@@ -594,24 +595,6 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     const removed = ops.filter((op): op is Extract<BuildOp, { kind: "remove" }> => op.kind === "remove");
     if (removed.length < 2) return [];
     return removed.slice(1).flatMap((op) => (state.get(op.id) ? [{ ...state.get(op.id)! }] : []));
-  }
-
-  function undo(): void {
-    finishEdit(false);
-    if (history.undo()) {
-      used("undo");
-      sfx.undo();
-    }
-    else hud.toast("Nothing to undo");
-  }
-
-  function redo(): void {
-    finishEdit(false);
-    if (history.redo()) {
-      used("redo");
-      sfx.redo();
-    }
-    else hud.toast("Nothing to redo");
   }
 
   function startEdit(): void {
@@ -926,8 +909,6 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     const command = event.ctrlKey || event.metaKey;
     // Something of the world's own may take the key first (never the ones every world shares).
     if (!WORLD_KEYS_KEPT.has(code) && !crewOn && feature?.key?.(code, event)) return;
-    if (command && code === "KeyZ") return event.shiftKey ? redo() : undo();
-    if (command && code === "KeyY") return redo();
     if (command) return;
     // U: unlock the Full Game (while visiting a paid world).
     if (code === "KeyU" && !builder) return waiting ? useKeyHere() : offerUnlock();
@@ -959,9 +940,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       used("turn");
       hud.toast(`Ramp turned: ${TURN_NAMES[rotation]}`);
       sfx.rotate();
-    } else if (code === "KeyQ") undo();
-    else if (code === "KeyE") redo();
-    else {
+    } else {
       const index = TOOLS.findIndex((tool) => `Key${keyOf(tool)}` === code);
       if (index >= 0) toggleTool(index);
     }
@@ -1287,7 +1266,6 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       idSource = createIdSource(you);
       finishEdit(false);
       if (!solo) synced.reset(pieces);
-      history.clear();
       remotes.clear();
       for (const p of players) remotes.join(p);
       const now = performance.now();
@@ -1318,7 +1296,6 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       if (solo) return;
       finishEdit(false);
       synced.reset(pieces);
-      history.clear();
     },
     ops(_by, ops) {
       if (solo) return;
@@ -1696,8 +1673,6 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     if (!builder || feature?.busy?.() || hud.menuOnRow) return [];
     const tool = toolIndex < 0 ? null : TOOLS[toolIndex]!;
     return [
-      ...(history.canUndo ? [{ cap: "Q", word: "Undo", learn: "undo" }] : []),
-      ...(history.canRedo ? [{ cap: "E", word: "Redo", learn: "redo" }] : []),
       ...(tool === "ramp" ? [{ cap: "R", word: "Turn", learn: "turn" }] : []),
       ...(tool !== "remove" && cuttable() ? [{ cap: "G", word: "Door", learn: "door" }] : []),
       ...(tool !== "remove" && aimPieceId && !feature?.keeps?.(state.get(aimPieceId)!) ? [{ cap: "right", word: "Remove", learn: "remove" }] : []),
@@ -1713,8 +1688,6 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     touch.show({
       mode: crewOn ? "crew" : editing ? "edit" : thumbs ? "ride" : "build",
       action: tool === null || !item || player.knockedDown ? null : { icon: pictureOf(item), word: tool === "remove" ? "Remove" : "Build", kind: tool === "remove" ? "remove" : "build" },
-      undo: builder && history.canUndo,
-      redo: builder && history.canRedo,
       cut: tool !== "remove" && cuttable(),
       turn: tool === "ramp",
       here: remotes.list().length + 1,

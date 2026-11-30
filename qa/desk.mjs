@@ -94,10 +94,7 @@ const overlayFits = (p) => sf(p, () => { const o = document.getElementById("over
   await p.keyboard.press("KeyZ"); await wait(100);
   for (let x = -1; x < 3; x++) await put(p, "wall", x, 0, 1);
   await wait(400);
-  check("facing a wall: Undo, Door, Remove and Build, the main one last", JSON.stringify(await keys(p)) === JSON.stringify(["Undo:Q", "Door:G", "Remove:right", "Build:left"]), (await keys(p)).join(" "));
-  await p.keyboard.press("KeyQ"); await wait(200);
-  check("after Q there is something to do again: E", has(await keys(p), "Redo:E"));
-  await p.keyboard.press("KeyE"); await wait(200);
+  check("facing a wall: Door, Remove and Build, the main one last", JSON.stringify(await keys(p)) === JSON.stringify(["Door:G", "Remove:right", "Build:left"]), (await keys(p)).join(" "));
   await p.keyboard.press("KeyV"); await wait(200);
   check("Remove in hand: one red key, the mouse", (await keys(p)).includes("Remove:left") && !(await keys(p)).some((k) => k.startsWith("Build")) && (await sf(p, () => !!document.querySelector("#keys-now .remove"))), (await keys(p)).join(" "));
   await p.keyboard.press("KeyZ");
@@ -124,9 +121,9 @@ const overlayFits = (p) => sf(p, () => { const o = document.getElementById("over
   // What has been done often enough needs no telling.
   await sf(p, () => { for (let i = 0; i < 12; i++) { window.snapfort.player.teleport(-40, 0.95, -60 - i * 6); } });
   await stand(p, 2.5, 0.95, -6); await wait(400);
-  for (let i = 0; i < 11; i++) { await p.keyboard.press("KeyQ"); await wait(40); await p.keyboard.press("KeyE"); await wait(40); }
+  await p.keyboard.press("KeyX"); for (let i = 0; i < 12; i++) { await p.keyboard.press("KeyR"); await wait(40); }
   await wait(200);
-  check("a key used ten times is known, and goes (Undo, Redo); the others stay", !(await keys(p)).some((k) => /Undo|Redo/.test(k)) && (await keys(p)).some((k) => /Build/.test(k)), (await keys(p)).join(" "));
+  check("a key used ten times is known, and goes (Turn); the others stay", !(await keys(p)).some((k) => /Turn/.test(k)) && (await keys(p)).some((k) => /Build/.test(k)), (await keys(p)).join(" "));
   // Company.
   const q = await open("/");
   await wait(800);
@@ -175,6 +172,19 @@ const overlayFits = (p) => sf(p, () => { const o = document.getElementById("over
   const list = await sf(p, () => [...document.querySelectorAll(".keyrow")].filter((r) => [...r.children].some((c) => c.getClientRects().length)).map((r) => r.textContent).join("|"));
   check("…no keys listed for what nobody builds here (canopy, rail battery, material)", !/Canopy|Rail battery|Material/.test(list) && /Hold position/.test(list));
   check("…every line whole, the list scrolls, Back in sight", (await sf(p, () => [...document.querySelectorAll(".keyrow span")].every((s) => s.scrollWidth <= s.clientWidth + 1))) && (await p.isVisible("#controls-back")) && (await overlayFits(p)));
+  await p.context().close();
+}
+
+{
+  // Unlocking Mojave there and then, with nobody playing it: let in at once, with no reload.
+  const p = await open(`/mojave`, { paid: false });
+  await p.click("#play-free"); await wait(400);
+  const offered = await p.isVisible("#view-unlock");
+  await p.mouse.click(8, 400); await wait(500);
+  check("the offer closed by a click beside it, on the menu: back to the menu, not into the game", offered && (await p.isVisible("#view-menu")) && !(await sf(p, () => window.snapfort.input.locked || document.body.classList.contains("away"))));
+  await p.click("#offer-key"); await wait(300); await p.fill("#store-key-input", await paidKey(base, "/mojave")); await p.click("#store-enter button[type=submit]");
+  await wait(2500); await p.click("#settings-back"); await wait(300); await p.click("#play-free"); await wait(1500);
+  check("a key typed in on Mojave's menu: Play then goes straight to choosing a colour", (await p.locator('#hotbar .slot[data-id^="serve:"]').count()) === 7 && (await sf(p, () => window.snapfort.feature.why === "choose" && window.snapfort.input.locked)));
   await p.context().close();
 }
 

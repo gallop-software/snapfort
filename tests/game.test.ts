@@ -112,49 +112,25 @@ describe("build state", () => {
   });
 });
 
-describe("history", () => {
-  it("undoes and redoes places and removes", () => {
+describe("a player's own changes", () => {
+  it("go in when the build takes them, and say so when it does not", () => {
     const state = new BuildState();
     const history = new History(state);
     expect(history.do({ kind: "place", piece: piece(spec("wall", 0, 0, 0), "a") })).toBe(true);
-    expect(history.do({ kind: "place", piece: piece(spec("floor", 0, 1, 0), "b") })).toBe(true);
-    expect(history.do({ kind: "remove", id: "a" })).toBe(true);
-    expect(state.size).toBe(1);
-    expect(history.undo()).toBe(true);
-    expect(state.get("a")).toBeDefined();
-    expect(history.undo()).toBe(true);
-    expect(state.get("b")).toBeUndefined();
-    expect(history.redo()).toBe(true);
-    expect(state.get("b")).toBeDefined();
-    expect(history.redo()).toBe(true);
-    expect(state.get("a")).toBeUndefined();
-    expect(history.redo()).toBe(false);
-  });
-
-  it("drops redo after a new operation and rejects invalid ones", () => {
-    const state = new BuildState();
-    const history = new History(state);
-    history.do({ kind: "place", piece: piece(spec("wall", 0, 0, 0), "a") });
-    history.undo();
-    expect(history.do({ kind: "place", piece: piece(spec("wall", 0, 0, 0), "c") })).toBe(true);
-    expect(history.canRedo).toBe(false);
     expect(history.do({ kind: "place", piece: piece(spec("wall", 0, 0, 0), "d") })).toBe(false);
-    expect(history.undo()).toBe(true);
-    expect(history.undo()).toBe(false);
+    expect(history.do({ kind: "remove", id: "a" })).toBe(true);
+    expect(history.do({ kind: "remove", id: "a" })).toBe(false);
+    expect(state.size).toBe(0);
   });
 
-  it("undoes a removal and the collapse it caused in one step", () => {
+  it("removing a support takes what it held up with it", () => {
     const state = new BuildState();
     const history = new History(state);
     history.do({ kind: "place", piece: piece(spec("wall", 0, 0, 0), "w") });
     history.do({ kind: "place", piece: piece(spec("floor", 0, 1, 0), "f") });
     history.do({ kind: "place", piece: piece(spec("floor", 1, 1, 0), "g") });
     history.do({ kind: "remove", id: "w" });
-    for (const p of findUnsupported(state)) history.extend({ kind: "remove", id: p.id });
-    expect(state.size).toBe(0);
-    expect(history.undo()).toBe(true);
-    expect(state.size).toBe(3);
-    expect(history.redo()).toBe(true);
+    for (const p of findUnsupported(state)) history.do({ kind: "remove", id: p.id });
     expect(state.size).toBe(0);
   });
 });

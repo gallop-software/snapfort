@@ -32,7 +32,7 @@ async function open(path, paid = true) {
   const shown = () => p.evaluate(() => [...document.querySelectorAll("#touch .touch-button, #hotbar-wrap, #visit-bar")].filter((e) => getComputedStyle(e).display !== "none" && e.getBoundingClientRect().width > 0).map((e) => e.id));
   return { p, ctx, down, move, up, hold, shown, sf: (fn, a) => p.evaluate(fn, a) };
 }
-const BUILDING = ["t-place", "t-edit", "t-remove", "t-undo", "t-redo", "t-turn", "hotbar-wrap"];
+const BUILDING = ["t-place", "t-edit", "t-remove", "t-turn", "hotbar-wrap"];
 const none = (shown, ids) => ids.every((id) => !shown.includes(id));
 
 // ── The rover ────────────────────────────────────────────────────────────

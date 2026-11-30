@@ -1,7 +1,7 @@
 /**
  * Chaos QA: two pages in one fresh world press random keys and mouse buttons
  * for a few minutes (moving, jumping, every tool, placing, removing, editing,
- * materials, undo/redo, trebuchets, zoom, Esc). Afterwards both pages must
+ * materials, trebuchets, zoom, Esc). Afterwards both pages must
  * agree, every piece must be drawn and solid, and nothing may have thrown.
  * Start the Gallop dev server first, then: node qa/chaos.mjs [seconds] [seed] [world address]
  * (a paid world, like /moon, is played with a Full Game key made for the run).

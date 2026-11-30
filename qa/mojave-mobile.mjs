@@ -62,7 +62,7 @@ const layoutProblems = (p) => p.evaluate(() => {
     const r = el.getBoundingClientRect();
     if (r.left < -1 || r.top < -1 || r.right > W + 1 || r.bottom > H + 1) problems.push(`${el.id || el.dataset.id || el.className || el.tagName} off screen (${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.right)},${Math.round(r.bottom)})`);
   }
-  const ids = ["hotbar-wrap", "online", "t-chat", "t-ping", "t-players", "t-settings", "t-undo", "t-redo", "t-jump", "t-place", "t-remove", "t-edit", "t-turn", "t-board", "joy-rest", "mj-bank", "mj-status", "mj-map", "world-panel"];
+  const ids = ["hotbar-wrap", "online", "t-chat", "t-ping", "t-players", "t-settings", "t-jump", "t-place", "t-remove", "t-edit", "t-turn", "t-board", "joy-rest", "mj-bank", "mj-status", "mj-map", "world-panel"];
   const boxes = [...ids.map((id) => [id, document.getElementById(id)]), ["the big button", document.querySelector("#mj-touch button")]].filter(([, el]) => shown(el)).map(([id, el]) => [id, el.getBoundingClientRect()]);
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
     const [a, ra] = boxes[i], [b, rb] = boxes[j];

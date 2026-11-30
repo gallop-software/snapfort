@@ -84,7 +84,7 @@ const MAX_CHUNK_PIECES = 8_000;
 const LOG_ROW_ENTRIES = 4_000;
 /** Largest message accepted, in characters. */
 const MAX_MESSAGE = 64 * 1024;
-/** Most operations in one action (a big collapse, or undoing one, is a single action). */
+/** Most operations in one action (a big collapse is a single action). */
 const MAX_OPS = 5_000;
 /**
  * Pieces a builder may place or edit per second, with room for a burst (undoing
@@ -294,7 +294,9 @@ export class World extends DurableObject<Env> {
         else delete player.spare;
         ws.serializeAttachment(player);
         if (!player.builder) this.release(player.id);
-        return send(ws, { t: "access", builder: player.builder, ...(access.full ? { reason: "full" as const } : {}), ...(access.seats ? { seats: access.seats } : {}) });
+        send(ws, { t: "access", builder: player.builder, ...(access.full ? { reason: "full" as const } : {}), ...(access.seats ? { seats: access.seats } : {}) });
+        serverOf(this.environment).access?.(this.room(), player.id);
+        return;
       }
       case "move":
         // An outdated page stands still where it is, until it restarts.
@@ -638,6 +640,7 @@ export class World extends DurableObject<Env> {
       ws.serializeAttachment(player);
       if (!player.builder) this.release(player.id);
       send(ws, { t: "access", builder: player.builder, reason: "elsewhere" });
+      serverOf(this.environment).access?.(this.room(), player.id);
     }
   }
 

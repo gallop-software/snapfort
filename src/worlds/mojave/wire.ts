@@ -113,8 +113,10 @@ export type ToServer =
   | { m: "order"; ids: number[]; k: "attack"; on: WireTarget; q?: boolean }
   | { m: "order"; ids: number[]; k: "load"; into: number; q?: boolean }
   | { m: "build"; kind: BuildingKind; x: number; z: number; l?: number }
-  | { m: "make"; id: number; kind: UnitKind; n?: number }
-  | { m: "cancel"; id: number }
+  /** (`ids`: among these, each by whichever is done with it soonest; `id`, one building, from a page of before.) */
+  | { m: "make"; ids: number[]; id?: number; kind: UnitKind; n?: number }
+  /** (`ids`: the newest thing ordered at any of these.) */
+  | { m: "cancel"; ids: number[]; id?: number }
   | { m: "research"; id: number; kind: UpgradeKind }
   | { m: "rally"; ids: number[]; at: WireSpot }
   | { m: "scrap"; id: number }

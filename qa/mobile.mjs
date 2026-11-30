@@ -6,7 +6,7 @@
  *    controls do not cover each other or the readouts.
  * 2. Play: on an iPhone held sideways, every control works with real touch
  *    events: joystick (and running), looking, placing (and holding to keep
- *    placing), jump, picking pieces, remove, edit, material, turn, undo/redo,
+ *    placing), jump, picking pieces, remove, edit, material, turn,
  *    trebuchets (get on, drag to aim, fire, zoom, get off), settings.
  *
  * Start the Gallop dev server first, then: npm run qa:mobile
@@ -52,7 +52,7 @@ const layoutProblems = (p, ids) => p.evaluate((ids) => {
   return problems;
 }, ids);
 
-const controlIds = ["hotbar-wrap", "joy-rest", "t-chat", "t-ping", "t-players", "t-settings", "t-undo", "t-redo", "t-jump", "t-down", "t-place", "t-remove", "t-edit", "t-turn", "t-board", "t-fire", "t-zoom", "t-leave", "crew", "edit-hint", "tip"];
+const controlIds = ["hotbar-wrap", "joy-rest", "t-chat", "t-ping", "t-players", "t-settings", "t-jump", "t-down", "t-place", "t-remove", "t-edit", "t-turn", "t-board", "t-fire", "t-zoom", "t-leave", "crew", "edit-hint", "tip"];
 
 // ── 1. Fit on many screens ───────────────────────────────────────────────
 const screens = [
@@ -84,7 +84,7 @@ for (const [name, device] of screens) {
   // The chat line open, with a line for everyone showing.
   await p.evaluate(() => { const s = window.snapfort; s.chat.show({ by: "x", name: "Somebody Long Named", color: "#55aaff", text: "a long message to everyone that goes on and on to the limit of eighty chars", to: "all" }, s.myId, performance.now()); });
   await p.tap("#t-chat"); await wait(300);
-  const chatting = await layoutProblems(p, [...controlIds.filter((id) => !["t-undo", "t-redo"].includes(id)), "chat-box", "chat-feed"]);
+  const chatting = await layoutProblems(p, [...controlIds, "chat-box", "chat-feed"]);
   const focused = await p.evaluate(() => document.activeElement?.id === "chat-input" && !document.getElementById("chat-box").hidden);
   check(`${name}: the chat line opens focused, and it and the lines fit with the controls`, focused && chatting.length === 0, chatting.slice(0, 4).join("; ") || (focused ? "" : "not open or not focused"));
   await p.tap("#chat-close"); await wait(200);
@@ -215,10 +215,10 @@ await tap('#hotbar .slot[data-tool="remove"]'); await wait(300);
 check("Remove, picked on the row, turns the big button into Remove", (await p.textContent("#t-place")) === "Remove" && (await p.evaluate(() => document.getElementById("t-place").classList.contains("remove"))));
 await tap("#t-place"); await wait(300);
 check("Remove takes away the piece under the crosshair", (await pieces()).filter((q) => q.type === "wall").length === walls0 - 1);
-await tap("#t-undo"); await wait(300);
 await tap('#hotbar .slot[data-tool="wall"]'); await wait(200);
-check("Undo puts it back", (await pieces()).filter((q) => q.type === "wall").length === walls0);
-await tap("#t-redo"); await wait(300); await tap("#t-undo"); await wait(300);
+check("there are no undo or redo buttons", (await p.locator("#t-undo, #t-redo").count()) === 0);
+await tap("#t-place"); await wait(300);
+check("…a piece taken away is built again where it was", (await pieces()).filter((q) => q.type === "wall").length === walls0);
 
 // Edit: cut the middle bottom tile (a door), Done.
 const wall = (await pieces()).find((q) => q.type === "wall" && q.y === 0);
@@ -280,7 +280,7 @@ check("Get off returns to building", !(await sf(() => window.snapfort.crewOn)) &
 
 // ── Ramps ──
 const ramps = () => sf(() => [...window.snapfort.state.all()].filter((q) => q.type === "ramp").map((q) => ({ x: q.x, y: q.y, z: q.z, rot: q.rot })));
-const clearAll = () => sf(() => { const s = window.snapfort; for (const q of [...s.state.all()]) s.synced.apply({ kind: "remove", id: q.id }); s.history.clear(); });
+const clearAll = () => sf(() => { const s = window.snapfort; for (const q of [...s.state.all()]) s.synced.apply({ kind: "remove", id: q.id }); });
 await tap("#hotbar .slot:nth-child(3)"); await wait(150); // Ramp
 // Turn lights up, shows the way, and is used once.
 await clearAll(); await wait(300);

@@ -2,7 +2,7 @@
 
 Build and explore in one shared world: castles and trebuchets in the Meadow, rail guns and rovers on the Moon, a Starship between them. Free, in the browser: **https://snapfort.io**
 
-- Snap big pieces together (walls, floors, ramps, roofs) with Fortnite-style building: aim with the crosshair, hold the mouse to keep placing, cut doors and windows, undo and redo.
+- Snap big pieces together (walls, floors, ramps, roofs) with Fortnite-style building: aim with the crosshair, hold the mouse to keep placing, cut doors and windows.
 - Everyone builds in one persistent world. What is built stays, for anyone who comes later.
 - Metal builds up to storey 10, brick to 30, wood all the way to storey 80 (about 300 m), so tall towers have a strong base and a fragile top.
 - Two worlds: the free **Meadow**, and **the Moon** (snapfort.io/moon): low gravity, space suits, domes, and building in lattice, regolith and titanium. The launcher fires big chunks of moon rock that arrive in under a second; a hit throws you into space and your rocket pack flies you back. There are rovers to sit in and drive, and off a ramp at speed a rover floats away turning over until its seat throws you clear. And there is a rail gun to build: a kit of 22 numbered parts, 175 m long, put together with the Railgun tool; whole, it throws whoever sits in its capsule 650 m above the Moon, to fly down on their rockets and land anywhere. Anyone can visit the Moon (and drive); building there comes with the **Full Game**, a one-time $7 unlock (Stripe Checkout; you get a SnapFort key that unlocks your other devices too, no account needed).
@@ -53,6 +53,7 @@ npm run app:sync        # builds, and puts the game in the iOS project (ios/); t
 npm run qa:moon         # the Moon: look, visitors, low gravity, the launcher, thrown into space and back
 npm run qa:rover        # the Moon's rovers: driving, lift-off, thrown clear, rockets back
 npm run qa:mojave       # Mojave: choosing an army, mining, the row's menus, building with a preview, the queue, orders, Troopers, fighting, turrets, reports on the map, pieces, two generals in one army, changing sides
+npm run qa:mojave-keys    # Mojave's keys: few presses, none lost, obeyed at once
 npm run qa:mojave-mobile  # Mojave on seven phones and tablets, and played by touch
 npm run qa:mojave-load  # Mojave at full size: 1,700 units, the server's step time and two pages' frame rates
 npm run qa:mojave-chaos # Mojave: two generals pressing random keys and buttons; afterwards everyone must agree

@@ -90,11 +90,6 @@ await sf(b, () => { const s = window.snapfort; const w = [...s.state.all()].find
 await settle(a, b);
 check("removing a support brings down what it held, for everyone", (await count(a)) === before - 3 && (await dump(a)) === (await dump(b)), `${before} → ${await count(a)}`);
 
-// B undoes; A sees it come back.
-await sf(b, () => window.snapfort.history.undo());
-await settle(a, b);
-check("undo puts the collapse back for everyone", (await count(a)) === before && (await dump(a)) === (await dump(b)));
-
 // Random building on both pages at once.
 const fuzz = (page, seed) => sf(page, async (seed) => {
   const s = window.snapfort; const types = ["wall", "floor", "ramp", "roof"];
@@ -105,7 +100,6 @@ const fuzz = (page, seed) => sf(page, async (seed) => {
     if (roll < 0.55) { const spec = { type: types[Math.floor(r() * 4)], x: 14 + Math.floor(r() * 5), y: Math.floor(r() * 2), z: Math.floor(r() * 5), rot: Math.floor(r() * 4) }; if (s.state.canPlace(spec).ok) s.history.do({ kind: "place", piece: { ...spec, id: s.nextId(), material: "wood", edit: 0 } }); }
     else if (roll < 0.7 && all.length) { const near = all.filter((p) => p.x >= 14); if (near.length) s.removePiece(near[Math.floor(r() * near.length)].id); }
     else if (roll < 0.8 && all.length) { const p = all.find((p) => p.type === "wall" && p.x >= 14); if (p) s.history.do({ kind: "edit", id: p.id, edit: Math.floor(r() * 511) }); }
-    else if (roll < 0.9) s.history.undo(); else s.history.redo();
     if (step % 3 === 0) await frame();
   }
 }, seed);

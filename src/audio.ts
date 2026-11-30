@@ -48,14 +48,6 @@ export class Sfx {
     this.table.edit(this.kit);
   }
 
-  undo(): void {
-    this.table.undo(this.kit);
-  }
-
-  redo(): void {
-    this.table.redo(this.kit);
-  }
-
   select(): void {
     this.table.select(this.kit);
   }

@@ -6,7 +6,7 @@ export interface TouchActions {
   /** The big action button, held (place pieces, cut edit tiles). */
   place(down: boolean): void;
   remove(): void;
-  /** A key's job (G edit, R turn ramp, Q undo, E redo, H get on/off). */
+  /** A key's job (G edit, R turn ramp, H get on/off). */
   key(code: string): void;
   fire(): void;
   zoom(): void;
@@ -29,9 +29,6 @@ export interface TouchState {
   mode: TouchMode;
   /** What the big button does with what is in hand (null: nothing is in hand, no button): its picture is the inside of a 40 by 40 SVG. */
   action: { icon: string; word: string; kind: "build" | "remove" } | null;
-  /** There is something to undo, or to do again. */
-  undo: boolean;
-  redo: boolean;
   /** The crosshair is on something doors and windows can be cut in. */
   cut: boolean;
   /** A ramp is in hand: it can be turned. */
@@ -123,8 +120,6 @@ export class TouchControls {
       return el;
     };
     add("t-settings", "Menu", line(PICTURES.menu), () => actions.settings());
-    add("t-undo", "Undo", line(PICTURES.undo), () => actions.key("KeyQ"));
-    add("t-redo", "Redo", line(PICTURES.redo), () => actions.key("KeyE"));
     add("t-jump", "Jump", line(PICTURES.jump), () => input.press("Space", true), () => input.press("Space", false));
     add("t-down", "Down", line(PICTURES.down), () => input.press("ShiftLeft", true), () => input.press("ShiftLeft", false));
     add("t-place", "Build", "", () => actions.place(true), () => actions.place(false));
@@ -177,7 +172,7 @@ export class TouchControls {
     layer.addEventListener("pointerup", end);
     layer.addEventListener("pointercancel", end);
     document.body.insertBefore(this.root, document.getElementById("hud"));
-    this.show({ mode: "build", action: null, undo: false, redo: false, cut: false, turn: false, here: 1, board: null, ready: false, thumbs: null });
+    this.show({ mode: "build", action: null, cut: false, turn: false, here: 1, board: null, ready: false, thumbs: null });
     this.visible = false;
   }
 
@@ -204,8 +199,6 @@ export class TouchControls {
     if (this.root.dataset.mode !== mode) this.root.dataset.mode = mode;
     const build = mode === "build", edit = mode === "edit", crew = mode === "crew", ride = mode === "ride";
     const act = ride ? (thumbs?.act ?? null) : build ? s.action : edit ? { icon: CUT, word: "Cut", kind: "build" as const } : null;
-    this.on("t-undo", build && s.undo);
-    this.on("t-redo", build && s.redo);
     this.on("t-turn", build && s.turn);
     this.on("t-edit", edit || (build && s.cut));
     this.on("t-remove", edit);
@@ -333,8 +326,6 @@ const pingIcon =
 /** Pictures drawn in lines, 24 by 24. */
 const PICTURES = {
   menu: '<path d="M5 7h14M5 12h14M5 17h14"/>',
-  undo: '<path d="M8 4 3.5 8.5 8 13"/><path d="M4 8.5h9.5a6 6 0 0 1 0 12H9"/>',
-  redo: '<path d="m16 4 4.5 4.5L16 13"/><path d="M20 8.5h-9.5a6 6 0 0 0 0 12H15"/>',
   jump: '<path d="m6 12 6-6 6 6M6 19l6-6 6 6"/>',
   down: '<path d="m6 12 6 6 6-6M6 5l6 6 6-6"/>',
   reset: '<path d="M4 5v5h5"/><path d="M4.6 10a8 8 0 1 1-.4 4.5"/>',

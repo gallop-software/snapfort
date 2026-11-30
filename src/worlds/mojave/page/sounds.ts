@@ -49,12 +49,6 @@ export const sounds: SoundTable = {
     k.tone("sawtooth", 420, 1300, 0.06, 0.08);
     k.noise(0.04, 0.16, 4000);
   },
-  undo(k) {
-    k.tone("triangle", 620, 440, 0.07, 0.24);
-  },
-  redo(k) {
-    k.tone("triangle", 440, 620, 0.07, 0.24);
-  },
   select(k) {
     k.tone("square", 880, 880, 0.03, 0.06);
   },

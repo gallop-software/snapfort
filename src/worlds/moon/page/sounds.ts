@@ -41,12 +41,6 @@ export const sounds: SoundTable = {
     k.tone("sawtooth", 420, 1300, 0.09, 0.07);
     k.tone("sine", 1300, 1300, 0.04, 0.08, 0.09);
   },
-  undo(k) {
-    k.tone("sine", 620, 440, 0.09, 0.22);
-  },
-  redo(k) {
-    k.tone("sine", 440, 620, 0.09, 0.22);
-  },
   select(k) {
     k.tone("sine", 880, 940, 0.04, 0.12);
   },

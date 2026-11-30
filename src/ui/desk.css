@@ -42,6 +42,11 @@ body:not(.touch) .slot.menu .label small { font-size: 11px; white-space: normal;
 body:not(.touch) #hotbar:has(.slot:nth-child(9)) { gap: 7px; }
 body:not(.touch) #hotbar:has(.slot:nth-child(9)) .slot { width: 66px; }
 body:not(.touch) #hotbar:has(.slot:nth-child(11)) .slot { width: 62px; }
+/* (More than that, as small as they must be to leave the corners clear.) */
+body:not(.touch) #hotbar:has(.slot:nth-child(12)) { gap: 5px; padding: 8px; }
+body:not(.touch) #hotbar:has(.slot:nth-child(12)) .slot { width: clamp(42px, calc((100vw - 350px) / 16), 62px); padding: 8px 1px 4px; }
+body:not(.touch) #hotbar:has(.slot:nth-child(12)) .slot svg { width: 32px; height: 32px; max-width: 90%; }
+body:not(.touch) #hotbar:has(.slot:nth-child(12)) .slot .label { font-size: 11px; letter-spacing: -0.03em; }
 @media (max-width: 900px) { body:not(.touch) #hotbar:has(.slot:nth-child(9)) { gap: 4px; } body:not(.touch) #hotbar:has(.slot:nth-child(9)) .slot { width: 58px; } }
 
 /* The keys that do something now: the right corner, the main one at the bottom. */

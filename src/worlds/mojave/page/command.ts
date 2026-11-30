@@ -78,18 +78,23 @@ type PieceTool = "wall" | "floor" | "ramp";
 const PIECE_KEYS: Record<string, PieceTool> = { KeyZ: "wall", F1: "wall", F2: "floor", F3: "ramp" };
 /** How near the unit clicked twice the others of its kind are, to be selected with it, m. */
 const TWICE_NEAR = 100;
-/** The keys of the select menu's tiles (` opens it) that select every unit of a kind (their own letters, where those are free). */
-const SELECT_KEYS: Partial<Record<UnitKind, string>> = { trooper: "T", scout: "C", tank: "K", artillery: "R", missile: "M", gunship: "G", transport: "U", emp: "E", titan: "I" };
+/** The keys that pick one kind out of the army once the whole of it is selected (R): letters no order has, so an order can follow at once. */
+const SELECT_KEYS: Partial<Record<UnitKind, string>> = { trooper: "T", scout: "O", tank: "K", artillery: "Y", missile: "N", gunship: "G", transport: "U", emp: "L", titan: "I" };
+/** What a kind is called where there is little room (the row with all of them on it). */
+const SHORT: Partial<Record<UnitKind, string>> = { scout: "Scout", artillery: "Artillery", missile: "Missile", gunship: "Gunship", transport: "Transport", emp: "EMP", titan: "Titan" };
+/** After an order's click, another this soon is the same click (ms): it neither selects nor lets go of anything. */
+const SAME_CLICK = 220;
 /** A report is as faint as it gets after this long, ms (it is never dropped for its age: only when the spot is seen again). */
 const REPORT_FADES_MS = 5 * 60_000;
-const ORDER_KEYS: [string, string, Pending | "stop" | "hold", string][] = [
-  ["KeyM", "M", "move", "Move"],
-  ["KeyF", "F", "amove", "Attack"],
-  ["KeyX", "X", "stop", "Stop"],
-  ["KeyH", "H", "hold", "Hold"],
-  ["KeyP", "P", "patrol", "Patrol"],
-  ["KeyU", "U", "unload", "Unload"],
-  ["KeyE", "E", "emp", "EMP"],
+/** The orders: their keys (the one on the tile first, under the left hand with W A S D; StarCraft's letters work as well), and their names. */
+const ORDER_KEYS: [readonly string[], string, Pending | "stop" | "hold", string][] = [
+  [["KeyF"], "F", "amove", "Attack"],
+  [["KeyX"], "X", "stop", "Stop"],
+  [["KeyC", "KeyH"], "C", "hold", "Hold"],
+  [["KeyV", "KeyP"], "V", "patrol", "Patrol"],
+  [["KeyE"], "E", "emp", "EMP"],
+  [["KeyE"], "E", "unload", "Unload"],
+  [["KeyM"], "M", "move", "Move"],
 ];
 
 export function startCommand(game: PageGame): WorldFeature & Record<string, unknown> {
@@ -114,6 +119,12 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
   const selectedBuildings = new Set<number>();
   army.selected = selected;
   army.selectedBuildings = selectedBuildings;
+  /** The whole army was selected (R), or one kind of it picked since: the kinds are on the row to pick from. */
+  let armyView = false;
+  /** The last key was R, going through the kinds: R again is the next of them (after anything else it is everyone). */
+  let cycling = false;
+  /** When an order was last given by a click (see SAME_CLICK). */
+  let orderedAt = -Infinity;
   const groups = new Map<number, { units: number[]; buildings: number[] }>();
   let mode: Mode = null;
   let mapOn = false;
@@ -150,7 +161,21 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
   };
 
   const send = (msg: ToServer) => game.send(msg);
-  const shift = () => game.held("ShiftLeft") || game.held("ShiftRight");
+  /**
+   * Shift: an order after the one before, one more to the selection, five at once. Not while walking: there Shift is
+   * running, and an order given on the run is meant now (it used to wait behind the last one, and look ignored).
+   */
+  const walking = () => ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].some((k) => game.held(k));
+  const shift = () => (game.held("ShiftLeft") || game.held("ShiftRight")) && !walking();
+  /** Says, under the crosshair, what was just ordered (a tick to the ear too), or why it was not. */
+  const said = (text: string, kind: "go" | "attack" | "no") => {
+    if (game.touch) return;
+    panel.said(text, kind);
+    if (kind === "no") game.play("deny");
+    else if (kind === "attack") game.sound.tone("square", 520, 390, 0.07, 0.05);
+    else game.sound.tone("triangle", 620, 760, 0.07, 0.09);
+  };
+  const NOWHERE = "Aim lower: at the ground";
   const setMode = (next: Mode) => {
     // Any menu, building or order of the army's puts away the piece (or Remove) in hand, so a click or key meant for
     // the menu never builds or takes down (the user, 2026-11-27: V while placing a building picked Remove, and a click
@@ -160,6 +185,7 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
     cardDirty = true;
   };
   const deselect = () => {
+    armyView = false;
     selected.clear();
     selectedBuildings.clear();
     cardDirty = true;
@@ -215,7 +241,8 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
 
   // ── Selecting ──────────────────────────────────────────────────────────
 
-  function selectUnits(ids: Iterable<number>, add: boolean): void {
+  function selectUnits(ids: Iterable<number>, add: boolean, kinds = false): void {
+    armyView = kinds;
     if (!add) selected.clear();
     selectedBuildings.clear();
     // (Never a Hauler: they work by themselves.)
@@ -235,7 +262,8 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
     ring = null;
     if (!was) return;
     if (r < 2) {
-      if (!shift()) deselect();
+      // (Units stay selected on a computer: a click meant for something else never loses an army. Backspace lets go of it.)
+      if (!shift() && (game.touch || selected.size === 0)) deselect();
       return;
     }
     selectInRing(was.x, was.z, r);
@@ -288,8 +316,56 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
   /** Every unit of the army, wherever it is. */
   function selectArmy(): void {
     const ids = myUnits().map((u) => u.id);
-    if (ids.length === 0) return game.toast("You have no army yet");
-    selectUnits(ids, false);
+    if (ids.length === 0) return void (game.touch ? game.toast("You have no army yet") : said("No army yet: build a Foundry", "no"));
+    selectUnits(ids, false, !game.touch);
+    game.play("select");
+  }
+
+  /** Of the army, the kind selected and no other (all of it: null), as the row shows it. */
+  function kindPicked(): UnitKind | "all" | null {
+    const kinds = new Set([...selected].flatMap((id) => army.units.get(id)?.kind ?? []));
+    if (selected.size === myUnits().length) return "all";
+    const only = kinds.size === 1 ? [...kinds][0]! : null;
+    return only && selected.size === myUnits(only).length ? only : null;
+  }
+
+  /** R: the whole army. Again, the kinds of it one after another, and round to the whole of it. */
+  function armyKey(): void {
+    const kinds = kindsOf().map(([k]) => k), at = armyView && (cycling || kindPicked() === "all") ? kindPicked() : null;
+    const next = at === null || kinds.length < 2 ? undefined : at === "all" ? kinds[0] : kinds[kinds.indexOf(at) + 1];
+    game.putAway();
+    if (next) selectKind(next, false);
+    else selectArmy();
+    cycling = true;
+  }
+
+  // ── What makes units ───────────────────────────────────────────────────
+
+  /** The kinds of building Q goes through: what makes units, those used most first, then the Armory. */
+  const WORKS: readonly BuildingKind[] = ["foundry", "skyport", "titanbay", "core", "armory"];
+  const PLURAL: Partial<Record<BuildingKind, string>> = { foundry: "Foundries", armory: "Armories" };
+  const plural = (kind: BuildingKind) => PLURAL[kind] ?? `${BUILDINGS[kind].label}s`;
+  /** Every building of a kind this army has, finished. */
+  const worksOf = (kind: BuildingKind) => [...army.buildings.values()].filter((b) => mine(b.o) && b.kind === kind && b.d === 0);
+  /** What Q would select now: after the kind that is selected, the next one there is. */
+  function nextWorks(): BuildingKind | null {
+    const kinds = WORKS.filter((k) => worksOf(k).length > 0);
+    const now = new Set([...selectedBuildings].flatMap((id) => army.buildings.get(id)?.kind ?? []));
+    const at = now.size === 1 ? kinds.indexOf([...now][0]!) : -1;
+    // (Not all of that kind yet, one clicked say: all of them first.)
+    if (at >= 0 && worksOf(kinds[at]!).length > selectedBuildings.size) return kinds[at]!;
+    return kinds[(at + 1) % Math.max(1, kinds.length)] ?? null;
+  }
+  /** Q: every Foundry; again, every Skyport, every Titan bay, and so on round. */
+  function worksKey(): void {
+    const kind = nextWorks();
+    if (!kind) return said("Nothing to make units at", "no");
+    game.putAway();
+    armyView = false;
+    selected.clear();
+    selectedBuildings.clear();
+    for (const b of worksOf(kind)) selectedBuildings.add(b.i);
+    cardDirty = true;
     game.play("select");
   }
 
@@ -301,18 +377,18 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
   }
 
   /** Every unit of a kind, wherever it is (Shift: added to what is selected). */
-  function selectKind(kind: UnitKind): void {
+  function selectKind(kind: UnitKind, add = shift()): void {
     const ids = myUnits(kind).map((u) => u.id);
     if (ids.length === 0) return game.toast(`You have no ${UNITS[kind].label}s`);
-    selectUnits(ids, shift());
+    selectUnits(ids, add, armyView && !game.touch);
     game.play("select");
   }
 
   /** Every unit of this army's in a ring on the ground (not its Haulers). */
   function selectInRing(cx: number, cz: number, r: number): void {
     const ids = [...army.units.values()].filter((u) => mine(u.owner) && u.kind !== "hauler" && Math.hypot(u.x - cx, u.z - cz) <= r + UNITS[u.kind].radius).map((u) => u.id);
-    if (ids.length === 0 && !shift()) {
-      deselect();
+    if (ids.length === 0) {
+      if (!shift() && (game.touch || selected.size === 0)) deselect();
       return;
     }
     selectUnits(ids, shift());
@@ -336,7 +412,8 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
     const now = performance.now();
     const units = g ? g.units.filter((id) => army.units.has(id)) : [];
     const buildings = g ? g.buildings.filter((id) => army.buildings.has(id)) : [];
-    if (units.length === 0 && buildings.length === 0) return game.toast(`Group ${n} is empty: Ctrl + ${n} saves what is selected`, 2200);
+    if (units.length === 0 && buildings.length === 0) return game.toast(`Group ${n} is empty: Shift + ${n} saves what is selected`, 2200);
+    armyView = false;
     selected.clear();
     selectedBuildings.clear();
     for (const id of units) selected.add(id);
@@ -384,6 +461,7 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
       const twice = lastClick.id === -p.b.i && now - lastClick.at < 380;
       lastClick = { id: -p.b.i, at: now };
       if (!shift()) selectedBuildings.clear();
+      armyView = false;
       selected.clear();
       if (twice) for (const b of army.buildings.values()) if (mine(b.o) && b.kind === p.b.kind) selectedBuildings.add(b.i);
       selectedBuildings.add(p.b.i);
@@ -401,14 +479,31 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
     pings.push({ x: spot[0], z: spot[2], at: performance.now(), color: `rgb(${color.map((c) => Math.round(c * 255)).join(",")})` });
   }
 
-  function order(k: Pending | "stop" | "hold", spot: WireSpot | null, queue: boolean): void {
+  const ORDER_WORD: Record<Pending | "stop" | "hold", string> = { move: "Move", amove: "Attack", patrol: "Patrol", unload: "Unload", emp: "EMP", rally: "Rally", stop: "Stop", hold: "Hold" };
+  /** What was ordered, and how many it went to. */
+  const told = (word: string, n: number, queue: boolean, attack = false) => {
+    orderedAt = performance.now();
+    said(`${queue ? "Then " : ""}${word} · ${n}`, attack ? "attack" : "go");
+  };
+  /** True when the order was given. */
+  function order(k: Pending | "stop" | "hold", spot: WireSpot | null, queue: boolean): boolean {
     const ids = [...selected];
-    if (ids.length === 0) return;
-    if (k === "stop" || k === "hold") return send({ m: "order", ids, k, q: queue });
-    if (!spot) return void game.toast("Aim at the ground");
-    if (k === "rally") return;
+    if (ids.length === 0) return false;
+    if (k === "stop" || k === "hold") {
+      send({ m: "order", ids, k, q: queue });
+      told(ORDER_WORD[k], ids.length, queue);
+      return true;
+    }
+    if (!spot) {
+      if (game.touch) game.toast("Aim at the ground");
+      else said(NOWHERE, "no");
+      return false;
+    }
+    if (k === "rally") return false;
     send({ m: "order", ids, k, at: spot, q: queue });
+    told(ORDER_WORD[k], ids.length, queue, k === "amove");
     mark(spot, k === "amove" ? [1, 0.4, 0.3] : k === "emp" ? [0.5, 0.9, 1] : [0.5, 1, 0.5]);
+    return true;
   }
 
   /**
@@ -416,7 +511,11 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
    * and the order is sent; they go to the first end, then back and forth.
    */
   function patrol(spot: WireSpot | null, queue: boolean): boolean {
-    if (!spot) return void game.toast("Aim at the ground"), false;
+    if (!spot) {
+      if (game.touch) game.toast("Aim at the ground");
+      else said(NOWHERE, "no");
+      return false;
+    }
     const first = mode?.k === "target" ? mode.from : undefined;
     if (!first) {
       setMode({ k: "target", what: "patrol", from: spot });
@@ -424,7 +523,10 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
       return false;
     }
     const ids = [...selected];
-    if (ids.length > 0) send({ m: "order", ids, k: "patrol", at: first, back: spot, q: queue });
+    if (ids.length > 0) {
+      send({ m: "order", ids, k: "patrol", at: first, back: spot, q: queue });
+      told("Patrol", ids.length, queue);
+    }
     mark(spot, [0.5, 1, 0.5]);
     return true;
   }
@@ -437,12 +539,14 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
     const ids = [...selected];
     const attack = (on: WireTarget, at: WireSpot | null) => {
       send({ m: "order", ids, k: "attack", on, q: queue });
+      told("Attack", ids.length, queue, true);
       if (at) mark(at, [1, 0.3, 0.25]);
     };
     if (p?.k === "unit" && !mine(p.u.owner)) return attack([1, p.u.id], [p.u.x, p.u.y, p.u.z]);
     if (p?.k === "building" && !mine(p.b.o)) return attack([2, p.b.i], spot);
     if (p?.k === "unit" && p.u.kind === "transport" && mine(p.u.owner) && !selected.has(p.u.id)) {
       send({ m: "order", ids, k: "load", into: p.u.id, q: queue });
+      told("Get in", ids.length, queue);
       return mark([p.u.x, 0, p.u.z], [0.6, 0.8, 1]);
     }
     // An enemy's wall or floor: shot down.
@@ -621,7 +725,7 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
     switch (what) {
       case "o": {
         const k = arg as Pending | "stop" | "hold";
-        if (k === "stop" || k === "hold") return order(k, null, many);
+        if (k === "stop" || k === "hold") return void order(k, null, many);
         return setMode({ k: "target", what: k });
       }
       case "menu": {
@@ -632,24 +736,35 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
         if (BUILDING_KINDS.includes(arg as BuildingKind)) setMode({ k: "place", kind: arg as BuildingKind });
         return;
       case "make":
-        for (const b of selectedBuildings) {
-          const s = army.buildings.get(b);
-          if (s && UNITS[arg as UnitKind]?.madeAt === s.kind) send({ m: "make", id: b, kind: arg as UnitKind, n: many ? 5 : 1 });
+        {
+          // (One, or five with Shift, shared among all of them that make it: the server gives each to whichever is done soonest.)
+          const ids = [...selectedBuildings].filter((b) => army.buildings.get(b)?.kind === UNITS[arg as UnitKind]?.madeAt);
+          if (ids.length === 0) return;
+          send({ m: "make", ids, kind: arg as UnitKind, n: many ? 5 : 1 });
+          if (!game.touch) panel.said(`${UNITS[arg as UnitKind].label}${many ? " × 5" : ""}`, "go");
         }
         return;
       case "up":
-        for (const b of selectedBuildings) if (army.buildings.get(b)?.kind === "armory") return send({ m: "research", id: b, kind: arg as (typeof UPGRADES)[number] });
+        {
+          // (At an Armory with nothing to do, when there is one.)
+          const at = [...selectedBuildings].flatMap((b) => (army.buildings.get(b)?.kind === "armory" ? [army.buildings.get(b)!] : []));
+          const free = at.find((b) => b.r === 0) ?? at[0];
+          if (free) send({ m: "research", id: free.i, kind: arg as (typeof UPGRADES)[number] });
+        }
         return;
       case "rally":
         // (Only for what makes fighting units: a Core's Haulers go to work by themselves.)
         if (![...selectedBuildings].some((b) => MAKES[army.buildings.get(b)?.kind ?? "core"].some((u) => u !== "hauler"))) return;
         return setMode({ k: "target", what: "rally" });
       case "cancel":
-        for (const b of selectedBuildings) send({ m: "cancel", id: b });
+        if (selectedBuildings.size > 0) send({ m: "cancel", ids: [...selectedBuildings] });
         return;
       case "army":
         if (mode?.k === "menu") setMode(null);
         return selectArmy();
+      case "works":
+        if (mode?.k === "menu") setMode(null);
+        return worksKey();
       case "sel":
         if (mode?.k === "menu") setMode(null);
         return selectKind(arg as UnitKind);
@@ -756,7 +871,7 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
     if (mode?.k === "target") {
       const what = mode.what;
       const found = ORDER_KEYS.find(([, , k]) => k === what);
-      const tiles = [found ? tile(`o:${what}`, found[1], found[3], what, { on: true }) : tile("rally", "R", "Rally point", "rally", { on: true }), back("Cancel")];
+      const tiles = [found ? tile(`o:${what}`, found[1], found[3], what, { on: true }) : tile("rally", "P", "Rally point", "rally", { on: true }), back("Cancel")];
       return { tiles, status: game.touch ? "Tap where to go" : pendingText(mode) };
     }
     if (mode?.k === "menu" && mode.page === "sel") {
@@ -786,8 +901,19 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
       }
       const only = selected.size === 1 ? army.units.get([...selected][0]!) : undefined;
       const status = game.touch ? (only ? UNITS[only.kind].label : `${selected.size} selected`) : only ? `${UNITS[only.kind].label} · ${only.hp}% · ${UNITS[only.kind].blurb}` : `${selected.size} selected: ${[...counts].map(([k, n]) => `${n} ${UNITS[k].label}`).join(", ")}`;
-      const tiles = orders().map(([, key, k, label]) => tile(`o:${k}`, key, label, k));
-      tiles.push(tile("menu:0", "B", "Build", "build"), back(game.touch ? "Done" : "Deselect"));
+      const given = orders();
+      const tiles = given.map(([, key, k, label]) => tile(`o:${k}`, key, label, k));
+      // (The whole army selected by its key: its kinds first, to pick one out of it.)
+      if (armyView && !game.touch) {
+        const picked = kindPicked(), kinds = kindsOf();
+        if (kinds.length > 1) tiles.unshift(tile("army", "R", "Everyone", "army", { sub: `${myUnits().length}`, on: picked === "all" }), ...kinds.map(([kind, n]) => tile(`sel:${kind}`, SELECT_KEYS[kind] ?? "", SHORT[kind] ?? UNITS[kind].label, kind === "emp" ? "emp_unit" : kind, { sub: `${n}`, on: picked === kind })));
+      }
+      // (A right click is the Move there is: its tile is for phones, and for those who came by its key.)
+      const move = tiles.findIndex((t) => t.id === "o:move");
+      if (!game.touch && move >= 0) tiles.splice(move, 1);
+      if (game.touch) tiles.unshift(...tiles.splice(move, 1));
+      // (Not with a great many kinds there too: B and Backspace are known by then.)
+      if (tiles.length <= 10) tiles.push(tile("menu:0", "B", "Build", "build"), back(game.touch ? "Done" : "Deselect"));
       return { tiles, status, html: selectedPictures(counts, only) };
     }
     if (selectedBuildings.size > 0) {
@@ -819,14 +945,17 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
         }
       }
       // (A rally point for what makes fighting units: Haulers made at a Core go to work by themselves.)
-      if ([...kinds].some((k) => MAKES[k].some((u) => u !== "hauler"))) tiles.push(tile("rally", kinds.has("armory") ? "Y" : "R", "Rally point", "rally"));
+      if ([...kinds].some((k) => MAKES[k].some((u) => u !== "hauler"))) tiles.push(tile("rally", "P", "Rally point", "rally"));
       if ([...kinds].some((k) => MAKES[k].length > 0)) {
         // (Phones: only when there is something to call off.)
-        if (!game.touch || list.some((b) => b.q.length > 0)) tiles.push(tile("cancel", "Q", game.touch ? "Cancel" : "Cancel last", "cancel"));
+        if (!game.touch || list.some((b) => b.q.length > 0)) tiles.push(tile("cancel", "X", game.touch ? "Cancel" : "Cancel last", "cancel"));
       }
-      else if (first.r > 0) tiles.push(tile("cancel", "Q", "Cancel", "cancel"));
+      else if (first.r > 0) tiles.push(tile("cancel", "X", "Cancel", "cancel"));
+      // The next kind of building that makes things, on the key that got here.
+      const next = game.touch ? null : nextWorks();
+      if (next && (!kinds.has(next) || worksOf(next).length > selectedBuildings.size)) tiles.push(tile("works", "Q", plural(next), next, { sub: `${worksOf(next).length}` }));
       tiles.push(back(game.touch ? "Done" : "Deselect"));
-      const title = list.length > 1 ? `${list.length} ${def.label}s` : `${def.label} · ${first.h}%`;
+      const title = list.length > 1 ? `${list.length} ${kinds.size === 1 ? plural(first.kind) : "buildings"}` : `${def.label} · ${first.h}%`;
       // What it is doing, as a line of pictures: the first with a bar that fills as it nears being done (units being
       // made, an upgrade being worked on, the building itself being printed).
       const pictures = (items: readonly { icon: string; label: string }[], whole: number, leftS: number, words: string) => {
@@ -839,7 +968,13 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
       };
       const since = (now - first.at) / 1000;
       let html: string | undefined;
-      if (first.d > 0) {
+      // Several: everything being made at any of them, what is done soonest first.
+      const busy = list.filter((b) => b.q.length > 0).map((b) => ({ b, left: b.ql - (now - b.at) / 1000 })).sort((x, y) => x.left - y.left);
+      if (list.length > 1 && busy.length > 0) {
+        const all = [...busy.map(({ b }) => b.q[0]!), ...busy.flatMap(({ b }) => b.q.slice(1))].map((k) => UNIT_KIND_AT(k));
+        const soonest = busy[0]!;
+        html = pictures(all.slice(0, 12).map((k) => ({ icon: k === "emp" ? "emp_unit" : k, label: UNITS[k].label })), UNITS[all[0]!].time, soonest.left, `${all.length} on the way · next in ${Math.max(0, Math.ceil(soonest.left))} s`);
+      } else if (first.d > 0) {
         html = pictures([{ icon: first.kind, label: def.label }], def.time, first.d - since, `Printing · ${left(first.d)} s`);
       } else if (first.r > 0) {
         const up = UPGRADES[first.r - 1]!;
@@ -863,7 +998,8 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
   function orders(): typeof ORDER_KEYS {
     const kinds = new Set([...selected].flatMap((id) => army.units.get(id)?.kind ?? []));
     return ORDER_KEYS.filter(([, , k]) => {
-      if (k === "unload") return kinds.has("transport");
+      // (With EMP drones among them, E is theirs: the transports are picked out to unload.)
+      if (k === "unload") return kinds.has("transport") && (game.touch || !kinds.has("emp"));
       if (k === "emp") return kinds.has("emp");
       // (Phones have room for the orders that matter most.)
       if (k === "patrol" && game.touch) return false;
@@ -884,7 +1020,7 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
     }
     const lines = game.touch
       ? ["Tap your base to make Haulers", "Tap Build to make a Foundry", "Tap Army, then tap where to go"]
-      : ["Click your base, then press H for a Hauler", "Press B to build a Foundry", "Click your army, right click to send it", "Press Tab for the map"];
+      : ["Click your base, then press H for a Hauler", "Press B to build a Foundry", "Press Q for your Foundries", "Press R for your army, right click to send it", "Press Tab for the map"];
     lines.forEach((text, i) => setTimeout(() => panel.note(text, "info"), 1500 + i * 6500));
   }
 
@@ -1039,13 +1175,25 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
     }
     if (digit >= 0) {
       // (Ctrl, Alt or Shift saves: some browsers keep Ctrl + number for themselves.)
-      if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) saveGroup(digit);
+      // (Not Shift on the run: that is running, and the group is wanted, not overwritten.)
+      if (event.ctrlKey || event.altKey || event.metaKey || shift()) saveGroup(digit);
       else recallGroup(digit);
       return true;
     }
     if (event.ctrlKey || event.metaKey || event.altKey) return false;
-    // ` opens the select menu; ` again there, the whole army.
-    if (code === "Backquote") return act(mode?.k === "menu" && mode.page === "sel" ? "army" : "menu:sel"), true;
+    // R (or `): the whole army; again, the kinds of it one after another. (In the build menu R is a building; with the
+    // ramp in hand it turns it, as everywhere.)
+    const build = mode?.k === "menu" && mode.page !== "sel";
+    if (code === "Backquote" || (code === "KeyR" && !build && !(game.hands() === "ramp" && !mode && selected.size === 0 && selectedBuildings.size === 0))) {
+      setMode(null);
+      return armyKey(), true;
+    }
+    cycling = false;
+    // Q: what makes units.
+    if (code === "KeyQ" && !build) {
+      setMode(null);
+      return worksKey(), true;
+    }
     if (code === "Backspace") return act("back"), true;
     // J: Change army (also in the Esc menu), wherever.
     if (code === "KeyJ" && slot >= 0) return act("menu:army"), true;
@@ -1085,8 +1233,11 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
     const letGo = mode?.k === "place" || mode?.k === "target";
     if (letGo) setMode(null);
     if (selected.size > 0) {
-      const found = orders().find(([c]) => c === code);
-      if (found) return act(`o:${found[2]}`, event.shiftKey), true;
+      const found = orders().find(([codes]) => codes.includes(code));
+      if (found) return act(`o:${found[2]}`, shift()), true;
+      // (The whole army selected by its key: a kind's, to pick it out.)
+      const kind = armyView ? kindsOf().find(([k]) => `Key${SELECT_KEYS[k]}` === code)?.[0] : undefined;
+      if (kind) return selectKind(kind), true;
       if (piece) return toPieces(piece);
       // The other building keys of every world (R turns, T, G, Q, E) would only confuse while commanding.
       return /^Key[A-Z]$/.test(code);
@@ -1100,10 +1251,10 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
       }
       for (const kind of kinds) {
         const unit = MAKES[kind].find((u) => UNITS[u].key === key);
-        if (unit) return act(`make:${unit}`, event.shiftKey), true;
+        if (unit) return act(`make:${unit}`, shift()), true;
       }
-      if (code === "KeyR" || code === "KeyY") return act("rally"), true;
-      if (code === "KeyQ") return act("cancel"), true;
+      if (code === "KeyP") return act("rally"), true;
+      if (code === "KeyX") return act("cancel"), true;
       if (piece) return toPieces(piece);
       return /^Key[A-Z]$/.test(code);
     }
@@ -1153,8 +1304,10 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
       return take();
     }
     if (mode?.k === "target") {
-      if (button === 0) {
+      // (Either button: a right click with an order in hand is that order there, not a change of mind. Backspace, or any other key, is.)
+      if (button === 0 || (button === 2 && !game.touch)) {
         const what = mode.what;
+        let given = true;
         const spot = aimSpot();
         if (what === "patrol") {
           // (Shift keeps Patrol in hand for the next pair of ends.)
@@ -1169,14 +1322,15 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
         } else if (what === "amove") {
           // On an enemy: that one. On the ground: there, fighting on the way.
           const p = pick();
-          if (p?.k === "unit" && !mine(p.u.owner)) send({ m: "order", ids: [...selected], k: "attack", on: [1, p.u.id], q: shift() });
-          else if (p?.k === "building" && !mine(p.b.o)) send({ m: "order", ids: [...selected], k: "attack", on: [2, p.b.i], q: shift() });
-          else if (enemyPiece(spot)) {
-            send({ m: "order", ids: [...selected], k: "attack", on: [4, enemyPiece(spot)!.id], q: shift() });
-            mark(spot!, [1, 0.3, 0.25]);
-          } else order("amove", spot, shift());
-        } else order(what, spot, shift());
-        if (!shift()) setMode(null);
+          const on: WireTarget | null = p?.k === "unit" && !mine(p.u.owner) ? [1, p.u.id] : p?.k === "building" && !mine(p.b.o) ? [2, p.b.i] : enemyPiece(spot) ? [4, enemyPiece(spot)!.id] : null;
+          if (on) {
+            send({ m: "order", ids: [...selected], k: "attack", on, q: shift() });
+            told("Attack", selected.size, shift(), true);
+            if (spot) mark(spot, [1, 0.3, 0.25]);
+          } else given = order("amove", spot, shift());
+        } else given = order(what, spot, shift());
+        // (Not given, aimed at nothing: still in hand, for the next click.)
+        if (given && !shift()) setMode(null);
       } else setMode(null);
       return take();
     }
@@ -1184,6 +1338,8 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
       setMode(null);
       return take();
     }
+    // (The second of a double click that gave an order: nothing more.)
+    if (button === 0 && !tapped && performance.now() - orderedAt < SAME_CLICK && selected.size > 0) return take();
     if (button === 0) {
       // A click on something of this general's selects it, a piece in hand or not; on the ground, the piece in hand is
       // built there. With Remove in hand a click takes down, never selects. (A phone's Select button selects.)
@@ -1360,9 +1516,11 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
       guardRings();
     } else if (mode?.k === "target") {
       hint = `<b>${pendingText(mode)}</b>`;
+      if (!game.touch && game.playing()) panel.armed(`${ORDER_WORD[mode.what]}${mode.from ? ": the other end" : ""}`, mode.what === "amove");
       // A patrol's first end, until the other is clicked.
       if (mode.from) army.mark(mode.from[0], mode.from[1], mode.from[2], 1.2, [0.5, 1, 0.5]);
     }
+    if (mode?.k !== "target") panel.armed(null);
     if (hint !== lastHint) {
       lastHint = hint;
       cardDirty = true;
@@ -1486,7 +1644,8 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
     useTool(id) {
       // Build and Select, on the row beside the pieces.
       if (id === "build") act("menu:0");
-      else if (id === "select") act("menu:sel");
+      else if (id === "works") worksKey();
+      else if (id === "select") game.touch ? act("menu:sel") : armyKey();
     },
     extras: () => (slot >= 0 ? [{ label: "Change army", key: "J", run: () => act("menu:army") }] : []),
     blocks: (spec) => slot < 0 || cutsIn(spec) || bank.l < PIECE_COST || !!wallWhy(spec),

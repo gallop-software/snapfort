@@ -4,7 +4,7 @@ import { boxesTouch, gridBox, inBounds, isMaterial, isValidEdit, normalizeSpec, 
 
 /**
  * The build is a set of pieces changed only through operations. Everything that
- * edits the world (the player, undo, a loaded save, later another player over the
+ * edits the world (the player, a loaded save, later another player over the
  * network) goes through `apply`, so the state can be replayed or mirrored.
  */
 export type BuildOp =
@@ -128,7 +128,7 @@ export class BuildState {
    * Applies an operation. Returns the operation that undoes it, or null when it
    * cannot be applied (slot taken, out of bounds, unknown or duplicate id,
    * invalid material or edit, or an edit that changes nothing).
-   * Support is a placement rule for players, not a hard rule: undo may put a
+   * Support is a placement rule for players, not a hard rule: the world may put a
    * piece back after its neighbours have gone.
    */
   apply(op: BuildOp): BuildOp | null {

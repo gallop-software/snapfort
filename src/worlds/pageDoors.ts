@@ -406,8 +406,6 @@ export interface SoundTable {
   place(kit: SoundKit): void;
   remove(kit: SoundKit): void;
   edit(kit: SoundKit): void;
-  undo(kit: SoundKit): void;
-  redo(kit: SoundKit): void;
   select(kit: SoundKit): void;
   chat(kit: SoundKit): void;
   ping(kit: SoundKit): void;

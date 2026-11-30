@@ -84,7 +84,7 @@ export const UNITS: Readonly<Record<UnitKind, UnitDef>> = {
     blurb: "The front line: tough, and its shells break walls",
   },
   artillery: {
-    label: "Rail artillery", key: "R", lithium: 150, plasma: 100, supply: 3, hp: 90, speed: 7, sight: 90, radius: 2, height: 2.4, time: 30, madeAt: "foundry", needs: ["armory"], deploy: 2,
+    label: "Rail artillery", key: "Y", lithium: 150, plasma: 100, supply: 3, hp: 90, speed: 7, sight: 90, radius: 2, height: 2.4, time: 30, madeAt: "foundry", needs: ["armory"], deploy: 2,
     weapon: { range: 95, minRange: 22, damage: 60, cooldown: 5, splash: 5, air: false, ground: true, lob: true, wear: 1, look: "shell" },
     blurb: "Outranges everything, breaks forts; sets up to fire and is helpless up close",
   },
@@ -170,7 +170,7 @@ export const MAKES: Readonly<Record<BuildingKind, readonly UnitKind[]>> = (() =>
 /** The Armory's upgrades: three levels each. Every level is a tenth more damage dealt, or a tenth less taken. */
 export const UPGRADES = ["weapons", "armour"] as const;
 export type UpgradeKind = (typeof UPGRADES)[number];
-export const UPGRADE_KEYS: Readonly<Record<UpgradeKind, string>> = { weapons: "E", armour: "R" };
+export const UPGRADE_KEYS: Readonly<Record<UpgradeKind, string>> = { weapons: "E", armour: "V" };
 export const UPGRADE_LEVELS = 3;
 /** Price and time of level 1, 2, 3 (lithium and plasma alike). */
 export const UPGRADE_COST = [100, 175, 250] as const;

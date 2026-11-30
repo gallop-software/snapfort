@@ -193,6 +193,10 @@ export interface Unit {
   stuck: number;
   /** Seconds it has been close to where it is going without quite arriving (jostled by the others): it settles in the end. */
   linger: number;
+  /** Held up by its own army with no way round (head to head in a lane, say): until then it goes through them. */
+  slipUntil?: number;
+  /** Just ordered: it looks for what is in range at once, not at its next turn to (what is set up would pack up meanwhile). */
+  look?: boolean;
   /** Staggered just now by a hit (for drawing), until this time. */
   hitUntil: number;
   dead: boolean;
@@ -211,6 +215,14 @@ interface Goal {
   key: string;
   seeds: readonly Node[];
   breach: boolean;
+  /** The nearest it has been to its own spot (m) and to the end of the way (in steps of it): still getting nearer, it is never given up on. */
+  best: number;
+  bestWay: number;
+  /** When it last got nearer (s), and the last step it was on its way (not stopped to shoot). */
+  nearerAt: number;
+  wentOn: number;
+  /** There was no way to what was ordered: this is the nearest there is one to. */
+  instead?: boolean;
   /** How far out from the goal its flow is worked out (in steps of the way: 10 a cell); beyond that, no way. Infinite for an order's own goal. */
   limit: number;
   /** Near enough to the goal to stop. */
@@ -235,9 +247,10 @@ export interface Building {
   doneAt: number;
   startedAt: number;
   /** What it is making: the first is under way, with seconds left. */
-  queue: { kind: UnitKind; left: number }[];
+  /** What it is making (`n`: which of all that were ever ordered, the newest highest). */
+  queue: { kind: UnitKind; left: number; n?: number }[];
   /** An upgrade under way here (the Armory). */
-  research: { kind: UpgradeKind; left: number } | null;
+  research: { kind: UpgradeKind; left: number; n?: number } | null;
   rally: { x: number; z: number; l: number; field: number } | null;
   /** The vent a Tap stands on. */
   field: number;
@@ -1044,11 +1057,54 @@ export class Sim {
       else if (this.supplyUsed(slot) + def.supply > this.supplyMax(slot)) why = this.supplyMax(slot) >= MAX_SUPPLY ? "Your army is at its limit" : "Not enough supply: build a Relay mast";
       else why = this.pay(g, def.lithium, def.plasma);
       if (why) break;
-      b.queue.push({ kind, left: def.time });
+      b.queue.push({ kind, left: def.time, n: ++this.ordered });
       made++;
     }
     if (made > 0) b.rev++;
     return made > 0 ? "" : why;
+  }
+
+  /** How many things have ever been ordered made: what is newest is known by it. */
+  private ordered = 0;
+
+  /**
+   * So many units, made among several buildings as in StarCraft: each by
+   * whichever of them would be done with it soonest. "" when any was ordered.
+   */
+  makeAmong(slot: number, ids: readonly number[], kind: UnitKind, count = 1): string {
+    const among = [...new Set(ids)].flatMap((id) => {
+      const b = this.buildings.get(id);
+      return b && !b.dead && b.owner === slot && b.kind === UNITS[kind]?.madeAt ? [b] : [];
+    });
+    if (among.length === 0) return "Not made here";
+    const wait = (b: Building) => b.queue.reduce((t, q) => t + q.left, 0);
+    // (Those still going up, or with no room in the queue, only when there is no other: to say why.)
+    const free = among.filter((b) => b.doneAt === 0);
+    let made = 0, why = "";
+    for (let i = 0; i < Math.max(1, Math.min(10, count)); i++) {
+      const open = free.filter((b) => b.queue.length < 8);
+      const from = (open.length > 0 ? open : free.length > 0 ? free : among).reduce((a, b) => (wait(b) < wait(a) ? b : a));
+      why = this.make(slot, from.id, kind);
+      if (why) break;
+      made++;
+    }
+    return made > 0 ? "" : why;
+  }
+
+  /** Calls off the newest thing ordered at any of several buildings. */
+  cancelNewest(slot: number, ids: readonly number[]): string {
+    let newest = 0, at = -1;
+    for (const id of ids) {
+      const b = this.buildings.get(id);
+      if (!b || b.dead || b.owner !== slot) continue;
+      const last = b.research ?? b.queue[b.queue.length - 1];
+      // (What was ordered before this was counted is older than anything that was.)
+      if (last && (at < 0 || (last.n ?? 0) > newest)) {
+        newest = last.n ?? 0;
+        at = id;
+      }
+    }
+    return at < 0 ? "Nothing to cancel" : this.cancel(slot, at);
   }
 
   /** Takes the last thing off a building's queue (or stops its research): what was paid comes back. */
@@ -1081,7 +1137,7 @@ export class Sim {
     if (b.research) return "This Armory is busy";
     const short = this.pay(g, UPGRADE_COST[level]!, UPGRADE_COST[level]!);
     if (short) return short;
-    b.research = { kind, left: UPGRADE_TIME[level]! };
+    b.research = { kind, left: UPGRADE_TIME[level]!, n: ++this.ordered };
     b.rev++;
     return "";
   }
@@ -1297,9 +1353,11 @@ export class Sim {
     u.goal = null;
     u.tk = 0;
     u.replans = 0;
+    u.look = true;
     const def = UNITS[u.kind];
-    // Artillery packs up before it moves.
-    if (def.deploy && u.deployedAt > 0 && order.k !== "stop" && order.k !== "hold") {
+    // Artillery packs up before it moves. (Told to attack, only once it has to move for it: see travel. Told again, what
+    // is set up with something in range shells it, and does not pack up to set up again.)
+    if (def.deploy && u.deployedAt > 0 && order.k !== "stop" && order.k !== "hold" && order.k !== "attack" && order.k !== "amove" && order.k !== "patrol") {
       u.deployedAt = 0;
       u.packedAt = this.t + def.deploy;
     }
@@ -1345,7 +1403,7 @@ export class Sim {
     const place = this.places.get(u.id);
     const ox = clampEdge(x + (place?.[0] ?? 0)), oz = clampEdge(z + (place?.[1] ?? 0));
     if (def.air) {
-      u.goal = { x, z, ox, oz, reach: 0, key: "", seeds: [], breach: false, limit: Infinity, radius, wx: ox, wz: oz, set: true };
+      u.goal = { x, z, ox, oz, reach: 0, key: "", seeds: [], breach: false, limit: Infinity, radius, wx: ox, wz: oz, set: true, best: Infinity, bestWay: Infinity, nearerAt: this.t, wentOn: this.step };
       return;
     }
     const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
@@ -1363,7 +1421,7 @@ export class Sim {
     const def = UNITS[u.kind];
     const ox = clampEdge(at[0] + off[0]), oz = clampEdge(at[1] + off[1]);
     if (def.air) {
-      u.goal = { x: at[0], z: at[1], ox, oz, reach: 0, key: "", seeds: [], breach: false, limit: Infinity, radius, wx: ox, wz: oz, set: true };
+      u.goal = { x: at[0], z: at[1], ox, oz, reach: 0, key: "", seeds: [], breach: false, limit: Infinity, radius, wx: ox, wz: oz, set: true, best: Infinity, bestWay: Infinity, nearerAt: this.t, wentOn: this.step };
       return;
     }
     u.goal = this.goalTo(u, at[0], at[1], this.seedsAt(tk, id, at), radius, !!def.weapon && def.weapon.wear > 0, ox, oz);
@@ -1382,7 +1440,7 @@ export class Sim {
     const key = `${classOf(def)}|${breach ? this.teamOf(u.owner) : "-"}|${seeds.length}|${first ? `${first.x},${first.z},${first.l}` : ""}|${limit}`;
     // (A step of the way is 10: see nav.ts.)
     const reach = ox === x && oz === z ? 0 : (Math.ceil(Math.hypot(ox - x, oz - z) / CELL) + 1) * 10;
-    return { x, z, ox, oz, reach, key, seeds, breach, limit, radius, wx: 0, wz: 0, set: false };
+    return { x, z, ox, oz, reach, key, seeds, breach, limit, radius, wx: 0, wz: 0, set: false, best: Infinity, bestWay: Infinity, nearerAt: this.t, wentOn: this.step };
   }
 
   private flowOf(u: Unit, goal: Goal): Flow {
@@ -1682,7 +1740,13 @@ export class Sim {
   /** The order is finished: on to the next one queued, or stand. */
   private done(u: Unit): void {
     const next = u.queue.shift();
-    if (next) return this.begin(u, next, u.group, u.goal?.radius ?? 2);
+    if (next) {
+      // (In the place it had: the group keeps its shape from one queued order to the next.)
+      if (u.goal) this.places.set(u.id, [u.goal.ox - u.goal.x, u.goal.oz - u.goal.z]);
+      this.begin(u, next, u.group, u.goal?.radius ?? 2);
+      this.places.delete(u.id);
+      return;
+    }
     if (u.order.k !== "hold") u.order = { k: "stop" };
     u.goal = null;
     u.arrived = true;
@@ -1718,7 +1782,8 @@ export class Sim {
       }
       // Looks again now and then, each unit on its own step (and soon, with nothing to shoot): something better may
       // have come within range.
-      if ((this.step + i) % 10 === 0 || (state === "none" && (this.step + i) % 3 === 0)) {
+      if (u.look || (this.step + i) % 10 === 0 || (state === "none" && (this.step + i) % 3 === 0)) {
+        u.look = false;
         const pick = this.choose(u, def, w, range);
         if (pick && (pick.tk !== u.tk || pick.tid !== u.tid)) {
           const now = state === "fire" ? this.scoreOf(u, w, range, u.tk as TargetKind, u.tid, true) : Infinity;
@@ -2487,16 +2552,39 @@ export class Sim {
       return;
     }
     // Near enough for long enough (the spot itself is taken, or cannot be stood on): that will do.
-    if (near < goal.radius * 2 + 8) {
+    // (Not while it is still getting nearer: a big army takes longer than that over the last of the way.)
+    // (Haulers on their round jostle at the crystals and the Core: they settle as they always have.)
+    const ordered = u.kind !== "hauler";
+    if (this.step - goal.wentOn > 3) goal.nearerAt = this.t;
+    goal.wentOn = this.step;
+    if (ordered && near < goal.best - 0.25) {
+      goal.best = near;
+      goal.nearerAt = this.t;
+      u.linger = 0;
+    } else if (near < goal.radius * 2 + 8) {
       u.linger += DT;
       if (u.linger > 4) {
         u.arrived = true;
         return;
       }
     }
+    // No nearer for a while, and far from it still: whoever of its own army is in the way is gone through for a moment.
+    // (Two meeting head to head in a lane one cell wide would otherwise stand there for good.)
+    if (ordered && this.t - goal.nearerAt > 4 && near > goal.radius * 2 + 8) {
+      u.slipUntil = this.t + 2.5;
+      goal.nearerAt = this.t;
+      goal.set = false;
+    }
     if (!goal.set) {
       const flow = this.flowOf(u, goal);
       const here = this.nav.distance(flow, u.level, u.cx, u.cz);
+      if (ordered && here < goal.bestWay) {
+        goal.bestWay = here;
+        goal.nearerAt = this.t;
+        u.linger = 0;
+      }
+      // No way there at all (inside a building, say, or walled in): as near as there is a way to, never nowhere.
+      if (ordered && here >= INF && !goal.instead) return this.goInstead(u, goal);
       if (Math.floor(goal.ox / CELL) === u.cx && Math.floor(goal.oz / CELL) === u.cz && here < INF) {
         // In the cell its own spot is in: straight to it.
         goal.wx = goal.ox;
@@ -2575,7 +2663,8 @@ export class Sim {
       u.stuck += DT;
       goal.set = false;
       if (u.stuck > 5) {
-        if (u.replans < 3) {
+        // (Far from it still, it goes on trying: what is in its way is most often others, who move on.)
+        if (u.replans < (!ordered || near < goal.radius * 2 + 8 ? 3 : 12)) {
           u.replans++;
           u.stuck = 0;
           u.side = -u.side;
@@ -2583,6 +2672,51 @@ export class Sim {
         } else u.arrived = true;
       }
     } else u.stuck = Math.max(0, u.stuck - DT * 0.5);
+  }
+
+  /** Searches for somewhere to go instead, made this step (see goInstead): each looks over the whole map. */
+  private searched = { step: -1, n: 0 };
+  /** Where those ordered to a spot there is no way to went instead, by the way they asked for (forgotten when the build changes, or in a while). */
+  private readonly insteads = new Map<string, { node: Node; version: number; at: number }>();
+
+  /**
+   * Sets a unit going to the nearest place to its goal that there is a way to
+   * from where it stands. Those ordered together go to the same one, in their
+   * shape. One already as near as it can get is there.
+   */
+  private goInstead(u: Unit, goal: Goal): void {
+    const go = (node: Node): void => {
+      const to = this.goalTo(u, mid(node.x), mid(node.z), [node], goal.radius, goal.breach, clampEdge(mid(node.x) + goal.ox - goal.x), clampEdge(mid(node.z) + goal.oz - goal.z));
+      // (The way to it is asked for at once, so a wrong one is known of now.)
+      u.goal = { ...to, instead: true };
+      u.stuck = 0;
+    };
+    const known = this.insteads.get(goal.key);
+    if (known && known.version === this.nav.version && this.t - known.at < 5) {
+      go(known.node);
+      if (this.nav.distance(this.flowOf(u, u.goal!), u.level, u.cx, u.cz) < INF) return;
+      u.goal = goal;
+    }
+    // A few searches a step (the rest wait for the next).
+    if (this.searched.step !== this.step) this.searched = { step: this.step, n: 0 };
+    if (this.searched.n++ >= 2) return;
+    const owner = u.owner;
+    const from = this.nav.flow([{ x: u.cx, z: u.cz, l: u.level }], classOf(UNITS[u.kind]), goal.breach ? (o) => o === NO_OWNER || this.hostile(owner, o) : null, this.t);
+    const gx = Math.floor(goal.x / CELL), gz = Math.floor(goal.z / CELL);
+    let best: Node = { x: u.cx, z: u.cz, l: u.level }, bestD = (u.cx - gx) ** 2 + (u.cz - gz) ** 2;
+    for (let r = 0; r * r < bestD; r++) {
+      for (let dx = -r; dx <= r; dx++) {
+        for (let dz = -r; dz <= r; dz += Math.abs(dx) === r ? 1 : Math.max(1, 2 * r)) {
+          const d = dx * dx + dz * dz;
+          if (d >= bestD || this.nav.distance(from, 0, gx + dx, gz + dz) >= INF) continue;
+          best = { x: gx + dx, z: gz + dz, l: 0 };
+          bestD = d;
+        }
+      }
+    }
+    if (this.insteads.size > 40) this.insteads.clear();
+    this.insteads.set(goal.key, { node: best, version: this.nav.version, at: this.t });
+    go(best);
   }
 
   /** Whether a unit is on its way somewhere roughly along (ux, uz): by where it is going, not where it faces (it may not have turned yet). */
@@ -2609,6 +2743,7 @@ export class Sim {
       if (o === u || o.dead || o.inside || o.level !== u.level) return;
       const od = UNITS[o.kind];
       if (od.air || this.t < o.downUntil) return;
+      if (o.owner === u.owner && this.t < (u.slipUntil ?? 0)) return;
       // Going the same way (a group on the march): it moves on before this one gets there.
       if (this.goingAlong(o, ux, uz)) return;
       let ox = o.x - u.x, oz = o.z - u.z;
@@ -2769,6 +2904,7 @@ export class Sim {
         if (j === i || o.dead || o.inside) return;
         const od = UNITS[o.kind];
         if (!!od.air !== !!def.air || (!def.air && o.level !== u.level)) return;
+        if (o.owner === u.owner && (this.t < (u.slipUntil ?? 0) || this.t < (o.slipUntil ?? 0))) return;
         // Soldiers in a fight keep more room between them: one shell should not catch a crowd.
         const gap = def.radius + od.radius + 0.3 + (def.infantry && od.infantry && (u.tk || o.tk) ? 1.4 : 0);
         let dx = u.x - o.x, dz = u.z - o.z;
@@ -2953,6 +3089,7 @@ export class Sim {
         if (!BUILDING_KINDS.includes(b.kind)) continue;
         // (Buildings stand finished at once now: one saved while it was printing is done.)
         b.doneAt = 0;
+        for (const q of [...b.queue, ...(b.research ? [b.research] : [])]) this.ordered = Math.max(this.ordered, q.n ?? 0);
         // (Saved before turrets went up on floors: on the ground. One whose floor has gone since, gone with it.)
         b.l ??= 0;
         if (b.l > 0 && !this.build.occupant({ type: "floor", x: b.cx, y: b.l, z: b.cz, rot: 0 })) continue;

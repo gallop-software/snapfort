@@ -29,6 +29,8 @@ export interface WorldServer {
   /** A builder has joined and been sent the shared world: send them this world's own things. */
   joined?(room: Room, playerId: string): void;
   left?(room: Room, playerId: string): void;
+  /** A builder who was here already may build now, or may no longer (a key typed in or taken away, a seat found or lost): `room.mayBuild` says which. */
+  access?(room: Room, playerId: string): void;
   /** A world message from a builder's page (see WorldPage.start): anything at all, so check it. */
   message?(room: Room, playerId: string, data: unknown): void;
   /**

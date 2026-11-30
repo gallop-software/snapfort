@@ -101,7 +101,7 @@ const [coreX, coreZ] = centreOf(core, 3);
 check("they stand by their Core, at one of the eight starts", Math.hypot(wa.pos[0] - coreX, wa.pos[2] - coreZ) < 40 && Math.hypot(coreX, coreZ) > 300, wa.pos.map(Math.round).join(","));
 check("nothing is picked to build with at first (pieces cost lithium here)", await sf(a, () => !document.querySelector("#hotbar .selected")));
 tiles = await row(a);
-check("the row: the Wall, the Floor and the Ramp (no canopy), Remove, then Build (B) and Select (`) where the siege engine is elsewhere", tiles.map((t) => t.label).join(",") === "Wall,Floor,Ramp,Remove,Build,Select" && keysOf(tiles).Build === "B" && keysOf(tiles).Select === "`", tiles.map((t) => `${t.key}:${t.label}`).join(" "));
+check("the row: the Wall, the Floor and the Ramp (no canopy), Remove, then Build (B) and Army (R) where the siege engine is elsewhere", tiles.map((t) => t.label).join(",") === "Wall,Floor,Ramp,Remove,Build,Army,Make" && keysOf(tiles).Build === "B" && keysOf(tiles).Army === "R", tiles.map((t) => `${t.key}:${t.label}`).join(" "));
 check("the bank is over the map; there is no material to choose", await sf(a, () => { const m = document.getElementById("material"); const r = m.getBoundingClientRect(), h = document.getElementById("hotbar").getBoundingClientRect(); return /Lithium/.test(m.textContent) && /Supply/.test(m.textContent) && !m.querySelector(".swatch") && r.width > 0 && r.bottom <= document.getElementById("mj-map").getBoundingClientRect().top && r.right <= innerWidth; }));
 check("there is no command card, and the map is on screen", await sf(a, () => !document.getElementById("mj-card") && document.getElementById("mj-map").getBoundingClientRect().width > 100));
 const before = wa.l;
@@ -142,7 +142,7 @@ await a.keyboard.press("h");
 wa = await until(a, (id) => { const f = window.snapfort.feature; return f.army.buildings.get(id).q.length === 1 && document.querySelectorAll("#world-panel .mjq .q i").length === 1 && /Hauler · \d+ s/.test(document.getElementById("world-panel").textContent) ? true : null; }, core.id);
 check("H orders a Hauler: it is in the Core's queue, and the row says so", wa === true);
 await clear(a);
-check("letting go of the selection, the pieces are back on the row", (await war(a)).selB.length === 0 && (await rowHas(a, ["Wall", "Select"])) === true);
+check("letting go of the selection, the pieces are back on the row", (await war(a)).selB.length === 0 && (await rowHas(a, ["Wall", "Army"])) === true);
 
 // ── Building ────────────────────────────────────────────────
 await dev(a, { do: "rich" });
@@ -159,7 +159,7 @@ check("F picks the Foundry to place", (await war(a)).mode === "place");
 await a.keyboard.press("Backspace");
 const step1 = (await war(a)).mode === "menu" && (await rowHas(a, ["Foundry", "Advanced"])) === true;
 await a.keyboard.press("Backspace");
-const step2 = (await war(a)).mode === null && (await rowHas(a, ["Wall", "Select"])) === true;
+const step2 = (await war(a)).mode === null && (await rowHas(a, ["Wall", "Army"])) === true;
 check("Backspace goes back one step: from placing to the buildings, to the pieces", step1 && step2, `${step1} ${step2}`);
 // With Remove (or a piece) in hand, opening the buildings puts it away, and V while placing turns the page: never Remove.
 await a.keyboard.press("v");
@@ -293,30 +293,29 @@ check("(nothing selected)", (await war(a)).sel.length === 0);
 await a.keyboard.press("1");
 check("Ctrl + 1 saves the group and 1 brings it back", (await war(a)).sel.length >= 12);
 await a.keyboard.press("Backquote");
-await rowHas(a, ["Whole army"]);
+await rowHas(a, ["Everyone"]);
 tiles = await row(a);
-check("` opens the select menu: the whole army on ` again, and a tile for each kind of unit, with its key and how many", (await war(a)).mode === "menu" && keysOf(tiles)["Whole army"] === "`" && keysOf(tiles).Troopers === "T" && keysOf(tiles).Tanks === "K", tiles.map((t) => `${t.key}:${t.label} ${t.sub ?? ""}`).join(" "));
+check("` (as R) selects the whole army at once, and the row has a tile for each kind of unit, with its key and how many", (await war(a)).sel.length >= 16 && keysOf(tiles).Everyone === "R" && keysOf(tiles).Trooper === "T" && keysOf(tiles).Tank === "K", tiles.map((t) => `${t.key}:${t.label} ${t.sub ?? ""}`).join(" "));
 await a.keyboard.press("t");
 wa = await war(a);
 check("…and T there selects every Trooper, wherever it is", wa.sel.length >= 12 && wa.sel.length === wa.units.filter((u) => u.owner === wa.slot && u.kind === "trooper").length && wa.sel.every((id) => wa.units.find((u) => u.id === id).kind === "trooper"), `selected ${wa.sel.length}`);
-await a.keyboard.press("Backquote");
-await a.keyboard.press("Backquote");
+await a.keyboard.press("r");
 wa = await war(a);
-check("` twice selects the whole army, wherever it is (not the Haulers)", wa.sel.length >= 16 && wa.sel.length === wa.units.filter((u) => u.owner === wa.slot && u.kind !== "hauler").length && wa.sel.every((id) => wa.units.find((u) => u.id === id).kind !== "hauler"), `selected ${wa.sel.length}`);
+check("R selects the whole army, wherever it is (not the Haulers)", wa.sel.length >= 16 && wa.sel.length === wa.units.filter((u) => u.owner === wa.slot && u.kind !== "hauler").length && wa.sel.every((id) => wa.units.find((u) => u.id === id).kind !== "hauler"), `selected ${wa.sel.length}`);
 await rowHas(a, ["Attack"]);
 tiles = await row(a);
-check("the bank is still wholly on the screen beside the longer row", await sf(a, () => { const r = document.getElementById("material").getBoundingClientRect(); return r.width > 0 && r.right <= innerWidth - 4 && r.left >= document.getElementById("hotbar").getBoundingClientRect().right; }), await sf(a, () => { const r = document.getElementById("material").getBoundingClientRect(); return `${Math.round(r.left)}–${Math.round(r.right)} of ${innerWidth}`; }));
-check("the row lists the orders with StarCraft's keys, attack on F and stop on X", (() => { const k = keysOf(tiles); return k.Move === "M" && k.Attack === "F" && k.Stop === "X" && k.Hold === "H" && k.Patrol === "P" && k.Build === "B" && tiles.every((t) => t.menu); })(), tiles.map((t) => `${t.key}:${t.label}`).join(" "));
+check("the bank is still wholly on the screen beside the longer row", await sf(a, () => { const r = document.getElementById("material").getBoundingClientRect(); return r.width > 0 && r.right <= innerWidth - 4 && r.bottom <= document.getElementById("hotbar").getBoundingClientRect().top; }), await sf(a, () => { const r = document.getElementById("material").getBoundingClientRect(); return `${Math.round(r.left)}–${Math.round(r.right)} of ${innerWidth}`; }));
+check("the row lists the orders, all under the left hand: attack on F, stop on X, hold on C, patrol on V", (() => { const k = keysOf(tiles); return k.Attack === "F" && k.Stop === "X" && k.Hold === "C" && k.Patrol === "V" && k.Build === "B" && tiles.every((t) => t.menu); })(), tiles.map((t) => `${t.key}:${t.label}`).join(" "));
 // B is the buildings with units selected as without (B again closes them); Backspace goes up one level
 // however the row was reached (placing an advanced building → advanced → basic → the selection).
 await a.keyboard.press("b");
 const bBuild = (await rowHas(a, ["Foundry", "Advanced"])) === true && (await war(a)).sel.length >= 16;
 await a.keyboard.press("b");
-const bAgain = (await rowHas(a, ["Move", "Deselect"])) === true;
+const bAgain = (await rowHas(a, ["Attack", "Deselect"])) === true;
 await a.keyboard.press("b"); await a.keyboard.press("v"); await a.keyboard.press("k");
 const placing = (await war(a)).mode === "place";
 const ups = [];
-for (const want of [["Skyport", "Basic"], ["Foundry", "Advanced"], ["Move", "Deselect"]]) {
+for (const want of [["Skyport", "Basic"], ["Foundry", "Advanced"], ["Attack", "Deselect"]]) {
   await a.keyboard.press("Backspace");
   ups.push((await rowHas(a, want)) === true);
 }
@@ -324,8 +323,7 @@ check("B opens the buildings with units selected too (B again closes them); Back
 check("with units selected the keys are orders; Z, which is none, lets go of them and picks a Wall", await (async () => { await a.keyboard.press("z"); return (await until(a, () => window.snapfort.feature.selected.size === 0 && /Wall/.test(document.querySelector("#hotbar .slot:not(.menu).selected")?.textContent ?? ""), null, 2000)) === true; })());
 // (The army again, with nothing in hand, for what follows.)
 await a.keyboard.press("z");
-await a.keyboard.press("Backquote");
-await a.keyboard.press("Backquote");
+await a.keyboard.press("r");
 await until(a, () => window.snapfort.feature.selected.size >= 16);
 // Troopers are people: drawn in poses, standing now.
 const drawn = (page) => sf(page, () => { const count = (re) => window.snapfort.scene.meshes.filter((m) => re.test(m.name) && m.isEnabled()).reduce((n, m) => n + (m.thinInstanceCount || 0), 0); return { stand: count(/^mojave-trooper-stand$/), run: count(/^mojave-trooper-run-\d+$/), aim: count(/^mojave-trooper-aim$/), flail: count(/^mojave-trooper-flail-\d+$/), down: count(/^mojave-trooper-down$/), flinch: count(/^mojave-trooper-flinch$/) }; });
@@ -360,7 +358,7 @@ await until(a, () => [...window.snapfort.feature.army.units.values()].filter((u)
 await a.keyboard.press("f");
 check("F waits for a click (attack), and the row shows it", (await war(a)).mode === "target" && (await rowHas(a, ["Attack", "Cancel"])) === true);
 await a.keyboard.press("Backspace");
-const kept = (await war(a)).mode === null && (await war(a)).sel.length >= 16 && (await rowHas(a, ["Move", "Deselect"])) === true;
+const kept = (await war(a)).mode === null && (await war(a)).sel.length >= 16 && (await rowHas(a, ["Attack", "Deselect"])) === true;
 await a.keyboard.press("f");
 check("Backspace from there goes back to the orders, with the army still selected", kept && (await war(a)).mode === "target");
 await aim(a, [enemyAt[0] - back[0] * 10, 0, enemyAt[1] - back[1] * 10]);
@@ -550,8 +548,11 @@ check("looked at again, the reports give way to what is there now", await until(
 const wallAt = [Math.floor((bx - Math.sign(bx) * 30) / 5), Math.floor((bz - Math.sign(bz) * 30) / 5)];
 const bankB = (await war(b)).l;
 const placedId = await sf(b, ([x, z]) => { const s = window.snapfort; const id = s.nextId(); return s.history.do({ kind: "place", piece: { type: "wall", x, y: 0, z, rot: 0, id, material: "brick", edit: 0 } }) ? id : null; }, wallAt);
-await until(b, (l) => window.snapfort.feature.bank.l <= l - 8 ? true : null, bankB, 4000);
-check("a wall costs its builder 8 lithium", !!placedId && (await war(b)).l <= bankB - 8, `${bankB} → ${(await war(b)).l}`);
+// (Haulers bring lithium in meanwhile: every change of the bank is looked at, and a few more walls if theirs came in at that moment.)
+const fell = (x) => sf(b, async ([x, z]) => { const s = window.snapfort; let was = s.feature.bank.l, down = 0; if (x !== null) s.history.do({ kind: "place", piece: { type: "wall", x, y: 0, z, rot: 0, id: s.nextId(), material: "brick", edit: 0 } }); const end = performance.now() + 2500; while (performance.now() < end) { await new Promise(requestAnimationFrame); const l = s.feature.bank.l; down = Math.max(down, was - l); was = l; } return down; }, [x, wallAt[1]]);
+let paid = bankB - (await war(b)).l;
+for (let i = 1; i <= 4 && paid < 8; i++) paid = await fell(wallAt[0] + i);
+check("a wall costs its builder 8 lithium", !!placedId && paid > 0 && paid % 8 === 0, `${paid}`);
 check("T changes no material: there is one", await (async () => { await b.keyboard.press("t"); await frames(b, 3); return sf(b, () => !document.querySelector("#material .swatch") && /Lithium/.test(document.getElementById("material").textContent)); })());
 await until(a, (id) => !!window.snapfort.state.get(id), placedId);
 await sf(a, ([x, z]) => window.snapfort.player.teleport(x * 5 + 2.5, 0.95, z * 5 - 4), wallAt);

@@ -186,30 +186,10 @@ describe("building together", () => {
     expect(b.state.size).toBe(0);
   });
 
-  it("undoes a collapse in one action, top pieces first, without the server refusing them", () => {
-    const server = new FakeServer();
-    const a = new FakeClient(server);
-    const b = new FakeClient(server);
-    a.history.do(place(piece(spec("wall", 0, 0, 0), "a-0")));
-    a.history.do(place(piece(spec("floor", 0, 1, 0), "a-1")));
-    a.send();
-    // Remove the wall and, in the same undo step, the floor it held up.
-    a.history.do({ kind: "remove", id: "a-0" });
-    a.history.extend({ kind: "remove", id: "a-1" });
-    a.send();
-    a.history.undo();
-    a.send();
-    a.deliver();
-    b.deliver();
-    expect(server.state.size).toBe(2);
-    expect(dump(a.state)).toBe(dump(server.state));
-    expect(dump(b.state)).toBe(dump(server.state));
-  });
-
   it("puts a refused piece back out and reports it", () => {
     const server = new FakeServer();
     const a = new FakeClient(server);
-    // Floating floor: fine to put back by undo locally, but the server needs support.
+    // Floating floor: fine to put in locally, but the server needs support.
     a.synced.apply(place(piece(spec("floor", 3, 2, 3), "a-0")));
     a.send();
     let refused: BuildOp[] = [];
@@ -251,11 +231,9 @@ describe("building together", () => {
         const all = [...c.state.all()];
         const victim = all[Math.floor(r() * all.length)];
         if (victim && c.history.do({ kind: "remove", id: victim.id })) {
-          for (const p of findLooseAfterRemoval(c.state, [victim])) c.history.extend({ kind: "remove", id: p.id });
+          for (const p of findLooseAfterRemoval(c.state, [victim])) c.history.do({ kind: "remove", id: p.id });
         }
-      } else if (roll < 0.8) c.history.undo();
-      else if (roll < 0.85) c.history.redo();
-      else if (roll < 0.93) c.send();
+      } else if (roll < 0.9) c.send();
       else c.deliver();
     }
     for (let i = 0; i < 3; i++) for (const c of clients) {

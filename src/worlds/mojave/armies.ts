@@ -123,6 +123,18 @@ function everyoneViews(room: Room): void {
   for (const pid of [...w.viewers.keys()]) if (!room.players().includes(pid)) w.viewers.delete(pid);
 }
 
+/**
+ * A builder here already unlocked the Full Game (or no longer has it): let in
+ * to choose an army at once. (The war looks again every second, but only while
+ * somebody plays it: the first one in used to wait until they reloaded.)
+ */
+export function warAccess(room: Room, pid: string): void {
+  const v = war(room).viewers.get(pid);
+  if (!v || v.slot >= 0) return;
+  enlist(room, v);
+  run(room);
+}
+
 /** A builder has joined: straight back into the army their tab last served, or asked to choose one. */
 export function warJoined(room: Room, pid: string): void {
   const w = war(room);
@@ -570,10 +582,14 @@ export function warMessage(room: Room, pid: string, data: unknown): void {
       // (`l`: a turret up on the floor of that storey.)
       if (msg.l !== undefined && !(isInt(msg.l) && msg.l >= 0)) return;
       return refuse(sim.orderBuilding(g.slot, msg.kind as BuildingKind, msg.x, msg.z, pid, msg.l ?? 0));
-    case "make":
+    case "make": {
+      const among = idList(msg.ids);
+      if (among && UNIT_KINDS.includes(msg.kind as UnitKind)) return refuse(sim.makeAmong(g.slot, among, msg.kind as UnitKind, isInt(msg.n) ? msg.n : 1));
       if (!isInt(msg.id) || !UNIT_KINDS.includes(msg.kind as UnitKind)) return;
       return refuse(sim.make(g.slot, msg.id, msg.kind as UnitKind, isInt(msg.n) ? msg.n : 1));
+    }
     case "cancel":
+      if (idList(msg.ids)) return refuse(sim.cancelNewest(g.slot, idList(msg.ids)!));
       return isInt(msg.id) ? refuse(sim.cancel(g.slot, msg.id)) : undefined;
     case "research":
       if (!isInt(msg.id) || !UPGRADES.includes(msg.kind as (typeof UPGRADES)[number])) return;

@@ -143,7 +143,6 @@ body.scoped #crosshair {
 #world-panel .bad { color: #ff9c8a; }
 #world-panel small { font-size: 12px; font-weight: 600; opacity: 0.85; }
 #world-panel kbd { padding: 1px 6px; border-radius: 6px; background: var(--cream); color: var(--ink); font: inherit; font-size: 11px; }
-body.touch #world-panel { bottom: auto; top: 58px; font-size: 12px; padding: 5px 12px; }
 #hint kbd { padding: 1px 6px; border-radius: 6px; background: var(--cream); color: var(--ink); font: inherit; font-size: 11px; }
 
 /* Connection trouble, at the top of the screen. */
@@ -279,6 +278,9 @@ html.arriving #overlay { display: none; }
   text-align: center;
 }
 
+/* Not before the world cards are on it: the menu comes up whole, at its own size. */
+.panel:has(#view-menu:not([hidden]) #worlds:empty), html.opening .panel { visibility: hidden; }
+#playing-as:has(#me-name:empty) { visibility: hidden; }
 /* The menu is wider, for the two world cards side by side; Controls too, for the key list. */
 .panel:has(#view-menu:not([hidden])), .panel:has(#view-controls:not([hidden])) { width: min(720px, calc(100vw - 32px)); }
 /* Wider again once there are three worlds or more, so their cards stay a good size in one row. */
@@ -577,194 +579,11 @@ html.arriving #overlay { display: none; }
 
 
 
-/* ───────────── Phones and tablets (body.touch): on-screen controls, compact HUD ───────────── */
-
+/* Phones and tablets have their own sheet: touch.css (`.mobile` is only for them, `.desk` only for computers). */
 .mobile { display: none; }
-body.touch .mobile { display: revert; }
-body.touch .desk,
-body.touch .keys,
-body.touch #material { display: none; }
-/* A world with one material: no button for changing it. */
-body.one-material #t-material { display: none; }
 /* A world's own words in the badge's place. */
 #material.own { padding: 8px 14px; gap: 14px; }
-
-/* No page zooming, scrolling, bouncing, text selection or long-press menus while playing. */
 html, body { overscroll-behavior: none; }
-body.touch { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
-/* Pans only (menus still scroll): no pinch or double-tap zoom anywhere. */
-body.touch, body.touch * { touch-action: pan-x pan-y; }
-body.touch canvas, body.touch button, body.touch #hud, body.touch #hud * { touch-action: none; }
-
-#touch[hidden] { display: none; }
-#touch-layer { position: fixed; inset: 0; touch-action: none; }
-#joy-base {
-  position: fixed;
-  width: 112px;
-  height: 112px;
-  margin: -56px 0 0 -56px;
-  border-radius: 50%;
-  background: rgba(255, 246, 228, 0.16);
-  border: 2px solid rgba(255, 246, 228, 0.6);
-  pointer-events: none;
-}
-#joy-base[hidden] { display: none; }
-#joy-knob {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 50px;
-  height: 50px;
-  margin: -25px 0 0 -25px;
-  border-radius: 50%;
-  background: rgba(255, 246, 228, 0.88);
-  box-shadow: 0 2px 6px rgba(31, 42, 55, 0.35);
-}
-
-/* Buttons: round, translucent, clear of the notch and the home bar. */
-#touch {
-  --r: calc(env(safe-area-inset-right, 0px) + 14px);
-  --l: calc(env(safe-area-inset-left, 0px) + 12px);
-  --b: calc(env(safe-area-inset-bottom, 0px) + 14px);
-}
-.touch-button {
-  position: fixed;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  width: 52px;
-  height: 52px;
-  padding: 0;
-  border: 2px solid rgba(255, 246, 228, 0.8);
-  border-radius: 50%;
-  background: rgba(31, 42, 55, 0.5);
-  color: var(--cream);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 800;
-  touch-action: none;
-  -webkit-user-select: none;
-  user-select: none;
-}
-.touch-button[hidden] { display: none; }
-.touch-button.pressed { background: rgba(240, 118, 90, 0.9); border-color: #fff; }
-#t-jump { right: var(--r); bottom: var(--b); width: 72px; height: 72px; font-size: 14px; }
-#t-place, #t-fire { right: var(--r); bottom: calc(var(--b) + 84px); width: 72px; height: 72px; font-size: 14px; background: rgba(240, 118, 90, 0.62); }
-#t-fire { width: 84px; height: 84px; bottom: calc(var(--b) + 40px); font-size: 16px; }
-#t-remove { right: calc(var(--r) + 84px); bottom: var(--b); }
-#t-edit { right: calc(var(--r) + 84px); bottom: calc(var(--b) + 60px); }
-/* Turn sits with the other settings-like buttons, well away from Place. */
-#t-turn { left: var(--l); top: calc(env(safe-area-inset-top, 0px) + 190px); width: auto; min-width: 56px; height: 34px; padding: 0 12px; border-radius: 17px; font-size: 11px; }
-#t-turn.on { background: rgba(240, 118, 90, 0.9); border-color: #fff; }
-#t-material { left: var(--l); top: calc(env(safe-area-inset-top, 0px) + 142px); width: auto; height: 38px; padding: 0 12px 0 6px; border-radius: 19px; font-size: 12px; }
-#t-material .swatch { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--cream); }
-#t-zoom { right: calc(var(--r) + 98px); bottom: calc(var(--b) + 40px); width: 56px; height: 56px; }
-#t-leave { right: calc(var(--r) + 98px); bottom: calc(var(--b) + 110px); width: auto; height: 38px; padding: 0 14px; border-radius: 19px; }
-#t-board { right: var(--r); bottom: calc(var(--b) + 168px); width: auto; height: 40px; padding: 0 16px; border-radius: 20px; background: rgba(240, 118, 90, 0.9); font-size: 14px; }
-#t-settings { left: var(--l); top: calc(env(safe-area-inset-top, 0px) + 10px); width: 42px; height: 42px; }
-#t-settings svg { width: 24px; height: 24px; }
-#t-undo, #t-redo { left: var(--l); width: 56px; height: 34px; border-radius: 17px; font-size: 11px; }
-#t-undo { top: calc(env(safe-area-inset-top, 0px) + 60px); }
-#t-redo { top: calc(env(safe-area-inset-top, 0px) + 100px); }
-
-/* The HUD on a phone: pieces along the top, readouts small, nothing under the thumbs. */
-body.touch:not(.playing) #hotbar-wrap { display: none; }
-#t-remove { font-size: 10.5px; }
-body.touch #hotbar-wrap { top: calc(env(safe-area-inset-top, 0px) + 8px); bottom: auto; }
-body.touch #hotbar { gap: 6px; padding: 6px; border-radius: 16px; }
-body.touch .slot { width: 50px; height: 50px; border-radius: 12px; }
-body.touch .slot .key { display: none; }
-body.touch .slot svg { width: 26px; height: 26px; }
-body.touch .slot .label { font-size: 9px; }
-@media (max-width: 640px) {
-  body.touch .slot { width: 44px; height: 44px; }
-  body.touch .slot svg { width: 22px; height: 22px; }
-  body.touch .slot .label { font-size: 8px; }
-}
-/* A world with tools of its own has a longer bar: its slots shrink so it stays clear of what is beside it. */
-body.touch #hotbar:has(.slot:nth-child(7)) { gap: 5px; }
-body.touch #hotbar:has(.slot:nth-child(7)) .slot { width: 42px; height: 46px; }
-body.touch #hotbar:has(.slot:nth-child(7)) .slot .label { font-size: 8px; }
-body.touch #hotbar:has(.slot:nth-child(8)) { gap: 4px; padding: 5px; }
-body.touch #hotbar:has(.slot:nth-child(8)) .slot { width: 37px; height: 44px; }
-body.touch #hotbar:has(.slot:nth-child(8)) .slot svg { width: 22px; height: 22px; }
-body.touch #hotbar:has(.slot:nth-child(8)) .slot .label { font-size: 7px; }
-@media (max-width: 640px) {
-  body.touch #hotbar:has(.slot:nth-child(7)) .slot { width: 37px; height: 42px; }
-  body.touch #hotbar:has(.slot:nth-child(7)) .slot .label { font-size: 7px; }
-  body.touch #hotbar:has(.slot:nth-child(8)) .slot { width: 33px; height: 40px; }
-  body.touch #hotbar:has(.slot:nth-child(8)) .slot svg { width: 20px; height: 20px; }
-  body.touch #hotbar:has(.slot:nth-child(8)) .slot .label { font-size: 6.5px; }
-}
-body.touch #online { top: calc(env(safe-area-inset-top, 0px) + 8px); right: var(--r, 14px); font-size: 11px; padding: 4px 8px; }
-/* A world's own tiles on a phone: the same small boxes, with no room for the words under the label. */
-body.touch .slot.menu { min-height: 0; }
-body.touch .slot.menu .label small { display: none; }
-body.touch .slot.menu .label { line-height: 1; }
-body.touch #hotbar:has(.slot:nth-child(9)) { gap: 3px; padding: 4px; }
-body.touch #hotbar:has(.slot:nth-child(9)) .slot { width: 33px; height: 42px; }
-body.touch #hotbar:has(.slot:nth-child(9)) .slot svg { width: 20px; height: 20px; }
-body.touch #hotbar:has(.slot:nth-child(9)) .slot .label { font-size: 6.5px; }
-/* The frame-rate readout, out of the hotbar's way. */
-body.touch #stats { top: auto; bottom: 4px; left: 50%; transform: translateX(-50%); font-size: 10px; }
-body.touch #net { top: calc(env(safe-area-inset-top, 0px) + 72px); white-space: normal; max-width: 70vw; text-align: center; }
-body.touch #edit-hint { top: calc(env(safe-area-inset-top, 0px) + 72px); bottom: auto; white-space: normal; max-width: 60vw; text-align: center; }
-/* On a trebuchet the joystick is idle, so its corner holds the trebuchet panel. */
-body.touch #crew { left: var(--l, 12px); bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); transform: none; white-space: normal; max-width: 42vw; text-align: left; }
-body.touch #crew .controls { display: none; }
-body.touch.scoped #crew { bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); }
-body.touch #toast { max-width: 70vw; white-space: normal; text-align: center; }
-
-/* Hold the phone sideways. */
-#rotate { display: none; }
-@media (orientation: portrait) {
-  body.touch #rotate {
-    position: fixed;
-    inset: 0;
-    z-index: 50;
-    display: grid;
-    place-items: center;
-    padding: 24px;
-    background: var(--cream);
-    color: var(--ink);
-    font-size: 20px;
-    font-weight: 800;
-    text-align: center;
-  }
-  body.touch #rotate .open-app:not([hidden]) { display: block; width: max-content; margin: 22px auto 0; padding: 12px 22px; border-radius: 14px; background: var(--teal); color: #fff; font-size: 16px; text-decoration: none; }
-  body.touch #rotate svg { display: block; width: 72px; height: 72px; margin: 0 auto 16px; fill: none; stroke: var(--coral); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-}
-
-/* Menu and settings on a phone held sideways: two columns (title and button, then settings), compact. */
-#touch-help { margin: 0 0 14px; display: grid; gap: 4px; font-size: 13px; font-weight: 600; text-align: left; }
-#touch-help b { color: var(--coral); }
-/* Phone help only on phones (its own display rule would otherwise beat .mobile's). */
-body:not(.touch) #touch-help { display: none; }
-body.touch #view-menu:not([hidden]) { display: block; }
-body.touch .setting input[type="text"] { font-size: 16px; } /* iOS zooms into smaller text fields */
-body.touch .setting select { font-size: 13px; padding-left: 8px; }
-@media (max-height: 560px) {
-  body.touch #overlay { padding: calc(env(safe-area-inset-top, 0px) + 8px) calc(env(safe-area-inset-right, 0px) + 8px) 8px calc(env(safe-area-inset-left, 0px) + 8px); }
-  body.touch .panel { width: min(920px, calc(100vw - 16px)); padding: 14px 18px; }
-  /* With the settings showing (Settings, or Esc while playing): title and buttons on the left, settings on the right. */
-  body.touch .panel:has(#settings:not([hidden])) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
-    column-gap: 20px;
-    align-items: start;
-  }
-  body.touch .panel > h1 { grid-column: 1; grid-row: 1; font-size: 30px; margin: 0; }
-  body.touch .panel > #view-paused,
-  body.touch .panel > #view-settings { grid-column: 1; grid-row: 2; }
-  body.touch .panel > #settings { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; }
-  body.touch .panel p { margin: 4px 0 10px; font-size: 13px; }
-  body.touch .panel p.small { display: none; }
-  body.touch .buttons button { padding: 10px 20px; font-size: 16px; }
-  body.touch #touch-help { font-size: 12px; gap: 2px; margin-bottom: 10px; }
-  body.touch .setting { min-height: 0; padding: 6px 0; grid-template-columns: 84px minmax(0, 1fr); }
-  body.touch .setting input[type="text"], body.touch .setting select { height: 32px; }
-}
 
 /* ───────────── Chat: bubbles over builders, pins on spots, three lines for everyone, one text line ───────────── */
 #chat-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
@@ -838,20 +657,6 @@ body.touch .setting select { font-size: 13px; padding-left: 8px; }
 /* On a trebuchet the panel sits low, so the line goes up a little. */
 body.scoped #chat-box { bottom: 96px; }
 
-/* Phones: the line at the top (the keyboard takes the bottom), text big enough that iPhones do not zoom. */
-#t-chat, #t-ping { top: calc(env(safe-area-inset-top, 0px) + 38px); width: 42px; height: 42px; }
-#t-chat { right: var(--r); }
-#t-ping { right: calc(var(--r) + 50px); }
-#t-chat svg, #t-ping svg { width: 22px; height: 22px; }
-/* While typing, the line has its own close button: Chat and Ping step aside to give it the width. */
-body.chatting #t-chat, body.chatting #t-ping { display: none; }
-body.touch #chat-feed { top: calc(env(safe-area-inset-top, 0px) + 72px); }
-body.touch .chat-line { max-width: 56vw; font-size: 12px; padding: 3px 10px; }
-body.touch.chatting #chat-feed { top: calc(env(safe-area-inset-top, 0px) + 126px); }
-body.touch .chat-bubble { max-width: 200px; font-size: 13px; }
-body.touch #chat-box { top: calc(env(safe-area-inset-top, 0px) + 70px); bottom: auto; width: min(540px, calc(100vw - 2 * (env(safe-area-inset-left, 0px) + 74px))); padding: 6px; }
-body.touch #chat-input { font-size: 16px; }
-body.touch #chat-box button { height: 38px; }
 
 /* ───────────── Worlds and the Full Game ───────────── */
 
@@ -905,11 +710,7 @@ button.small.ghost { background: rgba(31, 42, 55, 0.08); color: var(--ink); }
 #store-message { font-size: 12px; font-weight: 700; color: var(--teal); }
 #store-message.bad { color: var(--coral); }
 #store-message[hidden], #store-owned[hidden], #store-buy[hidden], #store-soon[hidden], .store-own-buy[hidden] { display: none; }
-/* On phones the row under the key only fits "Switch key": the other two are in the panel it opens. */
 .store .phone-owned { display: none; }
-body.touch.owned .store .phone-owned:not([hidden]) { display: inline; }
-body.touch #store-owned .store-own-buy, body.touch #store-owned .store-replace, body.touch #store-owned .store-remove { display: none; }
-body.touch #store-lost-link { flex-wrap: wrap; }
 /* Under the key: switch to another key or buy your own (for someone sharing a key), or replace a leaked one. */
 .store-links { display: flex; flex-wrap: wrap; gap: 4px 12px; flex-basis: 100%; }
 
@@ -931,20 +732,6 @@ body.touch #store-lost-link { flex-wrap: wrap; }
 /* Visiting a paid world without the Full Game: the hotbar is shown, but faded. */
 body.visiting #hotbar { opacity: 0.45; }
 
-/* Phones held sideways (short screens): the world picker small, the description dropped (the picker says it),
-   and the Full Game row on one line. */
-@media (max-height: 560px) {
-  body.touch .store-offer { flex-wrap: nowrap; gap: 8px; }
-  body.touch .store button.buy { height: 30px; padding: 0 11px; font-size: 13px; }
-  body.touch .store .note, body.touch .store button.link, body.touch .store a.link { font-size: 12px; white-space: nowrap; }
-  body.touch #settings .setting { padding: 4px 0; }
-  /* Owned: "Copy · Replace my key" on one line (Copy has the key; the buttons say it is theirs). */
-  body.touch #store-owned { flex-wrap: nowrap; gap: 8px; }
-  body.touch #store-owned code, body.touch #store-owned .tick { display: none; }
-  body.touch #store-owned button.small { height: 28px; padding: 0 9px; font-size: 12px; }
-  body.touch #store-owned .link { font-size: 12px; white-space: nowrap; }
-  body.touch .store-links { flex-basis: auto; flex-wrap: nowrap; gap: 8px; min-width: 0; }
-}
 
 /* ───────────── The menu: world cards, one button, links ───────────── */
 /* As many across as fit: two on a narrow phone, three or more on anything wider. */
@@ -1024,7 +811,7 @@ button.buy-big:hover:not(:disabled) { transform: translateY(-1px); }
 button.buy-big:active:not(:disabled) { transform: translateY(3px); box-shadow: none; }
 button.buy-big:disabled { background: #c9bfae; box-shadow: 0 4px 0 #a39a8a; cursor: default; }
 /* On the Moon without the Full Game, Unlock is the big button and Visit the quieter one. */
-body.paid-world:not(.owned) #view-menu .buttons .primary { background: var(--teal); box-shadow: 0 4px 0 #1d6562; font-size: 17px; }
+body.paid-world:not(.owned) #view-menu .buttons .primary:not(:disabled) { background: var(--teal); box-shadow: 0 4px 0 #1d6562; font-size: 17px; }
 
 #menu-links { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-top: 16px; font-size: 13px; }
 #menu-links .links { display: flex; gap: 14px; }
@@ -1058,8 +845,6 @@ body.paid-world:not(.owned) #view-menu .buttons .primary { background: var(--tea
 @media (max-width: 520px) {
   #players-list .player:not(.asking) { flex-wrap: wrap; }
 }
-body.touch #players-list { max-height: 42vh; }
-body.touch #view-players .players-intro { font-size: 12px; }
 
 /* ───────────── Unlock the Moon ───────────── */
 #view-unlock { display: grid; justify-items: center; }
@@ -1081,7 +866,6 @@ body.app .price, body.app .seats-pick { display: none; }
 #unlock-add[hidden] { display: none; }
 #store-seats { font-size: 12px; font-weight: 800; }
 .store-add-seats[hidden] { display: none; }
-body.touch #store-owned .store-add-seats, body.touch #store-seats { display: none; }
 #unlock-later { margin-top: 2px; font-size: 14px; }
 
 /* While visiting the Moon: always in sight, with the button to buy. */
@@ -1109,11 +893,7 @@ body.visiting.playing #visit-bar { display: flex; }
 /* The key is in use on another device (a shared key): beside "Use it here", the way to your own. */
 #visit-own { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.14); color: var(--cream); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
 #visit-own[hidden] { display: none; }
-body.touch #visit-bar.elsewhere .what { display: none; }
 #visit-buy kbd, #visit-own kbd { padding: 1px 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.9); color: var(--ink); font: inherit; font-size: 11px; font-weight: 800; }
-body.touch #visit-bar { top: calc(env(safe-area-inset-top, 0px) + 72px); font-size: 12px; padding-left: 12px; }
-body.touch #visit-bar .what { max-width: 40vw; overflow: hidden; text-overflow: ellipsis; }
-body.touch.chatting #visit-bar { display: none; }
 
 /* ───────────── First-game tips ───────────── */
 #tip {
@@ -1139,47 +919,8 @@ body.touch.chatting #visit-bar { display: none; }
 #tip b { color: var(--coral); }
 .tip-n { flex: none; padding: 2px 8px; border-radius: 999px; background: var(--teal); color: #fff; font-size: 11px; font-weight: 800; }
 .tip-skip { flex: none; width: 28px; height: 28px; border: 0; border-radius: 8px; background: rgba(31, 42, 55, 0.08); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
-body.touch #tip { bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); max-width: 44vw; font-size: 12px; padding: 6px 6px 6px 10px; }
 body.chatting #tip { display: none; }
 
-/* Short phone screens: smaller cards (picture beside the words), the unlock panel without the title. */
-@media (max-height: 560px) {
-  body.touch #worlds { gap: 10px; margin: 10px 0 10px; }
-  body.touch .world { flex-direction: row; }
-  body.touch .world .pic { width: 42%; flex: none; aspect-ratio: auto; min-height: 64px; }
-  body.touch .world .info { padding: 7px 9px; }
-  body.touch .world .info b { font-size: 15px; }
-  body.touch .world .info small { font-size: 10.5px; }
-  body.touch .badge { left: 6px; top: 6px; padding: 2px 7px; font-size: 10px; }
-  body.touch .world.current .pic::after { display: none; }
-  /* Four worlds or more: one row of small cards, picture over the name, so the menu still fits without scrolling. */
-  body.touch #worlds:has(> :nth-child(4)) { grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); gap: 7px; }
-  body.touch #worlds:has(> :nth-child(4)) .world { flex-direction: column; }
-  body.touch #worlds:has(> :nth-child(4)) .world .pic { width: 100%; min-height: 0; aspect-ratio: 16 / 7; }
-  body.touch #worlds:has(> :nth-child(4)) .world .info { padding: 5px 7px 6px; }
-  body.touch #worlds:has(> :nth-child(4)) .world .info b { font-size: 13px; }
-  body.touch #worlds:has(> :nth-child(4)) .world .info small { display: none; }
-  body.touch #paid-offer { margin-bottom: 8px; flex-direction: row; justify-content: center; }
-  body.touch button.buy-big { height: 42px; padding: 0 20px; font-size: 16px; }
-  body.touch #menu-links { margin-top: 10px; font-size: 12px; }
-  body.touch .panel:has(#view-unlock:not([hidden])) > h1 { display: none; }
-  body.touch .unlock-pic { margin-top: 0; aspect-ratio: auto; height: 56px; }
-  body.touch .seats-pick { margin-bottom: 6px; gap: 8px; font-size: 13px; }
-  body.touch .seats-pick button { width: 30px; height: 30px; font-size: 18px; }
-  body.touch .seats-pick output { font-size: 17px; }
-  body.touch #unlock-add { margin-bottom: 8px !important; font-size: 12px !important; }
-  body.touch .unlock-note { margin: 8px 0 2px !important; }
-  body.touch #view-unlock h2 { margin: 8px 0 6px; font-size: 19px; }
-  body.touch .perks { margin-bottom: 10px; font-size: 12px; gap: 3px 14px; }
-  body.touch .panel:has(#view-controls:not([hidden])) > h1 { display: none; }
-  /* Typing a key (or an email for a lost one): just that row, full width, so the box has room. */
-  body.touch #settings:has(#full-game.entering, #full-game.losing, #full-game.removing) .setting:not(#full-game) { display: none; }
-  body.touch #full-game.entering, body.touch #full-game.losing, body.touch #full-game.removing { grid-template-columns: 1fr; row-gap: 8px; }
-  body.touch #store-remove .note { white-space: normal; }
-  body.touch #store-enter input, body.touch #store-lost input { min-width: 0; height: 38px; }
-  body.touch #store-lost-link .link { white-space: normal; text-align: left; }
-  body.touch #view-controls h2 { margin: 0 0 8px; font-size: 19px; }
-}
 
 /* Switching world while playing (in the Esc / gear panel). */
 .mini-worlds { display: flex; justify-content: center; align-items: center; gap: 10px; margin: 16px 0 4px; flex-wrap: wrap; }
@@ -1199,15 +940,6 @@ body.chatting #tip { display: none; }
 .mini-world .pic { width: 56px; height: 34px; border-radius: 10px; background: #ccc center / cover no-repeat; }
 .mini-world.current { box-shadow: 0 0 0 3px var(--coral); pointer-events: none; }
 .mini-world.current b::after { content: " · here"; font-weight: 600; opacity: 0.6; font-size: 12px; }
-@media (max-height: 560px) {
-  body.touch .mini-worlds { margin: 8px 0 0; gap: 6px; flex-wrap: nowrap; }
-  body.touch .mini-title { display: none; }
-  body.touch .mini-world { font-size: 12px; gap: 6px; padding: 3px 8px 3px 3px; border-radius: 11px; }
-  body.touch .mini-world .pic { width: 36px; height: 24px; border-radius: 8px; }
-  body.touch .mini-world.current b::after { content: ""; }
-  /* Terms is on the menu's links; here it would run off the edge. */
-  body.touch #full-game .store-offer a.link { display: none; }
-}
 
 /* Chat, in sight: a chip in the corner (Enter), glowing when someone talks. Phones have their chat button. */
 #chat-chip {

@@ -170,6 +170,8 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
   /** The spot under the crosshair, on the ground or anything solid. */
   const aimSpot = (): WireSpot | null => game.aim(600);
 
+  /** Phones: what is being picked was tapped with a finger. */
+  let tapping = false;
   /** What the crosshair is on: the nearest unit along it, else the building, field or general at the spot it lands on. */
   function pick(): Picked {
     const { from, dir } = game.sight();
@@ -185,7 +187,8 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
       if (along < 0.5 || along > bestAlong) continue;
       const off = Math.hypot(cx - dir[0] * along, cy - dir[1] * along, cz - dir[2] * along);
       // Generous far away: a Trooper at 150 m is a few pixels.
-      if (off > Math.max(def.radius * 1.15, def.height * 0.6, along * 0.013)) continue;
+      // (And for a finger, more so.)
+      if (off > Math.max(def.radius * 1.15, def.height * 0.6, along * (tapping ? 0.035 : 0.013))) continue;
       best = { k: "unit", u };
       bestAlong = along;
     }
@@ -725,6 +728,8 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
     /** The colours, each a tile, with how many generals serve its army now ("nobody": taking it up begins one afresh); the computer's (pink) shown, never to be chosen. */
     const armies = (): RowTile[] =>
       [...generals]
+        // (Phones: only those there are to choose from.)
+        .filter((g) => !(g.ai && game.touch))
         .sort((a, b) => a.slot - b.slot)
         .map((g) => {
           if (g.ai) return tile(`serve:${g.slot}`, "", "Computer", "", { icon: flag(g.color), sub: "plays pink", off: true });
@@ -733,46 +738,47 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
           return tile(`serve:${g.slot}`, `${g.slot + 1}`, name[0]!.toUpperCase() + name.slice(1), "", { icon: flag(g.color), sub: g.slot === slot ? (others ? `you + ${others}` : "you") : others === 0 ? "nobody" : others === 1 ? "1 general" : `${others} generals`, on: g.slot === slot });
         });
     // Not a general of any army yet: the armies, to choose from.
-    if (slot < 0) return why === "choose" ? { tiles: armies(), status: `Choose your colour: ${game.touch ? "tap it" : "press its number"}. One nobody serves begins a new army of your own; one with generals, you command with them. Pink is the computer's: it plays whenever someone is here.` } : { tiles: null, status: null };
+    if (slot < 0) return why === "choose" ? { tiles: armies(), status: game.touch ? "Pick your colour!" : `Choose your colour: press its number. One nobody serves begins a new army of your own; one with generals, you command with them. Pink is the computer's: it plays whenever someone is here.` } : { tiles: null, status: null };
     const cost = (lithium: number, plasma: number) => (plasma > 0 ? `${lithium} · ${plasma} pl` : `${lithium}`);
     const has = (kind: BuildingKind) => [...army.buildings.values()].some((b) => mine(b.o) && b.kind === kind && b.d === 0);
-    const back = (label = "Back") => tile("back", "⌫", label, label === "Back" ? "back" : "cancel");
+    const back = (label = "Back") => tile("back", "⌫", label, label === "Cancel" || label === "Deselect" ? "cancel" : "back");
     const building = (k: BuildingKind, more: Partial<RowTile> = {}) => {
       const def = BUILDINGS[k];
       const free = k === "core" && bank.routed === 0;
       const lacks = (def.needs ?? []).find((n) => !has(n));
-      return tile(`b:${k}`, def.key, def.label, k, { sub: free ? "free" : lacks ? `needs ${BUILDINGS[lacks].label}` : cost(def.lithium, def.plasma), off: !free && (!!lacks || bank.l < def.lithium || bank.p < def.plasma), ...more });
+      return tile(`b:${k}`, def.key, def.label, k, { sub: free ? "free" : lacks ? game.touch ? "locked" : `needs ${BUILDINGS[lacks].label}` : cost(def.lithium, def.plasma), off: !free && (!!lacks || bank.l < def.lithium || bank.p < def.plasma), ...more });
     };
-    const routed = bank.routed >= 0 ? (bank.routed === 0 ? "You are routed: your new Core is free. " : `You are routed: a free Core in ${bank.routed} s. `) : "";
+    const routed = bank.routed >= 0 ? (bank.routed === 0 ? (game.touch ? "Your Core is gone! Build a free one. " : "You are routed: your new Core is free. ") : game.touch ? `A free Core in ${bank.routed} s. ` : `You are routed: a free Core in ${bank.routed} s. `) : "";
     if (mode?.k === "place") {
       const def = BUILDINGS[mode.kind];
+      if (game.touch) return { tiles: [building(mode.kind, { on: true, off: false }), back()], status: lastHint?.includes("bad") ? plain(lastHint) : `${def.label}: tap where it goes` };
       return { tiles: [building(mode.kind, { on: true, off: false }), back()], status: plain(lastHint) || `${def.label}: ${def.blurb}` };
     }
     if (mode?.k === "target") {
       const what = mode.what;
       const found = ORDER_KEYS.find(([, , k]) => k === what);
       const tiles = [found ? tile(`o:${what}`, found[1], found[3], what, { on: true }) : tile("rally", "R", "Rally point", "rally", { on: true }), back("Cancel")];
-      return { tiles, status: pendingText(mode).replace("click", game.touch ? "aim and tap Go" : "click") };
+      return { tiles, status: game.touch ? "Tap where to go" : pendingText(mode) };
     }
     if (mode?.k === "menu" && mode.page === "sel") {
       // ` again: the whole army; a kind's key: every one of that kind.
       const kinds = kindsOf();
       return {
         tiles: [tile("army", "`", "Whole army", "army", { sub: `${myUnits().length}` }), ...kinds.map(([kind, n]) => tile(`sel:${kind}`, SELECT_KEYS[kind] ?? "", `${UNITS[kind].label}s`, kind === "emp" ? "emp_unit" : kind, { sub: `${n}` })), back()],
-        status: kinds.length ? `Select: ${game.touch ? "tap Whole army, or a kind" : "` again for the whole army, or a kind's key (Shift adds)"}.` : "You have no army yet: a Foundry makes Troopers.",
+        status: game.touch ? (kinds.length ? null : "No army yet: build a Foundry") : kinds.length ? "Select: ` again for the whole army, or a kind's key (Shift adds)." : "You have no army yet: a Foundry makes Troopers.",
       };
     }
     if (mode?.k === "menu" && mode.page === "army") {
       const with_ = (general(slot)?.pids.length ?? 1) - 1;
       const serving = `You serve the ${ARMY_COLOR_NAMES[slot] ?? "grey"} army${with_ > 0 ? `, with ${with_} other general${with_ > 1 ? "s" : ""}` : ", alone"}. `;
-      return { tiles: [...armies(), back()], status: `${routed}${serving}Change army: press the number of the one to serve. One nobody serves begins afresh. An army you leave with nobody in it is gone in a minute, all of it.` };
+      return { tiles: [...armies(), back()], status: game.touch ? "Tap a colour to switch" : `${routed}${serving}Change army: press the number of the one to serve. One nobody serves begins afresh. An army you leave with nobody in it is gone in a minute, all of it.` };
     }
     if (mode?.k === "menu") {
       const page = mode.page as 0 | 1;
       const kinds = BUILDING_KINDS.filter((k) => !!BUILDINGS[k].advanced === (page === 1));
       return {
         tiles: [...kinds.map((k) => building(k)), tile(`menu:${page === 1 ? 0 : 1}`, "V", page === 1 ? "Basic" : "Advanced", page === 1 ? "less" : "more"), back()],
-        status: `${routed}Build${page === 1 ? ", advanced" : ""}: pick one, then ${game.touch ? "aim and tap Place" : "click where it goes"}.`,
+        status: game.touch ? routed || null : `${routed}Build${page === 1 ? ", advanced" : ""}: pick one, then click where it goes.`,
       };
     }
     if (selected.size > 0) {
@@ -782,9 +788,9 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
         if (u) counts.set(u.kind, (counts.get(u.kind) ?? 0) + 1);
       }
       const only = selected.size === 1 ? army.units.get([...selected][0]!) : undefined;
-      const status = only ? `${UNITS[only.kind].label} · ${only.hp}% · ${UNITS[only.kind].blurb}` : `${selected.size} selected: ${[...counts].map(([k, n]) => `${n} ${UNITS[k].label}`).join(", ")}`;
+      const status = game.touch ? (only ? UNITS[only.kind].label : `${selected.size} selected`) : only ? `${UNITS[only.kind].label} · ${only.hp}% · ${UNITS[only.kind].blurb}` : `${selected.size} selected: ${[...counts].map(([k, n]) => `${n} ${UNITS[k].label}`).join(", ")}`;
       const tiles = orders().map(([, key, k, label]) => tile(`o:${k}`, key, label, k));
-      tiles.push(tile("menu:0", "B", "Build", "build"), back("Deselect"));
+      tiles.push(tile("menu:0", "B", "Build", "build"), back(game.touch ? "Done" : "Deselect"));
       return { tiles, status, html: selectedPictures(counts, only) };
     }
     if (selectedBuildings.size > 0) {
@@ -799,13 +805,13 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
       const kinds = new Set(list.map((b) => b.kind));
       // The army is at its limit: said plainly wherever units are made, since their tiles are faded and nothing more can be ordered until there is room.
       const makes = [...kinds].some((k) => MAKES[k].length > 0);
-      const full = makes && bank.used >= bank.max ? (bank.max >= 200 ? ` · Your army is at its limit (${bank.used} / ${bank.max})` : ` · Supply is full (${bank.used} / ${bank.max}): build a Relay mast for 10 more (N, then R), or another Core for 12`) : "";
+      const full = makes && bank.used >= bank.max ? (game.touch ? " · Army full: build a Relay mast" : bank.max >= 200 ? ` · Your army is at its limit (${bank.used} / ${bank.max})` : ` · Supply is full (${bank.used} / ${bank.max}): build a Relay mast for 10 more (N, then R), or another Core for 12`) : "";
       const tiles: RowTile[] = [];
       for (const kind of kinds) {
         for (const unit of MAKES[kind]) {
           const u = UNITS[unit];
           const lacks = (u.needs ?? []).find((n) => !has(n));
-          tiles.push(tile(`make:${unit}`, u.key, u.label, unit === "emp" ? "emp_unit" : unit, { sub: lacks ? `needs ${BUILDINGS[lacks].label}` : bank.used + u.supply > bank.max ? "no supply" : cost(u.lithium, u.plasma), off: !!lacks || bank.l < u.lithium || bank.p < u.plasma || bank.used + u.supply > bank.max }));
+          tiles.push(tile(`make:${unit}`, u.key, u.label, unit === "emp" ? "emp_unit" : unit, { sub: lacks ? (game.touch ? "locked" : `needs ${BUILDINGS[lacks].label}`) : bank.used + u.supply > bank.max ? "no supply" : cost(u.lithium, u.plasma), off: !!lacks || bank.l < u.lithium || bank.p < u.plasma || bank.used + u.supply > bank.max }));
         }
         if (kind === "armory") {
           UPGRADES.forEach((up, i) => {
@@ -817,9 +823,12 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
       }
       // (A rally point for what makes fighting units: Haulers made at a Core go to work by themselves.)
       if ([...kinds].some((k) => MAKES[k].some((u) => u !== "hauler"))) tiles.push(tile("rally", kinds.has("armory") ? "Y" : "R", "Rally point", "rally"));
-      if ([...kinds].some((k) => MAKES[k].length > 0)) tiles.push(tile("cancel", "Q", "Cancel last", "cancel"));
+      if ([...kinds].some((k) => MAKES[k].length > 0)) {
+        // (Phones: only when there is something to call off.)
+        if (!game.touch || list.some((b) => b.q.length > 0)) tiles.push(tile("cancel", "Q", game.touch ? "Cancel" : "Cancel last", "cancel"));
+      }
       else if (first.r > 0) tiles.push(tile("cancel", "Q", "Cancel", "cancel"));
-      tiles.push(back("Deselect"));
+      tiles.push(back(game.touch ? "Done" : "Deselect"));
       const title = list.length > 1 ? `${list.length} ${def.label}s` : `${def.label} · ${first.h}%`;
       // What it is doing, as a line of pictures: the first with a bar that fills as it nears being done (units being
       // made, an upgrade being worked on, the building itself being printed).
@@ -849,9 +858,9 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
           `${UNITS[kindsQ[0]!].label} · ${left(first.ql)} s${kindsQ.length > 1 ? ` · ${kindsQ.length - 1} more after it` : ""}`,
         );
       }
-      return { tiles, status: `${title} · ${doing}${full}`, ...(html ? { html } : {}) };
+      return { tiles, status: game.touch && doing === def.blurb ? `${title}${full}` : `${title} · ${doing}${full}`, ...(html ? { html } : {}) };
     }
-    return { tiles: null, status: routed ? `${routed}${game.touch ? "Tap Build" : "Press B"} to put it down.` : null };
+    return { tiles: null, status: routed ? game.touch ? routed : `${routed}Press B to put it down.` : null };
   }
   /** The orders the selected units can be given: those on the row, and the only ones their keys mean. */
   function orders(): typeof ORDER_KEYS {
@@ -877,7 +886,7 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
       return;
     }
     const lines = game.touch
-      ? ["Aim at your Core and tap Select, then tap Hauler for more of them.", "Build opens the build menu: a Foundry makes Troopers. Buildings stand at once; units take a little time.", "Army picks every fighting unit; aim at the ground and tap Order to send them."]
+      ? ["Tap your base to make Haulers", "Tap Build to make a Foundry", "Tap Army, then tap where to go"]
       : ["Click your Core, then press H for more Haulers. ` (Select) picks your units; Esc has Change army.", "B opens the build menu: a Foundry makes Troopers. Buildings stand at once; units take a little time.", "Click a unit to select it (twice for all of its kind); right click sends them. Tab is the map."];
     lines.forEach((text, i) => setTimeout(() => panel.note(text, "info"), 1500 + i * 6500));
   }
@@ -897,7 +906,7 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
         start = msg.start ?? null;
         // No place here for them now: kept out, with why on the menu. Let in the moment there is one.
         // Without the Full Game there is no place here: kept out, with why on the menu.
-        game.shut(why === "visitor" ? { text: "Commanding an army in Mojave comes with the Full Game.", unlock: true } : null);
+        game.shut(why === "visitor" ? { text: game.env.card.closed ?? "", unlock: true } : null);
         // After saying who this is, the server sends everything afresh. The same army as before (the connection was
         // lost and found): what is drawn stays until then, so nothing blinks. Another army: nothing of the old is kept.
         if (was === slot && slot >= 0) army.refresh(now);
@@ -1216,17 +1225,54 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
   }
 
   panel.onButton = (id) => {
-    if (id === "t-select") {
+    if (id === "t-go") {
       onMouse(0, true, true);
       onMouse(0, false);
-    } else if (id === "t-order") {
-      onMouse(2, true);
-      onMouse(2, false);
     } else if (id === "t-army") act("army");
-    else if (id === "t-menu") act("menu:0");
     else if (id === "t-map") act("map");
     else act(id);
   };
+  // Phones: a tap on the little map opens it; on the big one, it sends whatever units are selected there (else turns to face it), and closes it.
+  panel.onMap = (at) => {
+    if (at && slot >= 0) {
+      if (selected.size > 0) order("move", [at.x, 0, at.z], false);
+      else faceSpot(at.x, at.z);
+    }
+    toggleMap();
+  };
+
+  /**
+   * Phones: a tap on the world. Something of this general's is selected; with
+   * units selected, they go there, or attack what was tapped; a building or
+   * an order waiting for a spot gets that one.
+   */
+  function tap(): boolean {
+    if (mapOn) return toggleMap(), true;
+    if (slot < 0) return false;
+    if (ring || mode?.k === "place" || mode?.k === "target") {
+      onMouse(0, true, true);
+      onMouse(0, false);
+      return true;
+    }
+    if (mode) return setMode(null), true;
+    tapping = true;
+    const p = pick();
+    tapping = false;
+    const aboard = p?.k === "unit" && mine(p.u.owner) && p.u.kind === "transport" && selected.size > 0 && !selected.has(p.u.id);
+    if (!aboard && clickOn(p)) {
+      painting = false;
+      return true;
+    }
+    if (selected.size > 0) {
+      tapping = true;
+      smartOrder();
+      tapping = false;
+      game.play("place");
+      return true;
+    }
+    if (selectedBuildings.size > 0) return deselect(), true;
+    return false;
+  }
 
   // ── Every frame ────────────────────────────────────────────────────────
 
@@ -1324,7 +1370,20 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
       lastHint = hint;
       cardDirty = true;
     }
-    panel.setTouch(mode?.k === "place" ? "Place" : mode?.k === "target" ? "Go" : mapOn ? "Face" : "Select", mode || mapOn ? (mapOn ? "Send" : "Cancel") : "Order");
+    if (game.touch)
+      panel.setTouch(
+        slot < 0
+          ? null
+          : mapOn
+            ? { id: "t-map", icon: '<path d="m11 11 18 18M29 11 11 29"/>', word: "Close" }
+            : mode?.k === "place"
+              ? { id: "t-go", icon: ICONS[mode.kind] ?? "", word: "Put here", go: true }
+              : mode?.k === "target"
+                ? { id: "t-go", icon: '<path d="m9 21 8 8 15-18"/>', word: "Here", go: true }
+                : game.hands() !== null
+                  ? null
+                  : { id: "t-army", icon: ICONS.army ?? "", word: "Army" },
+      );
 
     // Rally points of what is selected.
     for (const id of selectedBuildings) {
@@ -1395,6 +1454,7 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
 
   return {
     message: onMessage,
+    tap,
     joined() {
       // Joined again (a dropped connection, or the room restarted): the server sends everything afresh. What is drawn
       // stays until it has, so the war does not blink out and in; what is selected stays selected.

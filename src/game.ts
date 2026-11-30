@@ -64,7 +64,7 @@ import { checkRange, hitPoints, launchPoint, maxRange, openAirTarget, rangeTo, t
 import { Graphics } from "./render/graphics";
 import { ResolutionGovernor } from "./render/resolution";
 import { SoldierView } from "./render/soldierView";
-import { clock, Hud, showStats, type HotbarItem } from "./ui/hud";
+import { clock, Hud, pictureOf, showStats, type HotbarItem } from "./ui/hud";
 
 type Tool = PieceType | "remove";
 /** The tools every world has. A world may add its own after them (WorldPage.tools). */
@@ -196,6 +196,8 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
   /** Siege (hidden for now) is played alone: the build is local and nothing is sent or received. */
   let solo = false;
   let placedCount = 0;
+  /** How far the view has been turned this session, radians (for the first-game tips). */
+  let turnedTotal = 0;
   /** Kinds of piece placed this session, and pieces placed in all (for the first-game tips). */
   const placedKinds = new Set<string>();
   let placedTotal = 0;
@@ -375,7 +377,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     hud.select(-1);
     ghost.hide();
     aimSpec = null;
-    hud.toast("Building off: press a piece key to build");
+    hud.toast(touch ? "Pick a piece to build" : "Building off: press a piece key to build");
     sfx.select();
   }
 
@@ -434,7 +436,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       what.innerHTML = `<b>${seatsTaken()}</b>`;
       button.innerHTML = `Use it here<kbd class="desk">U</kbd>`;
     } else {
-      what.innerHTML = `<b>Visiting ${saidName(env)}</b> · building here comes with the Full Game`;
+      what.innerHTML = touch ? "<b>Just visiting</b>" : `<b>Visiting ${saidName(env)}</b> · building here comes with the Full Game`;
       button.innerHTML = inApp ? "Unlock" : `Unlock · ${PRICE}<kbd class="desk">U</kbd>`;
     }
   }
@@ -444,7 +446,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     builder = on;
     document.body.classList.toggle("visiting", !on);
     const play = document.getElementById("play-free") as HTMLButtonElement;
-    if (!play.disabled) play.textContent = on ? "Start building" : `Visit ${saidName(env)}`;
+    if (!play.disabled) play.textContent = on ? hud.playWord : `Visit ${saidName(env)}`;
     if (!on) {
       finishEdit(false);
       toolIndex = -1;
@@ -473,7 +475,6 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     const mine = env.materials[chosen], shown = env.materials[used];
     const note = used === chosen ? reachOf(env, chosen) : `${mine.label} only to storey ${mine.maxLevel + 1}`;
     hud.setMaterial(shown.label, shown.color, "T", note);
-    touch?.setMaterial(shown.label, `rgb(${shown.color.map((c) => Math.round(c * 255)).join(", ")})`);
   }
 
   function cycleMaterial(): void {
@@ -983,7 +984,8 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     const moving = {
       strafe: on ? clamp(key("ArrowRight", "KeyD") - key("ArrowLeft", "KeyA") + input.axis.x) : 0,
       forward: on ? clamp(key("ArrowUp", "KeyW") - key("ArrowDown", "KeyS") + input.axis.y) : 0,
-      run: on && (input.isDown("ShiftLeft") || input.isDown("ShiftRight") || input.axis.run),
+      // (Not by pushing the stick all the way, when running is something else here: down, in a helicopter.)
+      run: on && (input.isDown("ShiftLeft") || input.isDown("ShiftRight") || (input.axis.run && !feature?.thumbs?.()?.down)),
       jump: on && input.isDown("Space"),
       yaw: rig.yaw,
     };
@@ -1025,7 +1027,10 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
   }
 
   const ray = new PhysicsRaycastResult();
+  const rayFrom = new Vector3();
   const rayEnd = new Vector3();
+  /** While a tap on the world is being answered (phones): the line through the spot tapped, in place of the crosshair's. */
+  let pointing: { from: Vec; dir: Vec } | null = null;
 
   /** How steeply the ground under the builder rises in the direction they face (for ramp rushing). */
   function groundSlope(): number {
@@ -1191,7 +1196,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     pingTimer = window.setTimeout(() => button.classList.remove("ping"), 2800);
     if (input.locked && localStorage.getItem("snapfort.replyHint") !== "seen") {
       localStorage.setItem("snapfort.replyHint", "seen");
-      hud.toast(touch ? "Someone's talking: tap the chat button to reply" : "Someone's talking: press Enter to reply", 4000);
+      hud.toast(touch ? "New message!" : "Someone's talking: press Enter to reply", 4000);
     }
   }
   chat.onSend = (text, to) => {
@@ -1211,14 +1216,16 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
    */
   function aimPoint(range: number, piecesOnly = false): Vec | null {
     if (crewOn) return piecesOnly || targetOpen ? null : target;
-    rig.pivot.addToRef(rig.forward.scale(range), rayEnd);
-    physics.raycastToRef(rig.pivot, rayEnd, ray, IGNORE_BUILDER);
+    const [ox, oy, oz] = pointing?.from ?? [rig.pivot.x, rig.pivot.y, rig.pivot.z];
+    const [dx, dy, dz] = pointing?.dir ?? [rig.forward.x, rig.forward.y, rig.forward.z];
+    rayFrom.set(ox, oy, oz);
+    rayEnd.set(ox + dx * range, oy + dy * range, oz + dz * range);
+    physics.raycastToRef(rayFrom, rayEnd, ray, IGNORE_BUILDER);
     if (ray.hasHit && (!piecesOnly || view.pieceIdOf(ray.body) !== undefined)) return [ray.hitPointWorld.x, ray.hitPointWorld.y, ray.hitPointWorld.z];
     if (piecesOnly) return null;
-    const f = rig.forward;
-    if (f.y < -0.01) {
-      const t = -rig.pivot.y / f.y;
-      if (t <= range) return [rig.pivot.x + f.x * t, 0, rig.pivot.z + f.z * t];
+    if (dy < -0.01) {
+      const t = -oy / dy;
+      if (t <= range) return [ox + dx * t, 0, oz + dz * t];
     }
     return null;
   }
@@ -1591,6 +1598,10 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
   }
 
   /** Keeps the trebuchet panel and the get-on hint up to date. */
+  /** What the button for getting on something says (phones), when there is something to get on. */
+  let boardable: string | null = null;
+  /** On a siege engine: it would fire now. */
+  let canFire = false;
   function updateCrewHud(now: number): void {
     const t = crewOn ? state.get(crewOn) : undefined;
     // Off it somehow (thrown, or its floor gave way): let go of it.
@@ -1602,6 +1613,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
         return;
       }
     }
+    boardable = null;
     if (t) {
       hud.setHint(null);
       const reload = Math.max(0, (readyAt - now) / 1000);
@@ -1611,7 +1623,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       else {
         const d = Math.round(rangeTo(t, target));
         const range = checkRange(t, target, env);
-        const ready = `ready: ${touch ? "tap Fire" : "click to fire"}`;
+        const ready = touch ? "ready!" : "ready: click to fire";
         if (targetOpen) status = range !== "ok" ? { text: "Open air: aim lower to fire", ok: false } : reload > 0 ? { text: `Open air · reloading ${reload.toFixed(1)} s`, ok: false } : { text: `Open air · ${ready}`, ok: true };
         else if (range === "near") status = { text: `Target ${d} m: too close (min ${env.siege.minRange} m)`, ok: false };
         else if (range === "far") status = { text: `Target ${d} m: out of range (max ${Math.round(maxRange(t, env))} m)`, ok: false };
@@ -1620,6 +1632,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       }
       // Zoom as a magnification: how much bigger things look than without the scope.
       const magnify = Math.tan(SCOPE_ZOOMS[0] / 2) / Math.tan(SCOPE_ZOOMS[rig.zoom]! / 2);
+      canFire = !!target && reload <= 0 && status.ok;
       hud.setCrew({ ...status, zoom: `${magnify < 1.05 ? 1 : magnify.toFixed(1)}×` });
       return;
     }
@@ -1629,11 +1642,66 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     // Nothing of the shared kind to get on: something of the world's own, perhaps.
     const own = !near && input.locked && !solo && !player.knockedDown ? (feature?.prompt?.() ?? null) : null;
     // Touch: a Get on button instead of the key hint.
-    touch?.setBoard((!!near && !busy) || !!own, own?.button);
+    boardable = own?.button ? own.button : near && !busy ? "Get on" : null;
     if (own) return hud.setHint(touch ? null : own.text);
     if (!near) return hud.setHint(null);
     if (touch && !busy) return hud.setHint(null);
     hud.setHint(busy ? `Someone is on this ${engineName}` : `<kbd>H</kbd> get on the ${engineName}`);
+  }
+
+  /** What the crosshair is on can have doors and windows cut in it, by this builder. */
+  function cuttable(): boolean {
+    const piece = aimPieceId ? state.get(aimPieceId) : undefined;
+    return !!piece && builder && !!editGrid(piece.type) && !feature?.keeps?.(piece);
+  }
+  /** Phones: what the thumbs can do now. */
+  function showTouch(): void {
+    if (!touch) return;
+    // Riding something of the world's own (which says what the thumbs have), not only busy with it (a world's own menu).
+    const thumbs = !crewOn && feature?.busy?.() ? (feature.thumbs?.() ?? null) : null;
+    const tool = toolIndex < 0 ? null : TOOLS[toolIndex]!;
+    const item = items[toolIndex];
+    touch.show({
+      mode: crewOn ? "crew" : editing ? "edit" : thumbs ? "ride" : "build",
+      action: tool === null || !item || player.knockedDown ? null : { icon: pictureOf(item), word: tool === "remove" ? "Remove" : "Build", kind: tool === "remove" ? "remove" : "build" },
+      undo: builder && history.canUndo,
+      redo: builder && history.canRedo,
+      cut: tool !== "remove" && cuttable(),
+      turn: tool === "ramp",
+      company: remotes.list().length > 0,
+      board: boardable,
+      ready: canFire,
+      thumbs,
+    });
+  }
+  /** Phones: a quick tap on the world. Cutting, it is on the tile to cut; else it may be for something of the world's own. */
+  function tapWorld(x: number, y: number): void {
+    if (!input.locked || input.typing || outdated || crewOn) return;
+    sfx.unlock();
+    // The line from the camera through the spot tapped.
+    const eye = rig.camera.globalPosition, f = rig.forward;
+    const right = new Vector3(Math.cos(rig.yaw), 0, -Math.sin(rig.yaw)), up = Vector3.Cross(f, right);
+    const tall = Math.tan(rig.camera.fov / 2), wide = (tall * canvas.clientWidth) / Math.max(1, canvas.clientHeight);
+    const across = ((x / canvas.clientWidth) * 2 - 1) * wide, high = (1 - (y / canvas.clientHeight) * 2) * tall;
+    const line = new Vector3(f.x + right.x * across + up.x * high, f.y + right.y * across + up.y * high, f.z + right.z * across + up.z * high).normalize();
+    const from: Vec = [eye.x, eye.y, eye.z], dir: Vec = [line.x, line.y, line.z];
+    if (editing) {
+      const piece = state.get(editing.id);
+      // (From the camera, which is behind the builder: that much further.)
+      const back = Vector3.Distance(rig.camera.globalPosition, rig.pivot);
+      const tile = piece ? editTileAt(piece, ...from, ...dir, EDIT_REACH + back) : -1;
+      if (tile < 0) return;
+      editing.cut ^= 1 << tile;
+      sfx.select();
+      return;
+    }
+    if (!feature?.tap || player.knockedDown) return;
+    pointing = { from, dir };
+    try {
+      feature.tap();
+    } finally {
+      pointing = null;
+    }
   }
 
   if (input.touch) {
@@ -1653,7 +1721,10 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       settings: () => input.unlock(),
       chat: () => chat.open(),
       ping: () => ping(),
+      tap: tapWorld,
     });
+    // The material: the last tile on the row.
+    hud.addMaterialTile(() => input.onKey("KeyT", keyEvent));
   }
   // The Full Game: a saved key goes with joining; buying or typing one in sends it at once.
   const store = new Store();
@@ -1732,7 +1803,9 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     resolution.update(engine.getDeltaTime() / 1000);
     const dt = Math.min(0.05, engine.getDeltaTime() / 1000);
     const [dx, dy] = input.takeLook();
+    const turnedFrom = rig.yaw;
     if (!((dx !== 0 || dy !== 0) && feature?.look?.(dx, dy))) rig.look(dx, dy);
+    turnedTotal += Math.abs(rig.yaw - turnedFrom);
     rig.update(player.position, dt);
     player.animate(dt, rig.yaw);
     world.update(dt);
@@ -1772,16 +1845,16 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     }
     remotes.update(dt, now, rig.camera.globalPosition, rig.camera.fov);
     showMaterial();
-    if (touch) touch.mode = crewOn ? "crew" : editing ? "edit" : "build";
     trebuchets.update(dt);
     debris.update(dt);
     chat.update(now, here());
     tips.update(
-      { moved: Math.hypot(player.position.x - tipStart.x, player.position.z - tipStart.z), placed: placedTotal, kinds: placedKinds, chatted },
+      { moved: Math.hypot(player.position.x - tipStart.x, player.position.z - tipStart.z), turned: turnedTotal, placed: placedTotal, kinds: placedKinds, chatted },
       input.locked && builder && !crewOn && !siege.captured && !page.ownTips,
       now,
     );
     updateCrewHud(now);
+    showTouch();
     view.flush();
 
     // Now and then, make sure the picture is drawn at the canvas's real size (see fitCanvas).
@@ -1857,7 +1930,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       },
       held: (code) => input.isDown(code),
       playing: () => input.locked && !input.typing && !outdated,
-      sight: () => ({ from: [rig.pivot.x, rig.pivot.y, rig.pivot.z], dir: [rig.forward.x, rig.forward.y, rig.forward.z] }),
+      sight: () => (pointing ? { from: pointing.from, dir: pointing.dir } : { from: [rig.pivot.x, rig.pivot.y, rig.pivot.z], dir: [rig.forward.x, rig.forward.y, rig.forward.z] }),
       conceal: (id, hidden) => remotes.conceal(id, hidden),
       others: () => remotes.list().map((p) => ({ id: p.id, name: p.name, color: p.color, position: remotes.positionOf(p.id) })),
       me: () => ({ name: identity.name, color: identity.color }),

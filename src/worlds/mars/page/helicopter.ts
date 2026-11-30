@@ -312,7 +312,8 @@ export function startHelicopters(game: PageGame): HelicopterFeature {
           told = now;
           send({ k: "heli-fly", pose: h.pose, charge: h.charge });
         }
-        game.panel(`<b>Helicopter</b> · battery ${percent(h.charge)} · ${Math.round(Math.max(0, h.pose[1]))} m up<small>${!power ? `<span class="bad">Battery flat</span> · it fills on the ground` : `Flies as high as ${Math.round(ceiling)} m and for ${Math.round(enduranceIn(air))} s in this air · <kbd>Space</kbd> up · <kbd>Shift</kbd> down`}</small>`);
+        if (game.touch) game.panel(power ? `<b>${Math.round(Math.max(0, h.pose[1]))} m up · battery ${percent(h.charge)}</b>` : `<b class="bad">Battery flat: land to charge</b>`);
+        else game.panel(`<b>Helicopter</b> · battery ${percent(h.charge)} · ${Math.round(Math.max(0, h.pose[1]))} m up<small>${!power ? `<span class="bad">Battery flat</span> · it fills on the ground` : `Flies as high as ${Math.round(ceiling)} m and for ${Math.round(enduranceIn(air))} s in this air · <kbd>Space</kbd> up · <kbd>Shift</kbd> down`}</small>`);
       }
       const sit = seatOf(h.pose, seat);
       game.ride(game.myId(), sit);
@@ -409,6 +410,11 @@ export function startHelicopters(game: PageGame): HelicopterFeature {
 
     busy() {
       return mine !== null;
+    },
+
+    /** On phones: up and down, for the pilot. */
+    thumbs() {
+      return seat === 0 ? { up: "Up", down: "Down" } : {};
     },
   };
   return feature;

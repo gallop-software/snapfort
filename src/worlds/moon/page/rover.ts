@@ -442,6 +442,9 @@ export function startRovers(game: PageGame): WorldFeature & { rovers: Map<number
     busy() {
       return mine !== null;
     },
+
+    /** On phones: the stick drives, and there is nothing else to press. */
+    thumbs: () => ({}),
   };
 
   /** The rover within reach of the player, nearest first. */

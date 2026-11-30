@@ -29,6 +29,7 @@ export const world: Environment = {
   card: {
     blurb: "Be the general: mine, build an army and command it from the ground. Up to eight armies, one desert.",
     picture: "https://cdn.snapfort.io/worlds/mojave.jpg",
+    closed: "Commanding an army in Mojave comes with the Full Game.",
     perks: ["Mine lithium and plasma, build an army", "Tanks, drones, artillery and Titans", "Up to eight generals: choose your colour, team up or go it alone"],
   },
 

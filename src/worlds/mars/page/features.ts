@@ -21,6 +21,7 @@ export function together(...parts: WorldFeature[]): WorldFeature {
     },
     busy: () => parts.some((p) => p.busy?.() === true),
     act: () => parts.forEach((p) => p.busy?.() && p.act?.()),
+    thumbs: () => parts.find((p) => p.busy?.())?.thumbs?.() ?? null,
     aimTool: (id) => parts.forEach((p) => p.aimTool?.(id)),
     useTool: (id) => parts.forEach((p) => p.useTool?.(id)),
     blocks: (spec) => parts.some((p) => p.blocks?.(spec) === true),

@@ -111,6 +111,9 @@ export function startWings(game: PageGame): WingsFeature {
     /** Hands busy while flying: no building in the air. */
     busy: () => flying !== null,
 
+    /** On phones: a button that flaps (where the air is thick enough to). */
+    thumbs: () => (sky.air >= WINGS.flapFrom ? { up: "Flap" } : {}),
+
     /** On phones the button spreads them; with keys it is the jump key. */
     board(): boolean {
       return !flying && sky.air >= WINGS.least && open();

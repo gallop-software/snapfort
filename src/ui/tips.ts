@@ -5,6 +5,8 @@ const KEY = "snapfort.tips";
 export interface TipProgress {
   /** Metres walked since starting. */
   moved: number;
+  /** How far the view has been turned since starting, in radians. */
+  turned: number;
   /** Pieces placed since starting. */
   placed: number;
   /** Kinds of piece placed (wall, floor, ramp, roof, trebuchet). */
@@ -14,43 +16,48 @@ export interface TipProgress {
 }
 
 interface Step {
-  desk: string;
-  touch: string;
+  /** What it says (HTML). */
+  say: string;
+  /** Phones: the control it is about, which glows, with the words beside it. */
+  at?: "joy" | "look" | "place" | "row";
   /** Done once this is true (`at` is the progress when the step was first shown). */
   done(now: TipProgress, at: TipProgress, shownFor: number): boolean;
 }
 
-const STEPS: Step[] = [
+const DESK: Step[] = [
   {
-    desk: "Move with <kbd>W A S D</kbd> and look around with the mouse",
-    touch: "<b>Left thumb</b> moves · <b>right thumb</b> looks around",
+    say: "Move with <kbd>W A S D</kbd> and look around with the mouse",
     done: (now) => now.moved > 4,
   },
   {
-    desk: "<kbd>Click</kbd> to place a wall where the crosshair points",
-    touch: "Tap <b>Place</b> to build a wall where the crosshair points",
+    say: "<kbd>Click</kbd> to place a wall where the crosshair points",
     done: (now, at) => now.placed > at.placed,
   },
   {
-    desk: "Other pieces: <kbd>F</kbd> floor · <kbd>X</kbd> ramp · <kbd>C</kbd> roof",
-    touch: "Pick other pieces from the <b>bar at the top</b>",
+    say: "Other pieces: <kbd>F</kbd> floor · <kbd>X</kbd> ramp · <kbd>C</kbd> roof",
     done: (now) => [...now.kinds].some((k) => k !== "wall"),
   },
   {
-    desk: "<b>Hold</b> the mouse button to keep placing, and build up!",
-    touch: "<b>Hold</b> Place to keep placing, and build up!",
+    say: "<b>Hold</b> the mouse button to keep placing, and build up!",
     done: (now, at) => now.placed >= at.placed + 4,
   },
   {
-    desk: "Pieces need support: knock out the bottom and what's above falls",
-    touch: "Pieces need support: knock out the bottom and what's above falls",
+    say: "Pieces need support: knock out the bottom and what's above falls",
     done: (_now, _at, shownFor) => shownFor > 7000,
   },
   {
-    desk: "Press <kbd>Enter</kbd> to chat with other builders",
-    touch: "Tap the <b>chat button</b> (top right) to talk to other builders",
+    say: "Press <kbd>Enter</kbd> to chat with other builders",
     done: (now, _at, shownFor) => now.chatted || shownFor > 9000,
   },
+];
+
+/** Phones: each points at the control it is about, in a few words a child can read. */
+const TOUCH: Step[] = [
+  { at: "joy", say: "Drag to walk", done: (now) => now.moved > 4 },
+  { at: "look", say: "Drag to look around", done: (now, at) => now.turned > at.turned + 0.8 },
+  { at: "place", say: "Tap to build!", done: (now, at) => now.placed > at.placed },
+  { at: "row", say: "Try another piece", done: (now) => [...now.kinds].some((k) => k !== "wall") },
+  { at: "place", say: "Hold to keep building", done: (now, at) => now.placed >= at.placed + 4 },
 ];
 
 /**
@@ -61,13 +68,15 @@ const STEPS: Step[] = [
  */
 export class Tips {
   private readonly el = document.getElementById("tip")!;
+  private readonly steps: readonly Step[];
   private step: number;
   private at: TipProgress | null = null;
   private shownAt = 0;
   private shown = "";
 
-  constructor(private readonly touch: boolean) {
-    this.step = localStorage.getItem(KEY) === "done" ? STEPS.length : 0;
+  constructor(touch: boolean) {
+    this.steps = touch ? TOUCH : DESK;
+    this.step = localStorage.getItem(KEY) === "done" ? this.steps.length : 0;
     this.el.addEventListener("click", (e) => {
       if ((e.target as HTMLElement).closest(".tip-skip")) this.finish();
     });
@@ -75,7 +84,7 @@ export class Tips {
 
   /** Moves the tips along; `active` false (menu open, visiting, on a trebuchet) hides them for now. */
   update(progress: TipProgress, active: boolean, now: number): void {
-    const step = STEPS[this.step];
+    const step = this.steps[this.step];
     if (!step || !active) return this.paint("");
     if (!this.at) {
       this.at = { ...progress, kinds: new Set(progress.kinds) };
@@ -84,22 +93,25 @@ export class Tips {
     if (step.done(progress, this.at, now - this.shownAt)) {
       this.step++;
       this.at = null;
-      if (this.step >= STEPS.length) this.finish();
+      if (this.step >= this.steps.length) this.finish();
       return;
     }
-    this.paint(`<span class="tip-n">${this.step + 1}/${STEPS.length}</span><span class="tip-text">${this.touch ? step.touch : step.desk}</span><button type="button" class="tip-skip" aria-label="Hide tips">✕</button>`);
+    this.paint(`<span class="tip-n">${this.step + 1}/${this.steps.length}</span><span class="tip-text">${step.say}</span><button type="button" class="tip-skip" aria-label="Hide tips">✕</button>`, step.at);
   }
 
   /** No more tips in this browser. */
   finish(): void {
-    this.step = STEPS.length;
+    this.step = this.steps.length;
     localStorage.setItem(KEY, "done");
     this.paint("");
   }
 
-  private paint(html: string): void {
+  private paint(html: string, at?: Step["at"]): void {
     if (html === this.shown) return;
     this.shown = html;
+    // (The stylesheet makes that control glow, and puts the words by it.)
+    if (html && at) document.body.dataset.tip = at;
+    else delete document.body.dataset.tip;
     this.el.hidden = !html;
     if (html) this.el.innerHTML = html;
   }

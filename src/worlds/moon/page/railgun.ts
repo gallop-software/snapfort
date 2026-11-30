@@ -55,6 +55,9 @@ import { EDGE } from "../space";
  * rider fly themselves down on their rockets.
  */
 
+/** What the Launch button shows on phones. */
+const LAUNCH_ICON = '<path d="M20 4c5 5 7 10 7 17v5H13v-5C13 14 15 9 20 4Z"/><path d="M13 20l-6 8 6-2M27 20l6 8-6-2M17 31v5M23 31v5"/><circle cx="20" cy="16" r="3"/>';
+
 export const RAILGUN_TOOL: WorldTool = {
   id: "railgun",
   label: "Railgun",
@@ -449,7 +452,7 @@ export function startRailguns(game: PageGame): WorldFeature & { guns: Map<number
     }
     f.at.set(x, y, z);
     game.player.fly(x, y, z);
-    game.panel(`<b>Rockets · ${Math.round(y - HALF - ground)} m up</b><small>${game.touch ? "Stick to steer · Jump slows the fall" : "<kbd>Arrows</kbd> steer · <kbd>Space</kbd> slow the fall"}</small>`);
+    game.panel(`<b>Rockets · ${Math.round(y - HALF - ground)} m up</b>${game.touch ? "" : "<small><kbd>Arrows</kbd> steer · <kbd>Space</kbd> slow the fall</small>"}`);
   }
 
   const feature = {
@@ -599,7 +602,7 @@ export function startRailguns(game: PageGame): WorldFeature & { guns: Map<number
           // (Unless the flight never came: then they are still by the gun, on the ground.)
           if (p.y > 30) {
             flying = { at: new Vector3(p.x, p.y, p.z), v: new Vector3(0, -RAILGUN.sink, 0) };
-            game.toast(game.touch ? "Your rockets: steer with the stick, land anywhere" : "Your rockets: steer with the arrow keys, land anywhere", 5000);
+            game.toast(game.touch ? "Steer down and land!" : "Your rockets: steer with the arrow keys, land anywhere", 5000);
           }
         }
       }
@@ -612,7 +615,7 @@ export function startRailguns(game: PageGame): WorldFeature & { guns: Map<number
         showNeeds([]);
         preview = null;
         const s = seated !== null ? guns.get(seated) : nearCapsule();
-        if (!flying) game.panel(s && rideAt === 0 ? statusOf(s.gun) + (seated !== null && operational(game.build, s.gun) && charging(s.gun) === 0 ? `<small>${game.touch ? "Tap Place" : "Click"} to launch</small>` : "") : null);
+        if (!flying) game.panel(s && rideAt === 0 ? statusOf(s.gun) + (seated !== null && operational(game.build, s.gun) && charging(s.gun) === 0 ? (game.touch ? "" : `<small>Click to launch</small>`) : "") : null);
       }
       aimed = false;
       if (asked && now - asked > 2500) asked = 0;
@@ -654,6 +657,13 @@ export function startRailguns(game: PageGame): WorldFeature & { guns: Map<number
 
     busy() {
       return seated !== null || flying !== null;
+    },
+
+    /** On phones: Launch once it is charged; flying down, a button that slows the fall. */
+    thumbs() {
+      if (flying) return { up: "Slow" };
+      const s = seated === null ? undefined : guns.get(seated);
+      return s && rideAt === 0 && operational(game.build, s.gun) && charging(s.gun) === 0 ? { act: { icon: LAUNCH_ICON, word: "Launch" } } : {};
     },
 
     /** In the capsule, a click fires it. */
@@ -709,9 +719,9 @@ export function startRailguns(game: PageGame): WorldFeature & { guns: Map<number
         showNeeds(lacking);
         const up = (lacking[0]?.y ?? 0) - 0;
         const high = up <= 0 ? "" : up === 1 ? "one storey up" : up === 2 ? "two storeys up" : up === 3 ? "three storeys up" : `${up} storeys up`;
-        const reason = { have: "", join: `put on ${joinsOf(pick).filter((n) => n < pick).map((n) => `${n} · ${nameOf(n)}`).join(" or ")} first`, under: `needs a floor ${high || "under it"} at the yellow mark: build walls up to it, and a floor on top`, crowded: "something is built where it goes: remove it first", room: "", far: outOfReach(partSpace(s.gun, pick), [p.x, p.y, p.z], RAILGUN.placeReach) }[why ?? "have"];
+        const reason = { have: "", join: `put on ${joinsOf(pick).filter((n) => n < pick).map((n) => `${n} · ${nameOf(n)}`).join(" or ")} first`, under: `needs a floor ${high || "under it"} at the yellow mark: build walls up to it, and a floor on top`, crowded: "something is built where it goes: remove it first", room: "", far: game.touch ? "come closer" : outOfReach(partSpace(s.gun, pick), [p.x, p.y, p.z], RAILGUN.placeReach) }[why ?? "have"];
         preview = { gun: s.gun.id, part: pick, ok: why === null, why: `${pick} · ${nameOf(pick)}: ${reason}` };
-        game.panel(`${statusOf(s.gun)}<small>${why ? `<span class="bad">${pick} · ${nameOf(pick)}: ${reason}</span>` : `<span class="ok">${pick} · ${nameOf(pick)}</span> · ${game.touch ? "tap Place" : "click"} to put it on`}</small>`);
+        game.panel(`${statusOf(s.gun)}<small>${why ? `<span class="bad">${game.touch ? "" : `${pick} · `}${nameOf(pick)}: ${reason}</span>` : `<span class="ok">${game.touch ? `Next: ${nameOf(pick)}` : `${pick} · ${nameOf(pick)}</span> · click to put it on<span>`}</span>`}</small>`);
       } else if (s) {
         preview = null;
         showNeeds([]);
@@ -727,7 +737,7 @@ export function startRailguns(game: PageGame): WorldFeature & { guns: Map<number
         for (let n = 2; n <= PARTS; n++) draw(base, n, ghosts.plan);
         draw(base, 1, problem ? ghosts.bad : ghosts.ok);
         preview = { gun: null, part: 1, ok: problem === null, why: problem ?? "", base };
-        game.panel(`<b>New rail gun</b><small>${problem ? `<span class="bad">${problem}</span>` : `<span class="ok">1 · Base</span> · ${game.touch ? "tap Place" : "click"} to start it here, pointing this way`}</small>`);
+        game.panel(`<b>New rail gun</b><small>${problem ? `<span class="bad">${problem}</span>` : `<span class="ok">${game.touch ? "Tap Build to start here" : "1 · Base</span> · click to start it here, pointing this way<span>"}</span>`}</small>`);
       }
       for (let i = used; i < planMeshes.length; i++) planMeshes[i]!.setEnabled(false);
     },

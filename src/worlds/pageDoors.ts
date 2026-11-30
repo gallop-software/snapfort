@@ -90,6 +90,16 @@ export interface RowTile {
   on?: boolean;
 }
 
+/** Phones and tablets: what the thumbs have besides the stick and looking around, while riding something of the world's own. */
+export interface Thumbs {
+  /** The big button (it does what a click does: `act`): its picture (the inside of a 40 by 40 SVG) and one word. */
+  act?: { icon: string; word: string };
+  /** The button held for what the jump key does here, in one word ("Up"). */
+  up?: string;
+  /** The button held for what the run key does here, in one word ("Down"). With it, pushing the stick all the way is not running. */
+  down?: string;
+}
+
 /** The running game, as a world's own page code sees it. */
 export interface PageGame {
   scene: Scene;
@@ -225,6 +235,14 @@ export interface WorldFeature {
   busy?(): boolean;
   /** While busy, the player clicked (or tapped the main button). */
   act?(): void;
+  /** Phones and tablets: riding something (while busy), the buttons the thumbs have ({}: only the stick); building has none of its own then. Null: not riding. Asked every frame. */
+  thumbs?(): Thumbs | null;
+  /**
+   * Phones and tablets: a quick tap on the world itself. While this is asked,
+   * `PageGame.sight` and `PageGame.aim` answer for the spot tapped, not the
+   * crosshair. Return true when the world did something with it.
+   */
+  tap?(): boolean;
   /** One of this world's tools is picked, and the player is playing: called every frame, to show where it would go. */
   aimTool?(id: string): void;
   /** One of this world's tools is picked, and the player clicked. */

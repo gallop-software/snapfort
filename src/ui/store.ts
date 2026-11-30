@@ -6,6 +6,8 @@ import { inApp, site } from "../net/site";
 
 /** Where the key is kept in this browser. */
 const KEY = "snapfort.key";
+/** Where this browser keeps its key. */
+export const STORE_KEY = KEY;
 /** Set by visiting with ?testpay: shows the Unlock button while Stripe is still in test mode. */
 const TESTPAY = "snapfort.testpay";
 /** What one seat (one player) costs, in dollars. */
@@ -40,6 +42,9 @@ export class Store {
   private title: string | null = null;
   /** The server can sell (Stripe set up), and with real money or not. */
   private ready = false;
+  /** The server has said whether it sells, and whether the key saved here is good. Until then, what is likely is shown: it sells, and the key is. */
+  private asked = false;
+  private checked = false;
   private live = false;
   private readonly testpay: boolean;
   /** Called when ownership changes (bought, or a key typed in). */
@@ -129,6 +134,7 @@ export class Store {
     } catch {
       // Offline or an old server: no buying for now.
     }
+    this.asked = true;
     const params = new URLSearchParams(location.search);
     const paid = params.get("paid");
     // A link from an email opened in a tab already showing SnapFort only changes the part after
@@ -154,6 +160,7 @@ export class Store {
       const remembered = await this.checkCookie();
       if (remembered) this.own(remembered.key, remembered.seats);
     }
+    this.checked = true;
     this.render();
   }
 
@@ -426,20 +433,22 @@ export class Store {
 
   /** Shows owned (with the key), Unlock, or "opens soon". */
   render(): void {
-    document.getElementById("store-owned")!.hidden = !this.owned;
-    document.getElementById("store-buy")!.hidden = this.owned || !this.canBuy;
-    document.getElementById("store-soon")!.hidden = this.owned || this.canBuy;
+    const owned = this.owned || (!this.checked && !!this.key);
+    const sells = this.canBuy || (!inApp && !this.asked);
+    document.getElementById("store-owned")!.hidden = !owned;
+    document.getElementById("store-buy")!.hidden = owned || !sells;
+    document.getElementById("store-soon")!.hidden = owned || sells;
     for (const button of document.querySelectorAll<HTMLElement>(".store-own-buy, .store-add-seats")) button.hidden = !this.canBuy;
     document.getElementById("store-key")!.textContent = this.key ?? "";
     const has = this.owned && this.seats > 0 ? seatsText(this.seats) : "";
     document.getElementById("store-seats")!.textContent = has;
     // (On phones the row beside the key has no room: the count goes with "Add seats", in the key box.)
     for (const button of document.querySelectorAll(".store-add-seats.phone-owned")) button.textContent = has ? `${has} · Add seats` : "Add seats";
-    document.body.classList.toggle("owned", this.owned);
+    document.body.classList.toggle("owned", owned);
     // In a paid world, its offer on the menu; and the buttons that buy: ready, or not open yet.
     const here = worldAtPath(location.pathname);
-    document.getElementById("paid-offer")!.hidden = this.owned || !here.paid;
-    const label = this.canBuy ? null : "Unlocks open soon";
+    document.getElementById("paid-offer")!.hidden = owned || !here.paid;
+    const label = sells ? null : "Unlocks open soon";
     const adding = this.adding && this.owned;
     const n = this.pick;
     const cost = `$${EACH * n}`;
@@ -447,7 +456,7 @@ export class Store {
     const offer = n === 1 ? `Unlock ${saidName(here)} · ${cost}` : `Unlock ${saidName(here)} for ${n} players · ${cost}`;
     for (const [id, text] of [["offer-buy", offer], ["unlock-buy", unlock]] as const) {
       const button = document.getElementById(id) as HTMLButtonElement;
-      button.disabled = !this.canBuy;
+      button.disabled = !sells;
       button.textContent = label ?? text;
     }
     // The unlock panel: how many players; or, adding to a key, how many more seats.

@@ -1,0 +1,342 @@
+/*
+ * Phones and tablets (body.touch). Made for children's hands and eyes:
+ * pictures before words, nothing to tap smaller than 38 px (but the colours), no writing
+ * smaller than 10.5 px, and only what can be used now on the screen.
+ * Computers never see any of this.
+ */
+
+body.touch {
+  /* Everything's size: bigger on tablets, a little smaller on the shortest phones. */
+  --u: 1;
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  /* (The notch may be on either side: both keep clear of it.) */
+  --sar: env(safe-area-inset-right, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --r: calc(var(--sar) + 14px);
+  --l: calc(var(--sal) + 14px);
+  --t: calc(var(--sat) + 10px);
+  --b: calc(max(var(--sab), 10px) + 4px);
+  --glass: rgba(24, 33, 46, 0.55);
+}
+@media (max-height: 340px) { body.touch { --u: 0.9; } }
+@media (min-height: 600px) { body.touch { --u: 1.3; } }
+
+body.touch .mobile { display: revert; }
+body.touch .desk, body.touch .keys, body.touch #material, body.touch .slot .key { display: none; }
+body.touch svg.line, body.touch #joy-rest svg { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* No page zooming, scrolling, bouncing, text selection or long-press menus while playing. */
+body.touch { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+/* Pans only (menus still scroll): no pinch or double-tap zoom anywhere. */
+body.touch, body.touch * { touch-action: pan-x pan-y; }
+body.touch canvas, body.touch button, body.touch #hud, body.touch #hud * { touch-action: none; }
+
+/* ───────────── The thumbs ───────────── */
+#touch[hidden] { display: none; }
+#touch-layer { position: fixed; inset: 0; touch-action: none; }
+#joy-base, #joy-rest { position: fixed; border-radius: 50%; pointer-events: none; }
+#joy-base { width: 112px; height: 112px; margin: -56px 0 0 -56px; background: rgba(255, 246, 228, 0.2); border: 2px solid rgba(255, 246, 228, 0.7); }
+#joy-base[hidden], #joy-rest[hidden], #touch[data-mode="crew"] #joy-rest { display: none; }
+#joy-knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: rgba(255, 246, 228, 0.92); box-shadow: 0 2px 6px rgba(31, 42, 55, 0.35); }
+#joy-rest { left: calc(var(--l) + 18px); bottom: calc(var(--b) + 14px); width: calc(104px * var(--u)); height: calc(104px * var(--u)); border: 2px solid rgba(255, 246, 228, 0.42); background: rgba(24, 33, 46, 0.14); color: rgba(255, 246, 228, 0.6); }
+#joy-rest svg { position: absolute; inset: 0; width: 100%; height: 100%; stroke-width: 2; }
+#joy-rest i { position: absolute; left: 50%; top: 50%; width: 38%; height: 38%; transform: translate(-50%, -50%); border-radius: 50%; background: rgba(255, 246, 228, 0.42); }
+
+.touch-button {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: calc(54px * var(--u));
+  height: calc(54px * var(--u));
+  padding: 0;
+  border: 2px solid rgba(255, 246, 228, 0.85);
+  border-radius: 50%;
+  background: var(--glass);
+  color: var(--cream);
+  font: inherit;
+  font-size: calc(11.5px * var(--u));
+  font-weight: 800;
+  line-height: 1.1;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: transform 0.07s, background 0.1s;
+}
+.touch-button[hidden] { display: none; }
+.touch-button svg { flex: none; width: calc(25px * var(--u)); height: calc(25px * var(--u)); }
+.touch-button .word:empty { display: none; }
+.touch-button.pressed { transform: scale(0.9); background: rgba(240, 118, 90, 0.95); border-color: #fff; }
+
+/* By the right thumb: build and jump, big; what is there only sometimes, beside them. */
+#t-jump { right: var(--r); bottom: var(--b); width: calc(70px * var(--u)); height: calc(70px * var(--u)); }
+#t-jump svg { width: calc(30px * var(--u)); height: calc(30px * var(--u)); }
+#t-place { right: var(--r); bottom: calc(var(--b) + 80px * var(--u)); width: calc(84px * var(--u)); height: calc(84px * var(--u)); border-color: #fff; background: var(--coral); box-shadow: 0 4px 0 #b9492f; font-size: calc(13px * var(--u)); }
+#t-place svg { width: calc(40px * var(--u)); height: calc(40px * var(--u)); fill: rgba(255, 255, 255, 0.28); stroke: #fff; stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; }
+#t-place.pressed { background: #d85f43; box-shadow: none; }
+#t-place.remove { background: #d9483b; box-shadow: 0 4px 0 #962c22; }
+#t-edit, #t-down { right: calc(var(--r) + 82px * var(--u)); bottom: calc(var(--b) + 4px * var(--u)); }
+#t-remove { right: calc(var(--r) + 96px * var(--u)); bottom: calc(var(--b) + 70px * var(--u)); }
+#t-edit.done { width: calc(62px * var(--u)); height: calc(62px * var(--u)); background: #2fa35a; border-color: #fff; }
+#touch[data-mode="edit"] #t-edit { right: var(--r); bottom: var(--b); width: calc(70px * var(--u)); height: calc(70px * var(--u)); }
+/* Getting on and off: a pill with its word, hard to miss. */
+#t-board { right: calc(var(--r) + 96px * var(--u)); bottom: calc(var(--b) + 98px * var(--u)); flex-direction: row; gap: 6px; width: auto; height: calc(50px * var(--u)); padding: 0 calc(18px * var(--u)) 0 calc(14px * var(--u)); border-radius: 999px; border-color: #fff; background: var(--sun); color: var(--ink); font-size: calc(16px * var(--u)); white-space: nowrap; box-shadow: 0 4px 0 #c9961c; animation: come-on 1.5s ease-in-out infinite; }
+#t-board.off { background: var(--glass); color: var(--cream); border-color: rgba(255, 246, 228, 0.85); box-shadow: none; animation: none; }
+#t-board.pressed { background: #ffb300; }
+@keyframes come-on { 50% { box-shadow: 0 4px 0 #c9961c, 0 0 0 9px rgba(255, 201, 60, 0.35); } }
+#t-fire { right: var(--r); bottom: calc(var(--b) + 24px * var(--u)); width: calc(96px * var(--u)); height: calc(96px * var(--u)); border-color: #fff; background: var(--coral); box-shadow: 0 4px 0 #b9492f; font-size: calc(16px * var(--u)); }
+#t-fire svg { width: calc(38px * var(--u)); height: calc(38px * var(--u)); }
+#t-fire.waiting { opacity: 0.5; box-shadow: none; }
+#t-zoom { right: calc(var(--r) + 110px * var(--u)); bottom: calc(var(--b) + 24px * var(--u)); }
+#t-leave { right: calc(var(--r) + 110px * var(--u)); bottom: calc(var(--b) + 88px * var(--u)); flex-direction: row; gap: 6px; width: auto; height: calc(46px * var(--u)); padding: 0 16px 0 12px; border-radius: 999px; font-size: calc(14px * var(--u)); }
+
+/* The corners: the menu, and (only when they do something) undo, redo and turn; chat, and showing a spot to someone who is there. */
+#t-settings, #t-chat, #t-ping, #t-undo, #t-redo, #t-turn { width: calc(46px * var(--u)); height: calc(46px * var(--u)); }
+#t-settings { left: var(--l); top: var(--t); }
+#t-undo { left: var(--l); top: calc(var(--t) + 56px * var(--u)); }
+#t-redo { left: calc(var(--l) + 54px * var(--u)); top: calc(var(--t) + 56px * var(--u)); }
+#t-turn { left: var(--l); top: calc(var(--t) + 112px * var(--u)); }
+#t-turn.on { width: auto; min-width: calc(76px * var(--u)); border-radius: 999px; flex-direction: row; gap: 5px; padding: 0 12px 0 8px; background: var(--coral); border-color: #fff; }
+#t-chat { right: var(--r); top: var(--t); }
+#t-ping { right: var(--r); top: calc(var(--t) + 56px * var(--u)); }
+body.chatting #t-chat, body.chatting #t-ping { display: none; }
+/* How many are here: a number on the chat button's corner, when there is company. */
+body.touch #online { top: calc(var(--t) + 31px * var(--u)); right: calc(var(--r) + 30px * var(--u)); z-index: 2; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #2fa35a; color: #fff; font-size: 0; line-height: 20px; text-align: center; pointer-events: none; }
+body.touch #online::before { content: attr(data-count); font-size: 12px; font-weight: 900; }
+body.touch #online.alone, body.touch:not(.playing) #online, body.touch.chatting #online { display: none; }
+
+/* ───────────── The row of pieces, along the top: pictures; the one in hand says its name ───────────── */
+body.touch:not(.playing) #hotbar-wrap, body.touch.visiting #hotbar-wrap, body.touch.chatting #hotbar-wrap { display: none; }
+/* (Riding, or cutting a door: there is nothing to pick.) */
+body.touch:has(#touch[data-mode="ride"]) #hotbar-wrap, body.touch:has(#touch[data-mode="edit"]) #hotbar-wrap { display: none; }
+body.touch:has(#touch:is([data-mode="ride"], [data-mode="edit"], [data-mode="crew"])) { --under: var(--t); }
+body.touch #hotbar-wrap { top: calc(var(--t) - 4px); bottom: auto; }
+body.touch #hotbar { --n: 6; gap: 5px; padding: 5px; border-radius: 17px; background: var(--glass); }
+/* As wide as fits between the corner buttons, whatever the row holds. */
+body.touch .slot { width: min(calc(50px * var(--u)), calc((100vw - 2 * max(var(--sal), var(--sar)) - 136px * var(--u) - 10px - 5px * var(--n)) / var(--n))); height: calc(48px * var(--u)); padding: 3px; border-radius: 13px; justify-content: center; box-shadow: none; }
+body.touch #hotbar:has(.slot:nth-child(7)) { --n: 7; }
+body.touch #hotbar:has(.slot:nth-child(8)) { --n: 8; }
+body.touch #hotbar:has(.slot:nth-child(9)) { --n: 9; }
+body.touch #hotbar:has(.slot:nth-child(10)) { --n: 10; }
+body.touch #hotbar:has(.slot:nth-child(11)) { --n: 11; }
+body.touch .slot svg { width: calc(34px * var(--u)); height: calc(34px * var(--u)); max-width: 100%; stroke-width: 2.4; }
+/* The pieces are drawn in what they will be made of. */
+body.touch .slot[data-tool="wall"] svg, body.touch .slot[data-tool="floor"] svg, body.touch .slot[data-tool="ramp"] svg, body.touch .slot[data-tool="roof"] svg { fill: var(--made-of, rgba(47, 143, 138, 0.22)); }
+body.touch .slot[data-tool="remove"] svg { fill: rgba(217, 72, 59, 0.3); stroke: #b23227; }
+body.touch .slot.selected { transform: none; box-shadow: 0 0 0 3px #fff; }
+body.touch .slot .label { display: none; }
+body.touch .slot.selected:not(.menu) .label, body.touch #t-material.named .label { display: block; position: absolute; left: 50%; top: calc(100% + 11px); transform: translateX(-50%); padding: 2px 10px; border-radius: 999px; background: var(--glass); color: var(--cream); font-size: calc(12px * var(--u)); font-weight: 800; white-space: nowrap; pointer-events: none; animation: name-it 1.8s forwards; }
+@keyframes name-it { 0%, 75% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+#t-material { margin-left: 3px; }
+#t-material .swatch { width: calc(30px * var(--u)); height: calc(30px * var(--u)); max-width: 88%; border-radius: 9px; border: 2.5px solid var(--ink); }
+body.one-material #t-material { display: none; }
+/* A world's own tiles (a menu): these need their words. */
+body.touch .slot.menu { width: min(calc(66px * var(--u)), calc((100vw - 2 * max(var(--sal), var(--sar)) - 136px * var(--u) - 10px - 5px * var(--n)) / var(--n))); height: calc(54px * var(--u)); min-height: 0; justify-content: center; gap: 1px; }
+body.touch .slot.menu svg { width: calc(25px * var(--u)); height: calc(25px * var(--u)); }
+body.touch .slot.menu .label { display: flex; max-width: 100%; font-size: calc(10.5px * var(--u)); line-height: 1.02; letter-spacing: -0.01em; }
+body.touch .slot.menu .label small { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: calc(10.5px * var(--u)); line-height: 1.1; opacity: 0.75; }
+body.touch .slot.menu:has(small) svg { width: calc(20px * var(--u)); height: calc(20px * var(--u)); }
+body.touch .slot.menu { overflow: hidden; }
+
+/* ───────────── Words on the screen: few, big enough to read, in one place under the row ───────────── */
+body.touch #world-panel, body.touch #edit-hint, body.touch #net { top: var(--under, calc(var(--t) + 62px * var(--u))); bottom: auto; max-width: min(56vw, 460px); white-space: normal; text-align: center; font-size: calc(13px * var(--u)); padding: 5px 14px; border-radius: 14px; line-height: 1.25; }
+body.touch #world-panel small { font-size: calc(12px * var(--u)); }
+body.touch #toast { top: auto; bottom: calc(var(--b) + 16px); max-width: min(48vw, 420px); white-space: normal; text-align: center; font-size: calc(14px * var(--u)); padding: 7px 16px; border-radius: 16px; }
+body.touch #hint { font-size: calc(13px * var(--u)); }
+body.touch #stats { top: auto; bottom: 2px; left: 50%; transform: translateX(-50%); font-size: 10px; opacity: 0.7; }
+/* On a siege engine the joystick is idle, so its corner says what is aimed at. */
+body.touch #crew, body.touch.scoped #crew { left: var(--l); bottom: calc(var(--b) + 6px); transform: none; white-space: normal; max-width: 40vw; text-align: left; }
+body.touch #crew .status { margin: 0; font-size: calc(15px * var(--u)); }
+body.touch #crew .controls { display: none; }
+
+/* Visiting a paid world: one bar, where the row would be. */
+body.touch #visit-bar { top: var(--t); gap: 12px; height: calc(48px * var(--u)); padding: 0 5px 0 18px; font-size: calc(15px * var(--u)); }
+body.touch #visit-bar .what { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; }
+body.touch #visit-bar.elsewhere .what { display: none; }
+body.touch #visit-bar.elsewhere { padding-left: 5px; }
+body.touch #visit-buy, body.touch #visit-own { height: calc(38px * var(--u)); padding: 0 18px; font-size: calc(15px * var(--u)); }
+body.touch.chatting #visit-bar { display: none; }
+
+/* ───────────── First-game tips: the control glows, with a few words by it ───────────── */
+body.touch #tip { pointer-events: none; bottom: auto; padding: 8px 8px 8px 16px; font-size: calc(16px * var(--u)); font-weight: 800; white-space: nowrap; border-radius: 16px; animation: tip-in 0.25s ease-out; }
+body.touch #tip .tip-n { display: none; }
+body.touch #tip .tip-skip { pointer-events: auto; width: 40px; height: 40px; margin: -4px 0; border-radius: 12px; font-size: 14px; }
+@keyframes tip-in { from { opacity: 0; scale: 0.85; } }
+body.touch[data-tip="joy"] #tip { left: calc(var(--l) + 150px * var(--u)); bottom: calc(var(--b) + 46px * var(--u)); transform: none; }
+body.touch[data-tip="look"] #tip { left: 63%; top: 50%; transform: translate(-50%, 0); }
+body.touch[data-tip="place"] #tip { left: auto; right: calc(var(--r) + 100px * var(--u)); bottom: calc(var(--b) + 160px * var(--u)); transform: none; }
+body.touch[data-tip="row"] #tip { left: 50%; top: calc(var(--t) + 88px * var(--u)); }
+body.touch[data-tip="joy"] #joy-rest, body.touch[data-tip="place"] #t-place, body.touch[data-tip="row"] #hotbar { animation: look-here 1.1s ease-in-out infinite; }
+@keyframes look-here { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 201, 60, 0.95); } 60% { box-shadow: 0 0 0 14px rgba(255, 201, 60, 0); } }
+/* A thumb that shows the way: on the joystick, and across the right of the screen. */
+body.touch[data-tip="joy"] #joy-rest i { animation: thumb-up 1.6s ease-in-out infinite; background: var(--sun); }
+@keyframes thumb-up { 0%, 100% { transform: translate(-50%, -50%); } 45%, 60% { transform: translate(-50%, -125%); } }
+body.touch[data-tip="look"] #touch::after { content: ""; position: fixed; left: 63%; top: 34%; width: 44px; height: 44px; margin: -22px; border-radius: 50%; background: var(--sun); box-shadow: 0 0 0 6px rgba(255, 201, 60, 0.35); opacity: 0.9; animation: thumb-across 1.8s ease-in-out infinite; pointer-events: none; }
+@keyframes thumb-across { 0%, 100% { translate: -60px 0; } 50% { translate: 60px 0; } }
+body.chatting #tip, body.touch:has(#t-board:not([hidden])) #tip { display: none; }
+
+/* ───────────── Chat ───────────── */
+body.touch #chat-feed { top: calc(var(--t) + 112px * var(--u)); }
+body.touch .chat-line { max-width: 50vw; font-size: calc(13px * var(--u)); padding: 4px 12px; }
+body.touch.chatting #chat-feed { top: calc(var(--t) + 68px); }
+body.touch .chat-bubble { max-width: 200px; font-size: 14px; }
+/* The line at the top (the keyboard takes the bottom), text big enough that iPhones do not zoom. */
+body.touch #chat-box { top: var(--t); bottom: auto; width: min(620px, calc(100vw - 2 * (max(var(--sal), var(--sar)) + 70px * var(--u)))); padding: 6px; }
+body.touch #chat-input { font-size: 16px; height: 42px; }
+body.touch #chat-box button { height: 42px; font-size: 14px; }
+body.touch #chat-close { width: 42px; }
+
+/* ───────────── Hold the phone sideways ───────────── */
+#rotate { display: none; }
+@media (orientation: portrait) {
+  body.touch #rotate { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 24px; background: var(--cream); color: var(--ink); font-size: 24px; font-weight: 900; text-align: center; }
+  body.touch #rotate .open-app:not([hidden]) { display: block; width: max-content; margin: 22px auto 0; padding: 14px 24px; border-radius: 14px; background: var(--teal); color: #fff; font-size: 17px; text-decoration: none; }
+  body.touch #rotate svg { display: block; width: 96px; height: 96px; margin: 0 auto 20px; fill: none; stroke: var(--coral); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; animation: turn-me 2.4s ease-in-out infinite; }
+}
+@keyframes turn-me { 0%, 25% { transform: rotate(0); } 60%, 90% { transform: rotate(-90deg); } }
+
+/* ───────────── Panels ───────────── */
+body.touch #overlay { padding: calc(var(--sat) + 10px) calc(var(--sar) + 10px) calc(var(--sab) + 10px) calc(var(--sal) + 10px); }
+body.touch .panel { width: min(calc(760px * var(--u)), 100%); padding: calc(14px * var(--u)) calc(18px * var(--u)); box-shadow: 0 5px 0 rgba(31, 42, 55, 0.5), 0 24px 60px rgba(31, 42, 55, 0.35); }
+body.touch .panel h1 { font-size: calc(32px * var(--u)); }
+body.touch .panel h1 small { font-size: calc(17px * var(--u)); }
+body.touch .panel h2 { margin: 0 0 calc(10px * var(--u)); font-size: calc(22px * var(--u)); }
+body.touch .panel p { font-size: calc(14px * var(--u)); }
+body.touch .panel p.small { display: none; }
+body.touch .buttons button, body.touch button.buy-big { height: calc(54px * var(--u)); padding: 0 calc(28px * var(--u)); border-radius: 18px; font-size: calc(19px * var(--u)); font-weight: 900; }
+body.touch .panel button.link, body.touch .panel a.link { display: inline-flex; align-items: center; min-height: calc(42px * var(--u)); padding: 0 8px; font-size: calc(14px * var(--u)); }
+body.touch .panel [hidden] { display: none !important; }
+
+/* The menu: the worlds, one button, and who you are. */
+@media (max-height: 350px) {
+  body.touch #overlay { padding-top: calc(var(--sat) + 5px); padding-bottom: calc(var(--sab) + 8px); }
+  body.touch .panel { padding: 8px 14px; border-radius: 20px; }
+  body.touch .panel > h1 { font-size: 26px !important; }
+  body.touch .buttons button, body.touch button.buy-big { height: 46px !important; }
+  body.touch .mini-world { height: 46px !important; }
+  body.touch #view-paused .buttons { margin: 6px 0; }
+  body.touch .mini-worlds { margin-top: 6px !important; }
+  body.touch #view-unlock h2 { font-size: 19px; margin: 0 0 2px; }
+  body.touch .perks { font-size: 12.5px; gap: 1px; margin: 0 0 4px; }
+  body.touch .seats-pick { margin: 0 0 4px; }
+  body.touch .unlock-note { font-size: 12px !important; line-height: 1.2; }
+}
+body.touch #worlds { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: calc(10px * var(--u)); margin: calc(10px * var(--u)) 0 calc(12px * var(--u)); }
+body.touch .world { flex-direction: column; border-radius: 18px; }
+body.touch .world:active { transform: scale(0.97); }
+body.touch .world .pic { width: 100%; aspect-ratio: auto; height: min(calc(112px * var(--u)), 27vh); }
+body.touch .world .info { padding: 6px 10px 8px; }
+body.touch .world .info b { font-size: calc(17px * var(--u)); }
+body.touch .world .info small, body.touch .world.current .pic::after { display: none; }
+body.touch .world.current { box-shadow: 0 0 0 4px var(--coral); }
+/* Only worlds with someone in them say so. */
+body.touch .builders.none { display: none; }
+body.touch .world .builders { font-size: 0; }
+body.touch .world .builders::before { width: 10px; height: 10px; margin: 0; }
+/* A lock, not words, on what comes with the Full Game; nothing once it is theirs. */
+body.touch .world .badge { display: none; }
+body.touch:not(.owned) .world .badge.paid { display: block; left: 8px; top: 8px; width: 32px; height: 32px; padding: 0; border-radius: 50%; font-size: 0; background: var(--sun) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231f2a37' stroke-width='2.6' stroke-linejoin='round'%3E%3Crect x='6' y='11' width='12' height='9' rx='2' fill='%231f2a37'/%3E%3Cpath d='M8.5 11V8.5a3.5 3.5 0 0 1 7 0V11'/%3E%3C/svg%3E") center / 22px no-repeat; }
+body.touch #view-menu { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; row-gap: 4px; }
+body.touch #view-menu[hidden] { display: none; }
+body.touch #view-menu > * { grid-column: 1 / -1; }
+body.touch #view-menu > .buttons { grid-column: 2; grid-row: 5; }
+body.touch #view-menu > #touch-note { margin: 4px 0 0; }
+body.touch #view-menu > #menu-links { display: contents; }
+body.touch #playing-as { grid-column: 1; grid-row: 5; justify-self: start; max-width: 100%; height: calc(48px * var(--u)); padding: 0 16px 0 10px !important; border-radius: 999px; background: #fff; box-shadow: 0 0 0 2px rgba(31, 42, 55, 0.1); font-size: calc(15px * var(--u)) !important; }
+body.touch #playing-as b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.touch #me-dot { order: -1; flex: none; width: calc(24px * var(--u)); height: calc(24px * var(--u)); }
+body.touch #menu-links .links { grid-column: 3; grid-row: 5; justify-self: end; align-items: center; gap: 6px; }
+body.touch #open-controls, body.touch #open-settings { justify-content: center; width: calc(48px * var(--u)); height: calc(48px * var(--u)); padding: 0 !important; border-radius: 50%; background: #fff !important; box-shadow: 0 0 0 2px rgba(31, 42, 55, 0.1); color: var(--ink) !important; }
+body.touch #open-controls svg, body.touch #open-settings svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+body.touch #play-free { min-width: calc(210px * var(--u)); font-size: calc(24px * var(--u)); }
+body.touch #play-free:not(:disabled)::before { content: "▶"; margin-right: 10px; font-size: 0.8em; }
+body.touch #paid-offer { grid-row: 4; flex-direction: row; justify-content: center; gap: 12px; margin: 0 0 4px; }
+body.touch .offer-note { font-size: 0; }
+body.touch .offer-note .link { margin: 0 2px; }
+body.touch.paid-world:not(.owned) #view-menu .buttons .primary { height: calc(48px * var(--u)); min-width: calc(210px * var(--u)); font-size: calc(17px * var(--u)); }
+body.touch .open-app:not([hidden]) { color: var(--teal); }
+
+/* How to play: pictures. */
+body.touch #touch-help { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(8px * var(--u)); margin: 0 0 calc(12px * var(--u)); text-align: left; }
+body:not(.touch) #touch-help { display: none; }
+.how { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; padding: calc(9px * var(--u, 1)) 12px; border-radius: 16px; background: #fff; }
+.how svg { grid-row: 1 / span 2; width: calc(42px * var(--u, 1)); height: calc(42px * var(--u, 1)); fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+.how .fill { fill: var(--sun); }
+.how b { align-self: end; font-size: calc(16px * var(--u, 1)); line-height: 1.1; }
+.how span { align-self: start; font-size: calc(12.5px * var(--u, 1)); font-weight: 600; line-height: 1.2; opacity: 0.75; }
+body.touch #touch-help > div:not(.how) { grid-column: 1 / -1; font-size: calc(13.5px * var(--u)); font-weight: 700; text-align: center; }
+body.touch .panel:has(#view-controls:not([hidden])) > h1, body.touch .panel:has(#view-players:not([hidden])) > h1, body.touch .panel:has(#view-unlock:not([hidden])) > h1, body.touch .world-note { display: none; }
+
+/* Paused, and the settings: what to do on the left, the settings on the right. */
+body.touch .panel:has(#settings:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); grid-template-rows: auto 1fr; column-gap: calc(18px * var(--u)); align-items: start; }
+body.touch .panel:has(#settings:not([hidden])) > h1 { grid-column: 1; grid-row: 1; margin-top: 4px; }
+body.touch .panel > #view-paused, body.touch .panel > #view-settings { grid-column: 1; grid-row: 2; align-self: center; }
+body.touch .panel > #settings { grid-column: 2; grid-row: 1 / span 2; margin: 0; padding: 2px 14px; }
+body.touch #view-paused .buttons, body.touch #view-settings .buttons { margin: 10px 0; }
+body.touch #view-paused .buttons { flex-direction: column; align-items: stretch; gap: 8px; }
+body.touch #paused-extras button { height: calc(44px * var(--u)); font-size: calc(15px * var(--u)); }
+body.touch .paused-links { margin: 4px 0 0 !important; gap: 0 4px; opacity: 1 !important; }
+body.touch .mini-title { display: none; }
+body.touch .mini-worlds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 0; }
+body.touch .mini-world { position: relative; display: block; height: calc(52px * var(--u)); padding: 0; border-radius: 13px; overflow: hidden; }
+body.touch .mini-world .pic { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; }
+body.touch .mini-world b { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 9px 4px; background: linear-gradient(transparent, rgba(15, 22, 33, 0.8)); color: #fff; font-size: calc(14px * var(--u)); text-align: left; }
+body.touch .mini-world .builders { position: absolute; right: 8px; bottom: 6px; color: #fff; }
+body.touch .mini-world.current b::after { content: ""; }
+body.touch .setting { min-height: min(calc(50px * var(--u)), 13.4vh); padding: 3px 0; grid-template-columns: calc(78px * var(--u)) minmax(0, 1fr); column-gap: 10px; }
+body.touch .setting > label, body.touch .setting > .label { font-size: calc(13.5px * var(--u)); }
+body.touch .setting input[type="text"], body.touch .setting input[type="email"], body.touch .setting select { height: min(calc(40px * var(--u)), 12vh); font-size: 16px; } /* (iOS zooms into smaller text fields.) */
+body.touch .setting select { font-size: 15px; padding-left: 12px; }
+body.touch .colors { flex-wrap: nowrap; gap: 0; justify-content: space-between; }
+/* (Each is tapped anywhere in its share of the row, taller than the dot it shows.) */
+body.touch .colors button { flex: 1; width: auto; height: min(calc(42px * var(--u)), 12vh); margin: 0; border-radius: 0; background-clip: content-box; box-shadow: none; position: relative; background: none !important; }
+body.touch .colors button::before { content: ""; position: absolute; left: 50%; top: 50%; width: min(26px, 86%); aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: var(--dot); box-shadow: inset 0 0 0 1px rgba(31, 42, 55, 0.18); }
+body.touch .colors button.selected::before { box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--ink); }
+body.touch .switch { min-height: min(42px, 12vh); }
+body.touch .switch .track { width: 56px; height: 32px; }
+body.touch .switch .track::after { width: 26px; height: 26px; }
+body.touch .switch input:checked + .track::after { transform: translateX(24px); }
+body.touch .slider input[type="range"] { height: 8px; }
+body.touch .slider { grid-template-columns: minmax(0, 1fr); }
+body.touch .slider output { display: none; }
+body.touch .slider input[type="range"]::-webkit-slider-thumb { width: 30px; height: 30px; }
+
+/* The Full Game's row: on one line, the rest in the box it opens. */
+body.touch .store-offer { flex-wrap: nowrap; gap: 8px; }
+body.touch .store button.buy, body.touch button.small { height: min(40px, 12vh); padding: 0 16px; font-size: 15px; }
+body.touch .store .note, body.touch .store button.link, body.touch .store a.link { font-size: 14px; white-space: nowrap; }
+body.touch #full-game .store-offer a.link { display: none; }
+body.touch #store-owned { flex-wrap: nowrap; gap: 8px; }
+body.touch #store-owned code, body.touch #store-owned .tick, body.touch #store-owned .store-own-buy, body.touch #store-owned .store-replace, body.touch #store-owned .store-remove, body.touch #store-owned .store-add-seats, body.touch #store-seats { display: none; }
+body.touch .store-links { flex-basis: auto; flex-wrap: nowrap; gap: 8px; min-width: 0; }
+body.touch.owned .store .phone-owned:not([hidden]) { display: inline-flex; }
+body.touch #store-lost-link { flex-wrap: wrap; gap: 0 10px; }
+body.touch #store-lost-link .link { white-space: normal; text-align: left; }
+/* Typing a key (or an email for a lost one): just that row, full width, so the box has room. */
+body.touch #settings:has(#full-game.entering, #full-game.losing, #full-game.removing) .setting:not(#full-game) { display: none; }
+body.touch #full-game.entering, body.touch #full-game.losing, body.touch #full-game.removing { grid-template-columns: 1fr; row-gap: 8px; padding: 10px 0; }
+body.touch #store-remove .note { white-space: normal; }
+body.touch #store-enter input, body.touch #store-lost input { min-width: 0; height: 42px; font-size: 16px; }
+
+/* Who is here: block and report. */
+body.touch #players-list { max-height: 48vh; }
+body.touch #view-players .players-intro { margin: 0 0 8px; }
+body.touch #view-players .buttons { margin-top: 10px; }
+
+/* The Full Game. */
+body.touch #view-unlock:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); column-gap: 20px; justify-items: stretch; align-items: center; }
+body.touch #view-unlock > * { grid-column: 2; }
+body.touch .unlock-pic { grid-column: 1 !important; grid-row: 1 / span 4; align-self: stretch; height: auto; min-height: 110px; margin: 0; aspect-ratio: auto; }
+body.touch .unlock-pic .badge { left: 10px; top: 10px; }
+body.touch .panel:has(#view-unlock:not([hidden])) { width: min(calc(760px * var(--u)), 100%); }
+body.touch #view-unlock h2 { margin: 0 0 6px; }
+body.touch .perks { grid-template-columns: 1fr; gap: 3px; margin: 0 0 8px; font-size: calc(13.5px * var(--u)); }
+body.touch .seats-pick { justify-content: center; margin: 0 0 6px; }
+body.touch .seats-pick button { width: 42px; height: 42px; }
+body.touch .unlock-note { margin: 4px 0 0 !important; opacity: 1; }
+body.touch:not(.app) .unlock-note .price { display: block; }
+body.touch #unlock-later { grid-column: 1; grid-row: 5; justify-self: center; align-self: center; }
+body.touch #unlock-add { margin-bottom: 8px !important; }

@@ -82,7 +82,8 @@ export interface Environment {
   /** Needs the Full Game to build in (anyone may visit). */
   paid: boolean;
   /** Its card on the menu, and what unlocking it promises. */
-  card: { blurb: string; picture: string; perks: readonly string[] };
+  /** (`closed`: said on the menu to someone without the Full Game, in a world they cannot even visit.) */
+  card: { blurb: string; picture: string; perks: readonly string[]; closed?: string };
 
   /** Pull on builders, in m/s² (also their falls and throws). */
   gravity: number;

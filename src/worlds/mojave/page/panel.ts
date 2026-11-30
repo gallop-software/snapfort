@@ -65,25 +65,25 @@ body.touch .mj-bank .sw { width: 11px; height: 11px; border-radius: 4px; border-
 #mj-notes div.attack { background: rgba(196, 52, 44, 0.9); }
 #mj-notes div.ready { background: rgba(34, 120, 84, 0.9); }
 @keyframes mj-note { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
-/* Phones: the row is along the top, the thumbs' buttons down both sides. The bank goes under the row, what is selected under that, the map above Place. */
-body.touch #mj-bank { display: flex; top: calc(env(safe-area-inset-top, 0px) + 74px); }
-body.touch .mj-bank .up { display: none; }
-body.touch #mj-status { display: block; top: calc(env(safe-area-inset-top, 0px) + 97px); }
-body.touch #mj-map { width: min(84px, calc(100vh - 256px)); height: min(84px, calc(100vh - 256px)); top: 84px; bottom: auto; right: calc(env(safe-area-inset-right, 0px) + 12px); }
-body.touch #mj.big #mj-map { top: 50%; right: auto; width: min(80vh, 60vw); height: min(80vh, 60vw); }
+/* Phones: the bank under the row, what is selected under that, the map under the chat button, one big button by the right thumb. Units and ground are tapped. */
+body.touch #mj-bank { display: flex; top: calc(var(--t) + 66px * var(--u)); gap: 14px; padding: 3px 14px; font-size: calc(14px * var(--u)); }
+body.touch #mj-bank .up, body.touch #mj-bank i { display: none; }
+body.touch #mj-bank svg { width: 1.15em; height: 1.15em; margin-right: 4px; vertical-align: -0.2em; }
+body.touch #mj-status { display: block; top: calc(var(--t) + 94px * var(--u)); font-size: calc(13px * var(--u)); padding: 4px 14px; max-width: min(54vw, 440px); white-space: normal; text-align: center; line-height: 1.25; }
+body.touch #mj-map { --m: calc(min(92px, 100vh - 270px) * var(--u)); top: calc(var(--t) + 70px * var(--u)); right: calc(var(--r) - 2px); width: var(--m); height: var(--m); pointer-events: auto; }
+body.touch #mj.big #mj-map { top: 50%; right: auto; width: calc(100vh - 36px); height: calc(100vh - 36px); }
 body.touch #mj-maphint { display: none; }
-@media (max-height: 330px) {
-  #mj-touch button { height: 34px; }
-}
-/* (Notes: beside the left thumb's buttons, in the middle of the screen's height, clear of the buttons along the bottom.) */
-body.touch #mj-notes { top: 42%; left: calc(env(safe-area-inset-left, 0px) + 112px); max-width: 30vw; }
-body.touch #mj-notes div { font-size: 11px; padding: 4px 10px; }
-#mj-touch { position: absolute; right: calc(env(safe-area-inset-right, 0px) + 156px); bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); display: none; gap: 5px; }
-body.touch #mj-touch { display: grid; grid-template-columns: repeat(3, 1fr); }
-body.touch.scoped #mj-touch { display: none; }
-#mj-touch button { all: unset; box-sizing: border-box; width: 58px; height: 38px; border-radius: 12px; background: rgba(24, 30, 38, 0.72); color: #fff8ea; font-size: 12px; font-weight: 800; text-align: center; pointer-events: auto; }
-#mj-touch button.main { background: rgba(255, 179, 71, 0.92); color: #1f2a37; }
-#mj-touch button.wide { grid-column: span 1; }
+body.touch.playing:has(#mj.big) #hotbar-wrap, body.touch.playing:has(#mj.big) #mj-notes { display: none; }
+body.touch #mj.big #mj-bank, body.touch #mj.big #mj-status { display: none; }
+body[data-env="mojave"] #t-ping { right: calc(var(--r) + 102px * var(--u)); }
+body.touch #mj-notes { top: auto; bottom: calc(var(--b) + 58px); left: 50%; transform: translateX(-50%); justify-items: center; }
+body.touch #mj-notes div { max-width: 44vw; font-size: calc(14px * var(--u)); padding: 6px 16px; text-align: center; }
+#mj-touch { display: none; }
+body.touch #mj-touch { display: block; }
+body.touch.scoped #mj-touch, #mj-touch button[hidden] { display: none; }
+#mj-touch button { pointer-events: auto; right: var(--r); bottom: calc(var(--b) + 80px * var(--u)); width: calc(84px * var(--u)); height: calc(84px * var(--u)); border-color: #fff; background: #f0a02f; color: #1f2a37; box-shadow: 0 4px 0 #a96a12; font-size: calc(13px * var(--u)); }
+#mj-touch button svg { width: calc(38px * var(--u)); height: calc(38px * var(--u)); fill: rgba(255, 255, 255, 0.3); stroke: currentColor; stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; }
+#mj-touch button.go { background: #2fa35a; color: #fff; box-shadow: 0 4px 0 #1c6b39; }
 `;
 
 export interface MapDot {
@@ -98,9 +98,15 @@ export interface MapDot {
 
 const HALF = HALF_CELLS * CELL;
 
+/** Phones: pictures in place of the bank's words (see setBank). */
+const gem = (color: string) => `<svg class="mobile" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1 17 8 10 19 3 8Z" fill="${color}"/></svg>`;
+const person = `<svg class="mobile" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="6" r="4" fill="currentColor"/><path d="M2 19c0-5 3.500-8 8-8s8 3 8 8Z" fill="currentColor"/></svg>`;
+
 export class Panel {
-  /** One of the phone's own buttons was tapped ("t-select", "t-order", "t-army", "t-menu", "t-map"). */
+  /** The phone's own button was tapped ("t-army", "t-go" or "t-map"). */
   onButton: (id: string) => void = () => {};
+  /** Phones: the map was tapped, and where (metres), when it is big. */
+  onMap: (at: { x: number; z: number } | null) => void = () => {};
   /** Where the bank goes on a computer: beside the row (the shared page's badge). */
   badge: (html: string | null) => void = () => {};
 
@@ -123,7 +129,7 @@ export class Panel {
     this.root.innerHTML =
       `<div id="mj-bank" class="mj-bank" hidden></div><div id="mj-status" hidden></div><div id="mj-notes"></div><canvas id="mj-map" width="344" height="344"></canvas>` +
       `<div id="mj-maphint">Move the mouse · <b>right click</b> sends the selected there · <b>click</b> turns you to face it · <b>Tab</b> closes</div>` +
-      `<div id="mj-touch"><button data-id="t-army">Army</button><button data-id="t-menu">Build</button><button data-id="t-map">Map</button><button data-id="t-select" class="main">Select</button><button data-id="t-order" class="main">Order</button></div>`;
+      `<div id="mj-touch"><button type="button" class="touch-button" data-id="t-army"></button></div>`;
     (document.getElementById("hud") ?? document.body).appendChild(this.root);
     this.bank = this.root.querySelector("#mj-bank")!;
     this.status = this.root.querySelector("#mj-status")!;
@@ -134,6 +140,12 @@ export class Panel {
     this.fogImage = new ImageData(SIGHT_GRID, SIGHT_GRID);
     // Taps (phones; on a computer the mouse is the game's while playing).
     this.root.addEventListener("pointerdown", (e) => {
+      if (e.target === this.map) {
+        e.preventDefault();
+        e.stopPropagation();
+        const r = this.map.getBoundingClientRect();
+        return this.onMap(this.big ? { x: ((e.clientX - r.left) / r.width) * HALF * 2 - HALF, z: HALF - ((e.clientY - r.top) / r.height) * HALF * 2 } : null);
+      }
       const button = (e.target as HTMLElement).closest("button");
       if (!button) return;
       e.preventDefault();
@@ -146,8 +158,8 @@ export class Panel {
   /** The bank: beside the row on a computer, under it on a phone. Null: none (not a general). */
   setBank(bank: { color: string; lithium: number; plasma: number; used: number; max: number; upkeep: number } | null): void {
     const html = bank
-      ? `<span class="sw" style="background:${/^#[0-9a-f]{6}$/i.test(bank.color) ? bank.color : "#888888"}" title="Your army's colour"></span><span class="li"><i>Lithium</i><b>${bank.lithium}</b></span><span class="pl"><i>Plasma</i><b>${bank.plasma}</b></span>` +
-        `<span class="su${bank.used >= bank.max ? " low" : ""}"><i>Supply</i><b>${bank.used} / ${bank.max}</b></span>` +
+      ? `<span class="sw" style="background:${/^#[0-9a-f]{6}$/i.test(bank.color) ? bank.color : "#888888"}" title="Your army's colour"></span><span class="li">${gem("#8fe8e0")}<i>Lithium</i><b>${bank.lithium}</b></span><span class="pl">${gem("#c9a2ff")}<i>Plasma</i><b>${bank.plasma}</b></span>` +
+        `<span class="su${bank.used >= bank.max ? " low" : ""}">${person}<i>Supply</i><b>${bank.used} / ${bank.max}</b></span>` +
         (bank.upkeep < 1 ? `<span class="up">income ×${bank.upkeep}</span>` : "")
       : "";
     if (html === this.bankHtml) return;
@@ -165,20 +177,27 @@ export class Panel {
     } else if (text && this.status.textContent !== text) this.status.textContent = text;
   }
 
-  /** What the phone's two main buttons say now ("Select" and "Order", or "Place" and "Cancel"). */
-  setTouch(select: string, order: string): void {
-    const a = this.root.querySelector<HTMLElement>('[data-id="t-select"]')!, b = this.root.querySelector<HTMLElement>('[data-id="t-order"]')!;
-    if (a.textContent !== select) a.textContent = select;
-    if (b.textContent !== order) b.textContent = order;
+  /** The phone's one big button: what it does (an id for `onButton`), its picture and its word. Null: none. */
+  setTouch(main: { id: string; icon: string; word: string; go?: boolean } | null): void {
+    const b = this.root.querySelector<HTMLButtonElement>("#mj-touch button")!;
+    b.hidden = !main;
+    if (!main || (b.dataset.id === main.id && b.dataset.word === main.word)) return;
+    b.dataset.id = main.id;
+    b.dataset.word = main.word;
+    b.classList.toggle("go", !!main.go);
+    b.setAttribute("aria-label", main.word);
+    b.innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true">${main.icon}</svg><span class="word">${main.word}</span>`;
   }
 
   /** A note from the war: it shows for a few seconds. */
   note(text: string, kind: "attack" | "ready" | "info"): void {
     const line = document.createElement("div");
     line.className = kind;
-    line.textContent = text;
+    // Phones: only what happened (the rest of it is on the row, or plain to see), and one at a time.
+    const phone = document.body.classList.contains("touch");
+    line.textContent = phone ? text.split(/[:;.]\s/)[0]! : text;
     this.notes.appendChild(line);
-    while (this.notes.children.length > 4) this.notes.firstElementChild!.remove();
+    while (this.notes.children.length > (phone ? 1 : 4)) this.notes.firstElementChild!.remove();
     setTimeout(() => line.remove(), 7000);
   }
 

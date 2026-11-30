@@ -2,7 +2,8 @@ import type { Environment } from "../game/environments";
 import { MATERIALS, type MaterialId } from "../game/pieces";
 import { pieceLabel, saidName } from "../game/environments";
 import { FIRST_PAID_WORLD, WORLDS } from "../worlds";
-import { site } from "../net/site";
+import { inApp, site } from "../net/site";
+import { PRICE, STORE_KEY } from "./store";
 
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
@@ -43,6 +44,22 @@ export function paintWorlds(env: Environment, testWorld: string | null): void {
     here.setAttribute("aria-current", "page");
   }
   watchBuilders(testWorld);
+
+  // The offer of the Full Game, in a paid world to someone with no key saved here. (The store has the last word, once it
+  // has checked: until then this is what it will most likely say, so the menu does not change shape under a finger.)
+  let key: string | null = null;
+  try {
+    key = localStorage.getItem(STORE_KEY);
+  } catch {
+    // No storage: nothing is owned here.
+  }
+  document.getElementById("paid-offer")!.hidden = !env.paid || !!key;
+  const offer = document.getElementById("offer-buy") as HTMLButtonElement;
+  offer.textContent = inApp ? "Unlocks open soon" : `Unlock ${saidName(env)} · ${PRICE}`;
+  offer.disabled = inApp;
+  const note = document.getElementById("touch-note")!;
+  note.hidden = !env.card.closed || !!key;
+  if (env.card.closed) note.textContent = env.card.closed;
 
   // What buying shows: this world when it is a paid one, else the first paid world.
   const shown = env.paid ? env : FIRST_PAID_WORLD;

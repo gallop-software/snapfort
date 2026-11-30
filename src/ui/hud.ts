@@ -2,6 +2,7 @@ import type { Identity } from "../identity";
 import type { GraphicsMode } from "../render/graphics";
 import type { NetStatus } from "../net/client";
 import "./style.css";
+import "./touch.css";
 
 export interface HotbarItem {
   id: string;
@@ -56,6 +57,9 @@ const ICONS: Record<string, string> = {
   remove: '<path d="M10 12h20l-2 22H12Z"/><path d="M7 12h26M16 12V7h8v5M17 18v10M23 18v10"/>',
 };
 
+/** An item's picture: the inside of a 40 by 40 SVG. */
+export const pictureOf = (item: HotbarItem): string => item.icon ?? ICONS[item.id] ?? "";
+
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 /** The frame-rate readout shows in development, or anywhere with ?stats in the address. */
@@ -101,8 +105,10 @@ export class Hud {
       slot.type = "button";
       slot.innerHTML =
         `<span class="key">${item.key}</span>` +
-        `<svg viewBox="0 0 40 40" aria-hidden="true">${item.icon ?? ICONS[item.id] ?? ""}</svg>` +
+        `<svg viewBox="0 0 40 40" aria-hidden="true">${pictureOf(item)}</svg>` +
         `<span class="label">${item.label}</span>`;
+      slot.dataset.tool = item.id;
+      slot.setAttribute("aria-label", item.label);
       slot.addEventListener("click", () => actions.selectTool(index));
       bar.appendChild(slot);
       this.slots.push(slot);
@@ -126,6 +132,11 @@ export class Hud {
     });
     el("players-back").addEventListener("click", () => this.show("paused"));
     el("open-settings").addEventListener("click", () => this.show("settings"));
+    // Phones: the card of the world you are in plays it.
+    el("worlds").addEventListener("click", (e) => {
+      const free = el<HTMLButtonElement>("play-free");
+      if (document.body.classList.contains("touch") && (e.target as HTMLElement).closest(".world.current") && !free.disabled) free.click();
+    });
     el("playing-as").addEventListener("click", () => this.show("settings"));
     el("settings-back").addEventListener("click", () => this.show("menu"));
     const slider = el<HTMLInputElement>("mouse-speed");
@@ -172,6 +183,7 @@ export class Hud {
         const button = document.createElement("button");
         button.type = "button";
         button.style.background = color;
+        button.style.setProperty("--dot", color);
         button.title = color;
         button.dataset.color = color;
         button.classList.toggle("selected", color === identity.color);
@@ -241,7 +253,11 @@ export class Hud {
   setOnline(count: number | null): void {
     const node = el("online");
     node.hidden = count === null;
-    if (count !== null) node.textContent = `${count} ${count === 1 ? "builder" : "builders"} online`;
+    if (count === null) return;
+    node.textContent = `${count} ${count === 1 ? "builder" : "builders"} online`;
+    // (Phones show only the number, and only when there is company.)
+    node.dataset.count = String(count);
+    node.classList.toggle("alone", count < 2);
   }
 
   /** The trebuchet panel: a status line and the controls; null hides it. */
@@ -280,13 +296,45 @@ export class Hud {
     document.body.classList.add("ready");
     const free = el<HTMLButtonElement>("play-free");
     free.disabled = false;
-    free.textContent = online ? "Start building" : "Build offline for now";
+    free.textContent = online ? this.playWord : "Build offline for now";
     el<HTMLButtonElement>("play-siege").disabled = false;
   }
+
+  /** What the button to play says. Phones: the shortest word there is. */
+  get playWord(): string {
+    return document.body.classList.contains("touch") ? "Play" : "Start building";
+  }
+
+  /** Phones: the material, as the last tile on the row (a tap changes it). */
+  addMaterialTile(change: () => void): void {
+    const tile = document.createElement("button");
+    tile.type = "button";
+    tile.id = "t-material";
+    tile.className = "slot";
+    tile.innerHTML = `<span class="swatch"></span><span class="label"></span>`;
+    tile.addEventListener("click", () => {
+      change();
+      // Its name, for a moment.
+      tile.classList.add("named");
+      clearTimeout(this.namedTimer);
+      this.namedTimer = window.setTimeout(() => tile.classList.remove("named"), 1200);
+    });
+    el("hotbar").appendChild(tile);
+    this.materialTile = tile;
+  }
+  private materialTile: HTMLElement | null = null;
+  private namedTimer = 0;
 
   /** Shows the material new pieces are made of. `color` is RGB 0..1. */
   setMaterial(label: string, color: readonly [number, number, number], key: string, note = ""): void {
     const css = `rgb(${color.map((c) => Math.round(c * 255)).join(", ")})`;
+    if (this.materialTile) {
+      (this.materialTile.querySelector(".swatch") as HTMLElement).style.background = css;
+      this.materialTile.querySelector(".label")!.textContent = label;
+      this.materialTile.setAttribute("aria-label", `Made of ${label}`);
+      // (The pieces on the row are drawn in it.)
+      el("hotbar").style.setProperty("--made-of", css);
+    }
     el("material").innerHTML =
       `<span class="swatch" style="background:${css}"></span>` +
       `<span class="name">${label}${note ? `<small>${note}</small>` : ""}</span><kbd>${key}</kbd>`;
@@ -339,6 +387,7 @@ export class Hud {
     bar.classList.toggle("menu", !!tiles);
     if (html) bar.insertAdjacentHTML("beforeend", html);
     else for (const slot of this.slots) bar.appendChild(slot);
+    if (!tiles && this.materialTile) bar.appendChild(this.materialTile);
   }
 
   /** A world's own buttons in the Esc menu, beside Back to building (none: the row of them hidden). `pick` is told which, by its place in the list. */

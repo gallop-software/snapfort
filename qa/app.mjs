@@ -12,6 +12,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { watchMenu } from "./_steady.mjs";
 import { chromium, devices } from "playwright-core";
 
 const dev = new URL(process.argv[2] ?? "http://localhost:5173/");
@@ -82,6 +83,7 @@ async function install(label, shipped, options = {}) {
     }
     throw new Error(`${plugin}.${method} is not faked`);
   });
+  await context.addInitScript(watchMenu);
   if (options.link) await context.addInitScript(`window.__qaLink = ${JSON.stringify(options.link)};`);
   await context.addInitScript(() => {
     // As the app's own bridge introduces itself to the page.
@@ -173,6 +175,9 @@ for (const path of ["/moon", "/mars", "/mojave"]) {
   a.sockets.length = 0;
   await a.open(path);
   await a.ready();
+  await wait(1200);
+  const sizes = await a.page.evaluate(() => window.__menu);
+  check(`${path}: the menu is one size from the first frame`, sizes.length === 1, sizes.map((x) => `${x.at} ms: ${x.s}`).join(" | "));
   check(`${path} opens and joins`, (await a.joined()) && a.sockets[0] === path.slice(1), String(a.sockets));
   await shot(a, path.slice(1));
 }

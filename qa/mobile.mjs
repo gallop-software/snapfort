@@ -52,7 +52,7 @@ const layoutProblems = (p, ids) => p.evaluate((ids) => {
   return problems;
 }, ids);
 
-const controlIds = ["hotbar-wrap", "online", "t-chat", "t-ping", "t-settings", "t-undo", "t-redo", "t-jump", "t-place", "t-remove", "t-edit", "t-turn", "t-material", "t-board", "t-fire", "t-zoom", "t-leave", "crew", "edit-hint"];
+const controlIds = ["hotbar-wrap", "joy-rest", "t-chat", "t-ping", "t-settings", "t-undo", "t-redo", "t-jump", "t-down", "t-place", "t-remove", "t-edit", "t-turn", "t-board", "t-fire", "t-zoom", "t-leave", "crew", "edit-hint", "tip"];
 
 // ── 1. Fit on many screens ───────────────────────────────────────────────
 const screens = [
@@ -90,7 +90,7 @@ for (const [name, device] of screens) {
   const board = await layoutProblems(p, controlIds);
   if (boardShown) { await p.tap("#t-board"); await wait(500); }
   const crew = await layoutProblems(p, controlIds);
-  if (await p.isVisible("#t-board")) crew.push("Get on still shown on the trebuchet");
+  if (await p.isVisible("#t-board")) crew.push(`Get on still shown on the trebuchet (${await p.textContent("#toast")})`);
   check(`${name}: Get on button and trebuchet controls fit`, boardShown && board.length === 0 && crew.length === 0, [...board, ...crew].slice(0, 4).join("; ") || (boardShown ? "" : "no Get on button"));
   // Settings while playing.
   await p.tap("#t-settings"); await wait(600);
@@ -197,23 +197,28 @@ let peak = y0; for (let i = 0; i < 8; i++) { await wait(50); peak = Math.max(pea
 check("Jump jumps", peak - y0 > 1, `rose ${(peak - y0).toFixed(1)} m`);
 
 // Material and Turn.
-const mat0 = await p.textContent("#t-material .name");
+const mat0 = await p.textContent("#t-material .label");
 await tap("#t-material");
-check("Material changes the material", (await p.textContent("#t-material .name")) !== mat0, `${mat0} → ${await p.textContent("#t-material .name")}`);
+check("Material changes the material", (await p.textContent("#t-material .label")) !== mat0, `${mat0} → ${await p.textContent("#t-material .label")}`);
 await tap("#t-material"); await tap("#t-material");
 
 // Remove: aim at the wall built earlier.
 await sf(() => { const s = window.snapfort; s.player.teleport(2.5, 0.95, -6); s.rig.yaw = 0; s.rig.pitch = 0.05; });
 await tap("#hotbar .slot:nth-child(1)"); await wait(300);
 const walls0 = (await pieces()).filter((q) => q.type === "wall").length;
-await tap("#t-remove"); await wait(300);
+await tap('#hotbar .slot[data-tool="remove"]'); await wait(300);
+check("Remove, picked on the row, turns the big button into Remove", (await p.textContent("#t-place")) === "Remove" && (await p.evaluate(() => document.getElementById("t-place").classList.contains("remove"))));
+await tap("#t-place"); await wait(300);
 check("Remove takes away the piece under the crosshair", (await pieces()).filter((q) => q.type === "wall").length === walls0 - 1);
 await tap("#t-undo"); await wait(300);
+await tap('#hotbar .slot[data-tool="wall"]'); await wait(200);
 check("Undo puts it back", (await pieces()).filter((q) => q.type === "wall").length === walls0);
 await tap("#t-redo"); await wait(300); await tap("#t-undo"); await wait(300);
 
 // Edit: cut the middle bottom tile (a door), Done.
 const wall = (await pieces()).find((q) => q.type === "wall" && q.y === 0);
+await sf(() => { const s = window.snapfort; s.rig.yaw = 0; s.rig.pitch = 0.05; }); await wait(300);
+check("the door button shows when the crosshair is on a wall in reach", await p.isVisible("#t-edit"));
 await tap("#t-edit"); await wait(300);
 check("Edit starts editing, and the buttons become Cut / Reset / Done", await sf(() => !!window.snapfort.editing) && (await p.textContent("#t-place")) === "Cut" && (await p.textContent("#t-edit")) === "Done");
 check("…with an edit hint in touch words, on screen", (await p.isVisible("#edit-hint .mobile")) && (await layoutProblems(p, controlIds)).length === 0);
@@ -223,6 +228,23 @@ await tap("#t-place"); await wait(200);
 await tap("#t-edit"); await wait(400);
 const edited = (await pieces()).find((q) => q.id === wall.id);
 check("Cut and Done cut a tile out of the wall", edited && edited.edit !== 0, `edit bits ${edited?.edit}`);
+
+// Tapping the tile itself, anywhere on the screen, cuts it; a drag does not; Reset puts them all back.
+await wait(300);
+const bits = (await pieces()).find((q) => q.id === wall.id).edit;
+await tap("#t-edit"); await wait(300);
+/** Where on the screen the middle of a tile of the wall is. */
+const tileAt = (col, row) => sf(([x, z, col, row]) => { const s = window.snapfort, c = s.rig.camera, e = c.globalPosition, f = s.rig.forward; const P = { x: (x + (col + 0.5) / 3) * 5, y: ((row + 0.5) / 3) * 3.75, z: z * 5 }; const d = { x: P.x - e.x, y: P.y - e.y, z: P.z - e.z }; const r = { x: Math.cos(s.rig.yaw), z: -Math.sin(s.rig.yaw) }; const u = { x: f.y * r.z, y: f.z * r.x - f.x * r.z, z: -f.y * r.x }; const along = d.x * f.x + d.y * f.y + d.z * f.z, k = Math.tan(c.fov / 2) * along; return [innerWidth * (0.5 + (d.x * r.x + d.z * r.z) / (2 * k * (innerWidth / innerHeight))), innerHeight * (0.5 - (d.x * u.x + d.y * u.y + d.z * u.z) / (2 * k))]; }, [wall.x, wall.z, col, row]);
+await sf(([x, z]) => { const s = window.snapfort; s.player.teleport((x + 0.5) * 5, 0.95, z * 5 - 7); s.rig.yaw = 0; s.rig.pitch = 0.1; }, [wall.x, wall.z]); await wait(400);
+const cutNow = () => sf(() => window.snapfort.editing?.cut ?? null);
+const c0 = await cutNow();
+{ const [x, y] = await tileAt(2, 1); await down(7, x, y); await frames(2); await up(7); await wait(200); }
+const c1 = await cutNow();
+check("tapping a tile cuts that one", c0 !== null && c1 !== null && (c0 ^ c1) !== 0 && Math.log2(c0 ^ c1) % 1 === 0, `${c0} → ${c1}`);
+{ const [x, y] = await tileAt(2, 1); await down(7, x, y); await move(7, x - 60, y); await up(7); await wait(200); }
+check("…and dragging over tiles only looks around", (await cutNow()) === c1);
+await tap("#t-edit"); await wait(400);
+check("…Done keeps it", (await pieces()).find((q) => q.id === wall.id).edit !== bits);
 
 // Trebuchet: build, Get on, drag to aim, fire, zoom, get off.
 await sf(() => { const s = window.snapfort; s.player.teleport(32.5, 0.95, 12); s.rig.yaw = 0; s.rig.pitch = 0.1; for (let y = 0; y < 4; y++) s.history.do({ kind: "place", piece: { type: "wall", x: 6, y, z: 16, rot: 0, id: s.nextId(), material: "wood", edit: 0 } }); });
@@ -264,9 +286,12 @@ check("Turn lights up and says which way", (await p.evaluate(() => document.getE
 await tap("#t-place"); await wait(300);
 const first = (await ramps())[0];
 check("…the next ramp is turned", first?.rot === 1, `rot ${first?.rot}`);
-check("…and Turn goes back to straight after it is placed", !(await p.evaluate(() => document.getElementById("t-turn").classList.contains("on"))) && (await p.textContent("#t-turn")) === "Turn");
+check("…and Turn goes back to straight after it is placed", !(await p.evaluate(() => document.getElementById("t-turn").classList.contains("on"))) && (await p.textContent("#t-turn")) === "");
 await tap("#t-turn"); await tap("#hotbar .slot:nth-child(1)"); await tap("#hotbar .slot:nth-child(3)");
-check("switching pieces also puts Turn back to straight", (await p.textContent("#t-turn")) === "Turn");
+check("switching pieces also puts Turn back to straight", (await p.textContent("#t-turn")) === "");
+await tap("#hotbar .slot:nth-child(1)"); await wait(200);
+check("…and Turn is only there with a ramp in hand", !(await p.isVisible("#t-turn")));
+await tap("#hotbar .slot:nth-child(3)"); await wait(200);
 // Ramp rush: hold Place and run, with the view held, wobbling, or near a diagonal.
 const rush = async (label, yaw, wobble, seconds = 4) => {
   await clearAll(); await wait(400);
@@ -314,6 +339,9 @@ await tap("#chat-close"); await wait(200);
 check("✕ closes the line", await sf(() => document.getElementById("chat-box").hidden));
 await wait(1800);
 await sf(() => { window.snapfort.rig.pitch = 0.5; }); await frames(3);
+check("alone, there is no Ping button and no count of builders", !(await p.isVisible("#t-ping")) && !(await p.isVisible("#online")));
+const friend = await browser.newPage(); await friend.goto(p.url()); await friend.waitForSelector("body.ready"); await friend.click("#play-free"); await wait(1500);
+check("with someone else here, both are", (await p.isVisible("#t-ping")) && (await p.isVisible("#online")) && (await sf(() => getComputedStyle(document.getElementById("online"), "::before").content)) === '"2"');
 await tap("#t-ping"); await wait(500);
 check("Ping marks the spot the crosshair is on", await sf(() => document.querySelectorAll(".chat-pin").length === 1), await p.textContent("#toast"));
 await p.screenshot({ path: "qa/shots/mobile-chat.png" });
@@ -330,6 +358,7 @@ await wait(800);
 const restored = await aspects();
 check("the picture follows a screen size change that comes with no resize event (never stretched)", Math.abs(squeezed[0] - squeezed[1]) < 0.01 && Math.abs(restored[0] - restored[1]) < 0.01, `screen ${squeezed[0].toFixed(3)} drawn ${squeezed[1].toFixed(3)}; back ${restored[0].toFixed(3)} / ${restored[1].toFixed(3)}`);
 
+await friend.close(); await wait(500);
 // Settings and back.
 await tap("#t-settings"); await wait(500);
 check("the gear opens the settings, and the controls hide", await p.isVisible("#view-paused") && !(await p.isVisible("#t-place")));

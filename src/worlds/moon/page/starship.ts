@@ -71,6 +71,9 @@ import {
  * and brings in ships arriving from other worlds.
  */
 
+/** What the Launch button shows on phones. */
+const LAUNCH_ICON = '<path d="M20 4c5 5 7 10 7 17v5H13v-5C13 14 15 9 20 4Z"/><path d="M13 20l-6 8 6-2M27 20l6 8-6-2M17 31v5M23 31v5"/><circle cx="20" cy="16" r="3"/>';
+
 export const STARSHIP_TOOL: WorldTool = {
   id: "starship",
   label: "Starship",
@@ -927,8 +930,8 @@ export function startStarships(game: PageGame): WorldFeature & { pads: Map<numbe
           const ready = s && whole(s.pad) && !s.pad.count && fuelling(s.pad) === 0;
           // In a seat: where it is bound, who chooses, and how to change it.
           const to = s && !s.pad.flight && !s.pad.count ? destinationOf(s.pad) : null;
-          const bound = !to || !s ? "" : choosing(s.pad) ? `<small>Bound for ${said(to)} · you are the pilot: ${game.touch ? "push left or right" : "<kbd>A</kbd> <kbd>D</kbd>"} to change where</small>` : game.worlds().length > 1 ? `<small>Bound for ${said(to)}: the pilot chooses</small>` : "";
-          panel(at ? statusOf(at) + bound + (ready ? `<small>${game.touch ? "Tap Place" : "Click"} to start the countdown</small>` : "") : null);
+          const bound = !to || !s ? "" : choosing(s.pad) ? game.touch ? `<small>◀ Push left or right to pick where ▶</small>` : `<small>Bound for ${said(to)} · you are the pilot: <kbd>A</kbd> <kbd>D</kbd> to change where</small>` : game.worlds().length > 1 ? `<small>Bound for ${said(to)}: the pilot chooses</small>` : "";
+          panel(at ? statusOf(at) + bound + (ready && !game.touch ? `<small>Click to start the countdown</small>` : "") : null);
         }
       }
       aimed = false;
@@ -969,6 +972,13 @@ export function startStarships(game: PageGame): WorldFeature & { pads: Map<numbe
       return !game.player.knockedDown && (mine() !== null || myShip() !== null);
     },
 
+    /** On phones: a Launch button once it can go. */
+    thumbs() {
+      const s = mine();
+      const ready = s && !s.pad.flight && !s.pad.count && whole(s.pad) && fuelling(s.pad) === 0 && destinationOf(s.pad);
+      return ready ? { act: { icon: LAUNCH_ICON, word: "Launch" } } : {};
+    },
+
     /** In a seat, a click starts the countdown. */
     act() {
       const s = mine();
@@ -985,12 +995,14 @@ export function startStarships(game: PageGame): WorldFeature & { pads: Map<numbe
     /** The Starship tool is picked: show the plan of the site being aimed at and the part that would go on, or where a new one would start. */
     aimTool(id: string) {
       if (id !== STARSHIP_TOOL.id) return;
+      // (Phones: in few words.)
+      const brief = (far: string) => (!game.touch ? far : /above/.test(far) ? "too high, build up to it" : "come closer");
       aimed = true;
       const p = game.player.position;
       const yaw = game.viewYaw();
       const spot = game.aim(STARSHIP.placeReach) ?? [p.x + Math.sin(yaw) * 12, 0, p.z + Math.cos(yaw) * 12];
       let used = 0;
-      const tap = game.touch ? "tap Place" : "click";
+      const tap = game.touch ? "tap Build" : "click";
       // A site being aimed at, or stood beside.
       const s = nearestPad(spot[0], spot[2], 22) ?? nearestPad(p.x, p.z, 30);
       if (s && s.pad.parts.length < PARTS) {
@@ -1009,12 +1021,12 @@ export function startStarships(game: PageGame): WorldFeature & { pads: Map<numbe
         for (const n of missing) if (n !== pick) ghost(used++, pad, n, ghosts.plan);
         ghost(used++, pad, pick, why ? ghosts.bad : ghosts.ok);
         const lacks = needsOf(pick).filter((n) => !pad.parts.includes(n));
-        const reason = why === "needs" ? `put on ${lacks.map((n) => `${n} · ${nameOf(n)}`).join(" and ")} first` : why === "away" ? "not while the rocket is counting down or away" : why === "crowded" ? "something is built where it goes: remove it first" : why === "far" ? outOfReach([boxOf(pad, pick)], [p.x, p.y, p.z], STARSHIP.placeReach) : "";
+        const reason = why === "needs" ? `put on ${lacks.map((n) => `${n} · ${nameOf(n)}`).join(" and ")} first` : why === "away" ? "not while the rocket is counting down or away" : why === "crowded" ? "something is built where it goes: remove it first" : why === "far" ? brief(outOfReach([boxOf(pad, pick)], [p.x, p.y, p.z], STARSHIP.placeReach)) : "";
         preview = { pad: pad.id, part: pick, ok: why === null, why: `${pick} · ${nameOf(pick)}: ${reason}` };
-        panel(`${statusOf(s)}<small>${why ? `<span class="bad">${pick} · ${nameOf(pick)}: ${reason}</span>` : `<span class="ok">${pick} · ${nameOf(pick)}</span> · ${tap} to put it on`}</small>`);
+        panel(`${statusOf(s)}<small>${why ? `<span class="bad">${game.touch ? "" : `${pick} · `}${nameOf(pick)}: ${reason}</span>` : `<span class="ok">${game.touch ? `Next: ${nameOf(pick)}` : `${pick} · ${nameOf(pick)}</span> · ${tap} to put it on<span>`}</span>`}</small>`);
       } else if (s) {
         preview = null;
-        panel(statusOf(s) + `<small>Finished. Ride the lift up from the foot of the tower</small>`);
+        panel(statusOf(s) + `<small>${game.touch ? "Finished! Go to the foot of the tower" : "Finished. Ride the lift up from the foot of the tower"}</small>`);
       } else {
         // A new site: its tower here, the mount the way the player faces; the whole of it shown, to see that it fits.
         const dir = ((Math.round(yaw / (Math.PI / 2)) % 4) + 4) % 4;
@@ -1024,7 +1036,7 @@ export function startStarships(game: PageGame): WorldFeature & { pads: Map<numbe
         for (let n = 2; n <= PARTS; n++) ghost(used++, site, n, ghosts.plan);
         ghost(used++, site, 1, problem ? ghosts.bad : ghosts.ok);
         preview = { pad: null, part: 1, ok: problem === null, why: problem ?? "", site };
-        panel(`<b>New Starship launch site</b><small>${problem ? `<span class="bad">${problem}</span>` : `<span class="ok">1 · ${nameOf(1)}</span> · ${tap} to start the tower here, the rocket this way`}</small>`);
+        panel(`<b>New Starship launch site</b><small>${problem ? `<span class="bad">${problem}</span>` : `<span class="ok">${game.touch ? "Tap Build to start here" : `1 · ${nameOf(1)}</span> · ${tap} to start the tower here, the rocket this way<span>`}</span>`}</small>`);
       }
       for (let i = used; i < planMeshes.length; i++) planMeshes[i]!.setEnabled(false);
     },

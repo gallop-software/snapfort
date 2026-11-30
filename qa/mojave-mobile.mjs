@@ -30,8 +30,8 @@ async function open(device, n) {
   await p.goto(`${base}/mojave?world=${world}${n}`);
   await p.waitForSelector("body.ready", { timeout: 30000 });
   await p.tap("#play-free");
-  // Arriving: the eight armies to choose from, as tiles along the top. A tap on one serves it.
-  await p.waitForFunction(() => window.snapfort.feature.why === "choose" && document.querySelectorAll('#hotbar .slot[data-id^="serve:"]').length === 8, null, { timeout: 15000 });
+  // Arriving: the seven armies there are to choose from (the computer's is not), as tiles along the top. A tap on one serves it.
+  await p.waitForFunction(() => window.snapfort.feature.why === "choose" && document.querySelectorAll('#hotbar .slot[data-id^="serve:"]').length === 7, null, { timeout: 15000 });
   await wait(300);
   choosing.push(await layoutProblems(p));
   await p.tap('#hotbar .slot[data-id="serve:0"]');
@@ -62,8 +62,8 @@ const layoutProblems = (p) => p.evaluate(() => {
     const r = el.getBoundingClientRect();
     if (r.left < -1 || r.top < -1 || r.right > W + 1 || r.bottom > H + 1) problems.push(`${el.id || el.dataset.id || el.className || el.tagName} off screen (${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.right)},${Math.round(r.bottom)})`);
   }
-  const ids = ["hotbar-wrap", "online", "t-chat", "t-ping", "t-settings", "t-undo", "t-redo", "t-jump", "t-place", "t-remove", "t-edit", "t-turn", "t-material", "t-board", "mj-bank", "mj-status", "mj-map", "mj-touch", "world-panel"];
-  const boxes = ids.map((id) => [id, document.getElementById(id)]).filter(([, el]) => shown(el)).map(([id, el]) => [id, el.getBoundingClientRect()]);
+  const ids = ["hotbar-wrap", "online", "t-chat", "t-ping", "t-settings", "t-undo", "t-redo", "t-jump", "t-place", "t-remove", "t-edit", "t-turn", "t-board", "joy-rest", "mj-bank", "mj-status", "mj-map", "world-panel"];
+  const boxes = [...ids.map((id) => [id, document.getElementById(id)]), ["the big button", document.querySelector("#mj-touch button")]].filter(([, el]) => shown(el)).map(([id, el]) => [id, el.getBoundingClientRect()]);
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
     const [a, ra] = boxes[i], [b, rb] = boxes[j];
     if (ra.left < rb.right - 1 && rb.left < ra.right - 1 && ra.top < rb.bottom - 1 && rb.top < ra.bottom - 1) problems.push(`${a} overlaps ${b}`);
@@ -115,26 +115,33 @@ for (const name of screens) {
 const { p, ctx } = await open(devices["iPhone 13 landscape"], "play");
 const core = await p.evaluate(() => { const b = [...window.snapfort.feature.army.buildings.values()][0]; return { id: b.i, x: (b.x + 1.5) * 5, z: (b.z + 1.5) * 5 }; });
 await aim(p, [core.x, 3, core.z]);
-await p.tap('[data-id="t-select"]');
-check("Select, with the crosshair on the Core, selects it", await until(p, (id) => window.snapfort.feature.selectedBuildings.has(id), core.id));
+/** Where a spot of the world is on the screen. */
+const onScreen = (spot) => p.evaluate(([X, Y, Z]) => { const s = window.snapfort, c = s.rig.camera, e = c.globalPosition, f = s.rig.forward; const d = { x: X - e.x, y: Y - e.y, z: Z - e.z }; const r = { x: Math.cos(s.rig.yaw), z: -Math.sin(s.rig.yaw) }; const u = { x: f.y * r.z, y: f.z * r.x - f.x * r.z, z: -f.y * r.x }; const along = d.x * f.x + d.y * f.y + d.z * f.z, k = Math.tan(c.fov / 2) * along; return [innerWidth * (0.5 + (d.x * r.x + d.z * r.z) / (2 * k * (innerWidth / innerHeight))), innerHeight * (0.5 - (d.x * u.x + d.y * u.y + d.z * u.z) / (2 * k))]; }, spot);
+const tapSpot = async (spot) => { const [x, y] = await onScreen(spot); await p.touchscreen.tap(x, y); await frames(p, 3); return [Math.round(x), Math.round(y)]; };
+// (The crosshair beside the Core, not on it: what is tapped is what counts.)
+await p.evaluate(() => { window.snapfort.rig.yaw += 0.12; }); await frames(p, 4);
+await tapSpot([core.x, 3, core.z]);
+check("a tap on the Core, off the crosshair, selects it", await until(p, (id) => window.snapfort.feature.selectedBuildings.has(id), core.id));
 await until(p, () => window.snapfort.feature.bank.l >= 50, null, 20000);
 await frames(p, 30);
 await p.tap('#hotbar .slot[data-id="make:hauler"]');
 check("a tap on the row's Hauler tile orders one", await until(p, (id) => window.snapfort.feature.army.buildings.get(id).q.length === 1, core.id));
 await p.evaluate(() => window.snapfort.net.sendWorld({ m: "dev", do: "rich" }));
 await until(p, () => window.snapfort.feature.bank.l > 10000);
-await p.tap('[data-id="t-menu"]');
+await p.tap('#hotbar .slot[data-id="back"]'); await wait(400);
+check("Done lets go of it", await p.evaluate(() => window.snapfort.feature.selectedBuildings.size === 0));
+await p.tap('#hotbar .slot[data-tool="build"]');
 await frames(p, 4);
 await wait(600);
-check("Build opens the build menu on the row", await p.evaluate(() => !!document.querySelector('#hotbar .slot[data-id="b:foundry"]')));
+check("Build, on the row, opens the build menu on the row", await p.evaluate(() => !!document.querySelector('#hotbar .slot[data-id="b:foundry"]')));
 await p.tap('#hotbar .slot[data-id="b:foundry"]');
 await frames(p, 4);
-check("picking a building turns the main button into Place", await p.evaluate(() => document.querySelector('[data-id="t-select"]').textContent === "Place"));
+check("picking a building turns the big button into Put here", await p.evaluate(() => document.querySelector("#mj-touch button").textContent === "Put here"));
 const site = [core.x - Math.sign(core.x || 1) * 30, core.z - Math.sign(core.z || 1) * 30];
 await p.evaluate(([x, z]) => window.snapfort.player.teleport(x, 0.95, z), [site[0] + Math.sign(core.x || 1) * 14, site[1] + Math.sign(core.z || 1) * 14]);
 await aim(p, [site[0], 0, site[1]]);
-await p.tap('[data-id="t-select"]');
-check("Place puts the Foundry down", await until(p, () => [...window.snapfort.feature.army.buildings.values()].some((b) => b.kind === "foundry")));
+await p.tap('[data-id="t-go"]');
+check("Put here puts the Foundry down", await until(p, () => [...window.snapfort.feature.army.buildings.values()].some((b) => b.kind === "foundry")));
 // An army, picked with one button and sent with another.
 await p.evaluate(([x, z]) => window.snapfort.net.sendWorld({ m: "dev", do: "spawn", kind: "trooper", n: 8, at: [x, 0, z] }), [site[0] - Math.sign(core.x || 1) * 30, site[1]]);
 await until(p, () => [...window.snapfort.feature.army.units.values()].filter((u) => u.kind === "trooper").length >= 8);
@@ -146,17 +153,28 @@ const from = await p.evaluate(() => { const f = window.snapfort.feature; const u
 const dest = [from[0], from[1] - Math.sign(core.z || 1) * 30];
 await p.evaluate(([x, z]) => window.snapfort.player.teleport(x, 0.95, z), [from[0] + 12, from[1] + Math.sign(core.z || 1) * 14]);
 await aim(p, [dest[0], 0, dest[1]]);
-await p.tap('[data-id="t-order"]');
+await p.evaluate(() => { window.snapfort.rig.yaw += 0.1; }); await frames(p, 4);
+await tapSpot([dest[0], 0, dest[1]]);
 const moved = await until(p, ([x, z]) => { const f = window.snapfort.feature; const us = [...f.army.units.values()].filter((u) => f.selected.has(u.id)); const cx = us.reduce((s, u) => s + u.x, 0) / us.length, cz = us.reduce((s, u) => s + u.z, 0) / us.length; return Math.hypot(cx - x, cz - z) < 10; }, dest, 12000);
-check("Order, with the crosshair on the ground, sends them there", moved === true);
+check("a tap on the ground sends them there", moved === true);
 await p.tap('#hotbar .slot[data-id="back"]');
 check("Deselect lets go, and the pieces are back on the row", await until(p, () => window.snapfort.feature.selected.size === 0) && await until(p, () => [...document.querySelectorAll("#hotbar .slot .label")].some((l) => l.textContent === "Wall")));
-await p.tap("#hotbar .slot:last-child");
-check("a tap on Select (the last tile on the row) opens the select menu", await until(p, () => window.snapfort.feature.mode?.k === "menu" && window.snapfort.feature.mode.page === "sel" ? true : null));
+await p.tap('#hotbar .slot[data-tool="select"]');
+check("a tap on Select (on the row) opens the select menu", await until(p, () => window.snapfort.feature.mode?.k === "menu" && window.snapfort.feature.mode.page === "sel" ? true : null));
 await p.tap('#hotbar .slot[data-id="back"]');
+await p.tap("#mj-map");
+check("a tap on the little map opens it big", await until(p, () => document.getElementById("mj").classList.contains("big")));
 await p.tap('[data-id="t-map"]');
-check("Map opens the map", await until(p, () => document.getElementById("mj").classList.contains("big")));
-await p.tap('[data-id="t-map"]');
+check("Close closes it", await until(p, () => !document.getElementById("mj").classList.contains("big")));
+// One Trooper, tapped, then sent by tapping the big map.
+await p.evaluate(() => { const f = window.snapfort.feature, u = [...f.army.units.values()].find((u) => u.kind === "trooper" && u.owner === f.slot); window.__u = u.id; window.snapfort.player.teleport(u.x, 0.95, u.z - 12); });
+await frames(p, 6);
+{ const u = await p.evaluate(() => { const u = window.snapfort.feature.army.units.get(window.__u); return [u.x, u.y + 0.9, u.z]; }); await aim(p, u); await p.evaluate(() => { window.snapfort.rig.yaw += 0.08; }); await frames(p, 4); await tapSpot(u); }
+check("a tap on a Trooper selects it", await until(p, () => window.snapfort.feature.selected.size === 1 ? true : null));
+await p.evaluate(() => { const u = window.snapfort.feature.army.units.get(window.__u); window.__from = [u.x, u.z]; });
+await p.tap("#mj-map"); await wait(400);
+await p.tap("#mj-map", { position: { x: 150, y: 150 } }); await wait(2500);
+check("a tap on the big map sends it, and closes the map", await p.evaluate(() => { const u = window.snapfort.feature.army.units.get(window.__u); return !document.getElementById("mj").classList.contains("big") && Math.hypot(u.x - window.__from[0], u.z - window.__from[1]) > 3; }));
 check("the walking joystick still works", await (async () => {
   const p0 = await p.evaluate(() => [window.snapfort.player.position.x, window.snapfort.player.position.z]);
   const cdp = await ctx.newCDPSession(p);

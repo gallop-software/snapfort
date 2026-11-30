@@ -61,13 +61,15 @@ const overlayFits = (p) => sf(p, () => { const o = document.getElementById("over
   await p.click("#open-settings"); await p.keyboard.press("Escape"); await wait(150);
   const s = await p.isVisible("#view-menu");
   check("Esc goes back from How to play and from Settings", c && s);
-  await p.click("#open-settings"); await p.focus("#player-name"); await p.keyboard.press("Escape"); await wait(100);
+  await p.click("#open-settings");
+  check("Settings say which version this is", /^Version \S+/.test(await p.textContent("#view-settings .version")) && (await p.isVisible("#view-settings .version")) && (await overlayFits(p)), await p.textContent("#view-settings .version"));
+  await p.focus("#player-name"); await p.keyboard.press("Escape"); await wait(100);
   check("…out of the name box first", (await p.isVisible("#view-settings #settings-back")) && (await sf(p, () => document.activeElement.id)) !== "player-name");
   await p.keyboard.press("Escape");
   await p.keyboard.press("Enter"); await wait(900);
   check("Enter plays", await sf(p, () => window.snapfort.input.locked && document.body.classList.contains("playing")));
   await sf(p, () => document.exitPointerLock()); await wait(600);
-  check("Esc: Keep playing, the worlds and the settings, all in sight", (await p.isVisible("#resume")) && (await p.isVisible("#settings")) && (await overlayFits(p)));
+  check("Esc: Keep playing, the worlds and the settings, all in sight", (await p.isVisible("#resume")) && (await p.isVisible("#settings")) && (await p.isVisible("#view-paused .version")) && (await overlayFits(p)));
   await wait(1300);
   await p.keyboard.press("Enter"); await wait(700);
   check("…Enter goes back to playing", await sf(p, () => window.snapfort.input.locked));

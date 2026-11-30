@@ -2,6 +2,7 @@ import { startGame } from "./game";
 import { worldAtPath } from "./worlds";
 import { loadPage } from "./worlds/load";
 import { paintWorlds } from "./ui/worlds";
+import { paintVersion } from "./ui/version";
 import { createEngine } from "./render/engine";
 import { inApp } from "./net/site";
 
@@ -48,6 +49,7 @@ async function boot(): Promise<void> {
   // materials, straight away. On a dev server the links keep the test world (?world=).
   // (Before the app's own start, which waits for its storage and for the site.)
   paintWorlds(env, new URLSearchParams(location.search).get("world"));
+  paintVersion();
   waitForMargins();
   if (inApp && (await bootApp())) return;
   const canvas = document.getElementById("game") as HTMLCanvasElement;

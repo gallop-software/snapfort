@@ -279,6 +279,9 @@ body.touch #view-paused .buttons, body.touch #view-settings .buttons { margin: 1
 body.touch #view-paused .buttons { flex-direction: column; align-items: stretch; gap: 8px; }
 body.touch #paused-extras button { height: calc(44px * var(--u)); font-size: calc(15px * var(--u)); }
 body.touch .paused-links { margin: 4px 0 0 !important; gap: 0 4px; opacity: 1 !important; }
+body.touch .panel p.version { margin: 2px 0 0; font-size: calc(12px * var(--u)); text-align: center; }
+/* (The shortest phones have no room for it while playing.) */
+@media (max-height: 385px) { body.touch #view-paused .version { display: none; } }
 body.touch .mini-title { display: none; }
 body.touch .mini-worlds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 0; }
 body.touch .mini-world { position: relative; display: block; height: calc(52px * var(--u)); padding: 0; border-radius: 13px; overflow: hidden; }

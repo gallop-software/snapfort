@@ -211,6 +211,7 @@ body:not(.touch) .panel > #view-settings { display: contents; }
 body:not(.touch) #view-settings h2 { order: 0; }
 body:not(.touch) .panel:has(#view-settings:not([hidden])) #settings { order: 1; margin: 0 0 18px; }
 body:not(.touch) #view-settings .buttons { order: 2; }
+body:not(.touch) #view-settings .version { order: 3; margin-top: 14px; }
 body:not(.touch) .setting { min-height: 56px; grid-template-columns: 108px minmax(0, 1fr); }
 body:not(.touch) .setting > :is(label, .label) { font-size: 15px; }
 body:not(.touch) .setting :is(input[type="text"], select) { height: 42px; font-size: 16px; }

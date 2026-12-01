@@ -1,7 +1,7 @@
 import type { SoundTable } from "../../pageDoors";
 
 /**
- * Mojave's sounds: dry desert air and military kit. Nothing rings on: every
+ * SnapWars's sounds: dry desert air and military kit. Nothing rings on: every
  * sound is short and punchy, with a clean electronic note on top from the
  * suit's own systems. The rail battery cracks; what it hits goes off with a
  * sharp dry blast.

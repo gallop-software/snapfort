@@ -23,7 +23,7 @@ import { buildingModel, crystalModel, headModel, MUZZLES, TITAN_LEG, titanLegMod
 import { flailFrame, POSE_AIM, POSE_DOWN, POSE_FLINCH, POSE_STAND, strideFrame, strideOn, TROOPER_MIDDLE, Troopers } from "./troopers";
 
 /**
- * Draws Mojave's war: every unit and building the server has told this page
+ * Draws SnapWars's war: every unit and building the server has told this page
  * of, the crystal fields and vents, and the shots, blasts and sparks between
  * them. Each kind of unit is two meshes drawn as many times as there are units
  * (thin instances): its body, and its trim in its general's colour. Troopers
@@ -212,9 +212,9 @@ export class ArmyView {
 
   constructor(game: PageGame) {
     const scene = (this.scene = game.scene);
-    const matt = new StandardMaterial("mojave-army", scene);
+    const matt = new StandardMaterial("snapwars-army", scene);
     matt.specularColor = new Color3(0.12, 0.12, 0.12);
-    const glow = new StandardMaterial("mojave-glow", scene);
+    const glow = new StandardMaterial("snapwars-glow", scene);
     glow.disableLighting = true;
     glow.emissiveColor = Color3.White();
     const prepare = (mesh: Mesh, tinted: boolean, material: StandardMaterial, shadow: boolean) => {
@@ -234,8 +234,8 @@ export class ArmyView {
       m.alpha = 0.4;
       return m;
     };
-    this.ghostOk = seeThrough("mojave-ghost-ok", 0.35, 1, 0.5);
-    this.ghostBad = seeThrough("mojave-ghost-bad", 1, 0.3, 0.25);
+    this.ghostOk = seeThrough("snapwars-ghost-ok", 0.35, 1, 0.5);
+    this.ghostBad = seeThrough("snapwars-ghost-bad", 1, 0.3, 0.25);
     for (const kind of UNIT_KINDS) {
       // (Troopers are drawn as people, in poses: see troopers.ts.)
       if (kind === "trooper") continue;
@@ -261,33 +261,33 @@ export class ArmyView {
         this.headTrim.set(kind, prepare(head.trim, true, matt, false));
       }
     }
-    const crystalMat = new StandardMaterial("mojave-crystal", scene);
+    const crystalMat = new StandardMaterial("snapwars-crystal", scene);
     crystalMat.emissiveColor = new Color3(0.18, 0.32, 0.34);
     crystalMat.specularColor = new Color3(0.5, 0.5, 0.5);
     this.crystals = prepare(crystalModel(scene), false, crystalMat, false);
     this.vents = prepare(ventModel(scene), false, matt, false);
     const load = crystalModel(scene);
-    load.name = "mojave-load";
+    load.name = "snapwars-load";
     this.loads = prepare(load, false, crystalMat, false);
 
-    const ring = CreateTorus("mojave-ring", { diameter: 2, thickness: 0.12, tessellation: 20 }, scene);
+    const ring = CreateTorus("snapwars-ring", { diameter: 2, thickness: 0.12, tessellation: 20 }, scene);
     this.rings = prepare(ring, true, glow, false);
-    this.tracerMesh = prepare(CreateBox("mojave-tracer", { width: 1, height: 1, depth: 1 }, scene), true, glow, false);
-    this.ballMesh = prepare(CreateSphere("mojave-shell", { diameter: 1, segments: 6 }, scene), true, glow, false);
-    this.flashMesh = prepare(CreateSphere("mojave-flash", { diameter: 1, segments: 8 }, scene), true, glow, false);
-    this.pulseMesh = prepare(CreateTorus("mojave-pulse", { diameter: 2, thickness: 0.2, tessellation: 28 }, scene), true, glow, false);
-    this.sparkMesh = prepare(CreateBox("mojave-spark", { size: 1 }, scene), true, glow, false);
+    this.tracerMesh = prepare(CreateBox("snapwars-tracer", { width: 1, height: 1, depth: 1 }, scene), true, glow, false);
+    this.ballMesh = prepare(CreateSphere("snapwars-shell", { diameter: 1, segments: 6 }, scene), true, glow, false);
+    this.flashMesh = prepare(CreateSphere("snapwars-flash", { diameter: 1, segments: 8 }, scene), true, glow, false);
+    this.pulseMesh = prepare(CreateTorus("snapwars-pulse", { diameter: 2, thickness: 0.2, tessellation: 28 }, scene), true, glow, false);
+    this.sparkMesh = prepare(CreateBox("snapwars-spark", { size: 1 }, scene), true, glow, false);
     // Smoke: soft grey, see-through. Debris: dark chunks that cast shadows. Scorch: a dark mark lying on the ground.
-    const smoke = new StandardMaterial("mojave-smoke", scene);
+    const smoke = new StandardMaterial("snapwars-smoke", scene);
     smoke.specularColor = Color3.Black();
     smoke.alpha = 0.5;
-    this.smokeMesh = prepare(CreateSphere("mojave-smoke", { diameter: 1, segments: 6 }, scene), true, smoke, false);
-    this.chunkMesh = prepare(CreateBox("mojave-chunk", { size: 1 }, scene), true, matt, true);
-    const scorch = new StandardMaterial("mojave-scorch", scene);
+    this.smokeMesh = prepare(CreateSphere("snapwars-smoke", { diameter: 1, segments: 6 }, scene), true, smoke, false);
+    this.chunkMesh = prepare(CreateBox("snapwars-chunk", { size: 1 }, scene), true, matt, true);
+    const scorch = new StandardMaterial("snapwars-scorch", scene);
     scorch.specularColor = Color3.Black();
     scorch.alpha = 0.55;
     scorch.zOffset = -2;
-    this.scorchMesh = prepare(CreateCylinder("mojave-scorch", { diameter: 1, height: 0.02, tessellation: 14 }, scene), true, scorch, false);
+    this.scorchMesh = prepare(CreateCylinder("snapwars-scorch", { diameter: 1, height: 0.02, tessellation: 14 }, scene), true, scorch, false);
   }
 
   /**
@@ -416,7 +416,7 @@ export class ArmyView {
 
   /** A building is solid: builders bump into it, and the crosshair lands on it. */
   private makeSolid(b: SeenBuilding): void {
-    const node = new TransformNode(`mojave-solid-${b.i}`, this.scene);
+    const node = new TransformNode(`snapwars-solid-${b.i}`, this.scene);
     // As wide and tall as it is drawn (kit.ts: buildingBox).
     const box = buildingBox(b.kind, b.x, b.z, b.l ?? 0);
     node.position.set((box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2);
@@ -970,7 +970,7 @@ export class ArmyView {
       const all = [model.body, model.trim, ...(head ? [head.body, head.trim] : [])];
       for (const part of all) if (part.isVerticesDataPresent(VertexBuffer.ColorKind)) part.removeVerticesData(VertexBuffer.ColorKind);
       mesh = Mesh.MergeMeshes(all, true, true)!;
-      mesh.name = `mojave-ghost-${want.kind}`;
+      mesh.name = `snapwars-ghost-${want.kind}`;
       mesh.isPickable = false;
       this.ghosts.set(want.kind, mesh);
     }

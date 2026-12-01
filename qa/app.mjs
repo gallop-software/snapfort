@@ -171,7 +171,7 @@ check("nothing fetched again when it is the latest", a.got.length === 0 && a.swi
 check("the terms open on the site", (await a.page.getAttribute("#menu-links a:not(.open-app)", "href")) === "https://snapfort.io/terms");
 await wait(3500);
 check("the app keeps its own copy of the player's device and name", a.prefs.has("snapfort.device") && a.prefs.has("snapfort.identity"));
-for (const path of ["/moon", "/mars", "/mojave"]) {
+for (const path of ["/moon", "/mars", "/snapwars"]) {
   a.sockets.length = 0;
   await a.open(path);
   await a.ready();

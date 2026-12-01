@@ -1,6 +1,6 @@
 import { LEVEL } from "../../game/constants";
 /**
- * Mojave's kit: every unit and building a general can make, with its price,
+ * SnapWars's kit: every unit and building a general can make, with its price,
  * strength and weapon. Plain data, shared by the server (which decides
  * everything) and the page (which shows it). Distances in metres, times in
  * seconds.

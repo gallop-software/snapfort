@@ -22,7 +22,7 @@ for (const [name, device] of [["iPhone 13", devices["iPhone 13 landscape"]], ["i
     // As slow as a phone on a poor connection: what the menu asks the server comes late.
     await p.route("**/api/**", async (route) => { await new Promise((r) => setTimeout(r, 700)); await route.continue().catch(() => {}); });
     await p.goto(`${base}/?world=steady-${Date.now().toString(36)}&testpay`);
-    for (const to of ["meadow", "moon", "mars", "mojave", "meadow"]) {
+    for (const to of ["meadow", "moon", "mars", "snapwars", "meadow"]) {
       if (to !== "meadow" || (await p.evaluate(() => location.pathname)) !== "/") {
         await p.waitForSelector("body.ready", { timeout: 30000 });
         await Promise.all([p.waitForNavigation(), p.evaluate((id) => document.querySelector(`.world[data-env="${id}"]`).click(), to)]);

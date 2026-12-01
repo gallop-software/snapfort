@@ -5,7 +5,7 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 
 /**
- * Drawing one mesh many times (thin instances), for everything in Mojave's
+ * Drawing one mesh many times (thin instances), for everything in SnapWars's
  * war there is a crowd of: units, buildings, Troopers' poses, shots, sparks.
  */
 

@@ -1,5 +1,5 @@
 /**
- * Chaos in Mojave: two generals press random keys and mouse buttons for a
+ * Chaos in SnapWars: two generals press random keys and mouse buttons for a
  * while (every order, every menu on the row, the map, control groups,
  * building keys, walking, jumping), with armies and money to do damage with,
  * while someone without the Full Game stands by. (A random key may well
@@ -8,7 +8,7 @@
  * what is out of sight); and each general has still never been sent an enemy
  * it could not see.
  * Needs the Gallop dev server with Stripe test keys in .dev.vars.
- * Run: npm run qa:mojave-chaos -- [seconds]
+ * Run: npm run qa:snapwars-chaos -- [seconds]
  */
 import { chromium } from "playwright-core";
 import { paidKey } from "./_paid.mjs";
@@ -28,7 +28,7 @@ async function open(label, key, play = true) {
   const page = await context.newPage();
   page.on("pageerror", (e) => errors.push(`[${label}] ${e.message.slice(0, 240)}`));
   page.on("console", (m) => { if (m.type() === "error") errors.push(`[${label}] ${m.text().slice(0, 240)}`); });
-  await page.goto(`${base}/mojave?world=${world}`);
+  await page.goto(`${base}/snapwars?world=${world}`);
   await page.waitForSelector("body.ready", { timeout: 30000 });
   if (play) await page.click("#play-free");
   await wait(1200);
@@ -37,8 +37,8 @@ async function open(label, key, play = true) {
 const dev = (page, d) => page.evaluate((d) => window.snapfort.net.sendWorld({ m: "dev", ...d }), d);
 const until = async (page, fn, arg, ms = 10000) => { const end = Date.now() + ms; for (;;) { const v = await page.evaluate(fn, arg); if (v || Date.now() > end) return v; await wait(150); } };
 
-const a = await open("A", await paidKey(base, "/mojave"));
-const b = await open("B", await paidKey(base, "/mojave"));
+const a = await open("A", await paidKey(base, "/snapwars"));
+const b = await open("B", await paidKey(base, "/snapwars"));
 const v = await open("bystander", null);
 // Each chooses an army: red and blue.
 for (const [p, n] of [[a, "1"], [b, "2"]]) { await until(p, () => window.snapfort.feature.why === "choose"); await p.keyboard.press(n); await until(p, () => window.snapfort.feature.slot >= 0 && window.snapfort.feature.army.units.size >= 4); }
@@ -126,7 +126,7 @@ for (const [label, p] of [["A", a], ["B", b]]) {
 }
 check("armies met: enemies were seen", (await a.evaluate(() => window.seenEnemies)) + (await b.evaluate(() => window.seenEnemies)) > 0);
 check("nothing threw on any page", errors.length === 0, errors.slice(0, 5).join(" | "));
-await a.screenshot({ path: "qa/shots/mojave-chaos.png" });
+await a.screenshot({ path: "qa/shots/snapwars-chaos.png" });
 await browser.close();
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length} of ${results.length} checks passed`);

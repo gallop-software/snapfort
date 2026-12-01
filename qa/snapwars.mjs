@@ -1,5 +1,5 @@
 /**
- * Mojave: seven colours for people and the computer's (pink: off in this test
+ * SnapWars: seven colours for people and the computer's (pink: off in this test
  * room until the check near the end turns it on). A general chooses a colour from tiles on the row (one nobody
  * has begins a new army), commands all of it alone,
  * and may change at any moment; an army left for a minute is
@@ -10,14 +10,14 @@
  * land is never dark, but an enemy shows only while in sight, and the map
  * keeps what was last seen. Pieces cost lithium, of one material, and stay
  * with the army they were built for; bystanders see only what is near. Needs the Gallop dev
- * server with Stripe test keys in .dev.vars. Run: npm run qa:mojave
+ * server with Stripe test keys in .dev.vars. Run: npm run qa:snapwars
  */
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { paidKey } from "./_paid.mjs";
 
 const base = process.env.QA_BASE ?? "http://localhost:5173";
-const world = `mojave-${Date.now().toString(36)}`;
+const world = `snapwars-${Date.now().toString(36)}`;
 mkdirSync("qa/shots", { recursive: true });
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--enable-unsafe-webgpu", "--use-angle=metal", "--ignore-gpu-blocklist"] });
 const results = [];
@@ -31,7 +31,7 @@ async function open(label, key, start = true) {
   const page = await context.newPage();
   page.on("pageerror", (e) => errors.push(`[${label}] ${e.message.slice(0, 200)}`));
   page.on("console", (m) => { if (m.type() === "error") errors.push(`[${label}] ${m.text().slice(0, 200)}`); });
-  await page.goto(`${base}/mojave?world=${world}`);
+  await page.goto(`${base}/snapwars?world=${world}`);
   await page.waitForSelector("body.ready", { timeout: 30000 });
   if (start) { await page.click("#play-free"); await wait(1200); }
   return page;
@@ -59,14 +59,14 @@ async function aim(page, spot, from) {
 const click = async (page, button = "left") => { await page.mouse.down({ button }); await frames(page, 2); await page.mouse.up({ button }); await frames(page, 2); };
 const centreOf = (b, size) => [(b.x + size / 2) * 5, (b.z + size / 2) * 5];
 
-/** The tiles on the row now: the pieces, or a menu of Mojave's own. */
+/** The tiles on the row now: the pieces, or a menu of SnapWars's own. */
 const row = (page) => sf(page, () => [...document.querySelectorAll("#hotbar .slot")].filter((x) => !x.hidden).map((x) => ({ label: x.querySelector(".label").firstChild?.textContent ?? "", key: x.querySelector(".key").textContent, sub: x.querySelector("small")?.textContent ?? "", off: x.classList.contains("off"), on: x.classList.contains("selected"), menu: x.classList.contains("menu") })));
 const rowHas = (page, labels) => until(page, (labels) => { const have = [...document.querySelectorAll("#hotbar .slot")].filter((x) => !x.hidden).map((x) => x.querySelector(".label").firstChild?.textContent ?? ""); return labels.every((l) => have.includes(l)) ? true : null; }, labels, 3000);
 /** Lets go of everything: nothing selected, no menu open (Backspace itself goes back one step at a time). */
 const clear = (page) => sf(page, () => window.snapfort.feature.run("desel"));
 const keysOf = (tiles) => Object.fromEntries(tiles.map((t) => [t.label, t.key]));
 
-const [keyA, keyB] = [await paidKey(base, "/mojave"), await paidKey(base, "/mojave")];
+const [keyA, keyB] = [await paidKey(base, "/snapwars"), await paidKey(base, "/snapwars")];
 check("(two Full Game keys, for two generals)", /^SNAP-/.test(keyA ?? "") && /^SNAP-/.test(keyB ?? ""));
 
 // ── A general arrives, and chooses an army ───────────────────────────────
@@ -76,7 +76,7 @@ await rowHas(a, ["Red", "Blue", "Teal"]);
 let tiles = await row(a);
 check("arriving, the row offers the seven colours, each with its number, and 8, a bystander (the computer's is not among them); nothing of the war is known yet", tiles.length === 8 && tiles.map((t) => t.key).join("") === "12345678" && tiles.slice(0, 7).every((t) => t.sub === "open") && await sf(a, () => window.snapfort.feature.slot === -1 && window.snapfort.feature.army.units.size === 0), tiles.map((t) => `${t.key}:${t.label} (${t.sub})`).join(" "));
 check("each tile is in its army's colour", await sf(a, () => { const fills = [...document.querySelectorAll("#hotbar .slot svg path[style]")].map((p) => p.style.fill); return fills.length === 8 && new Set(fills).size === 8; }));
-await a.screenshot({ path: "qa/shots/mojave-choose.png" });
+await a.screenshot({ path: "qa/shots/snapwars-choose.png" });
 await a.keyboard.press("1");
 await until(a, () => window.snapfort.feature.slot >= 0 && window.snapfort.feature.army.units.size >= 4);
 let wa = await war(a);
@@ -109,10 +109,10 @@ await until(a, (l) => window.snapfort.feature.bank.l > l, before, 25000);
 wa = await war(a);
 check("the Haulers mine by themselves: lithium comes in", wa.l > before, `${before} → ${wa.l}`);
 check("a Hauler is drawn carrying or digging", wa.units.some((u) => u.flags & 96));
-check("a Hauler bringing a load back shows it: crystals in its bed", await until(a, () => { const f = window.snapfort.feature; const loaded = [...f.army.units.values()].filter((u) => u.kind === "hauler" && (u.flags & 32)).length; const drawn = window.snapfort.scene.getMeshByName("mojave-load").thinInstanceCount; return loaded > 0 && drawn === loaded ? true : null; }, null, 20000) === true);
-await a.screenshot({ path: "qa/shots/mojave-load-bed.png" });
+check("a Hauler bringing a load back shows it: crystals in its bed", await until(a, () => { const f = window.snapfort.feature; const loaded = [...f.army.units.values()].filter((u) => u.kind === "hauler" && (u.flags & 32)).length; const drawn = window.snapfort.scene.getMeshByName("snapwars-load").thinInstanceCount; return loaded > 0 && drawn === loaded ? true : null; }, null, 20000) === true);
+await a.screenshot({ path: "qa/shots/snapwars-load-bed.png" });
 // Their wheels are wheels: drawn on their own, two steering at the front and four behind, rolling with the ground covered.
-const wheels = await sf(a, () => new Promise((res) => { const s = window.snapfort, f = s.feature; const n = (name) => s.scene.getMeshByName(name)?.thinInstanceCount ?? 0; const h = [...f.army.units.values()].filter((u) => u.kind === "hauler"); const u = h.find((x) => x.speed > 3); if (!u) return res({ haulers: h.length }); let rolled = 0, went = 0, d = u.dist, x = u.x, z = u.z; const end = performance.now() + 600; const step = () => { rolled += Math.abs(u.dist - d); went += Math.hypot(u.x - x, u.z - z); d = u.dist; x = u.x; z = u.z; if (performance.now() < end) requestAnimationFrame(step); else res({ haulers: h.length, front: n("mojave-hauler-part-0"), back: n("mojave-hauler-part-1"), rolled, went }); }; requestAnimationFrame(step); }));
+const wheels = await sf(a, () => new Promise((res) => { const s = window.snapfort, f = s.feature; const n = (name) => s.scene.getMeshByName(name)?.thinInstanceCount ?? 0; const h = [...f.army.units.values()].filter((u) => u.kind === "hauler"); const u = h.find((x) => x.speed > 3); if (!u) return res({ haulers: h.length }); let rolled = 0, went = 0, d = u.dist, x = u.x, z = u.z; const end = performance.now() + 600; const step = () => { rolled += Math.abs(u.dist - d); went += Math.hypot(u.x - x, u.z - z); d = u.dist; x = u.x; z = u.z; if (performance.now() < end) requestAnimationFrame(step); else res({ haulers: h.length, front: n("snapwars-hauler-part-0"), back: n("snapwars-hauler-part-1"), rolled, went }); }; requestAnimationFrame(step); }));
 check("Haulers' wheels are wheels: six each, on their own, rolling with the ground they cover", wheels.front === wheels.haulers * 2 && wheels.back === wheels.haulers * 4 && wheels.went > 1 && Math.abs(wheels.rolled - wheels.went) < wheels.went * 0.1, JSON.stringify(wheels));
 // Haulers work by themselves: one of the army's own is never picked or selected (one digging stands still to be aimed at).
 const digger = await until(a, () => { const f = window.snapfort.feature; const u = [...f.army.units.values()].find((u) => u.kind === "hauler" && u.owner === f.slot && (u.flags & 64)); return u ? [u.x, u.y, u.z, u.id] : null; }, null, 20000);
@@ -121,7 +121,7 @@ const onIt = await sf(a, () => { const p = window.snapfort.feature.pick(); retur
 await click(a);
 wa = await war(a);
 check("a click on one of its own Haulers selects nothing: Haulers are not selected, ordered, or ever idle", onIt !== "unit:hauler" && wa.sel.length === 0 && wa.selB.length === 0, `picked ${onIt}, ${wa.sel.length} selected`);
-await a.screenshot({ path: "qa/shots/mojave-base.png" });
+await a.screenshot({ path: "qa/shots/snapwars-base.png" });
 
 // ── No dark ──────────────────────────────────────────────────────────────
 const land = await sf(a, ([x, z]) => { const s = window.snapfort, t = s.feature.sight; return { home: t.sees(x, z), far: t.sees(0, 0), dark: s.scene.meshes.filter((m) => /dark/.test(m.name)).length, fields: s.feature.army.fields.size }; }, [coreX, coreZ]);
@@ -177,18 +177,18 @@ await a.keyboard.press("f");
 await frames(a, 3);
 await aim(a, [site[0], 0, site[1]], [coreX + inX * 18, coreZ + inZ * 18]);
 await frames(a, 4);
-const ghost = await sf(a, () => { const m = window.snapfort.scene.getMeshByName("mojave-ghost-foundry"); return m ? { on: m.isEnabled(), x: m.position.x, z: m.position.z, verts: m.getTotalVertices(), green: m.material.name === "mojave-ghost-ok", alpha: m.material.alpha } : null; });
+const ghost = await sf(a, () => { const m = window.snapfort.scene.getMeshByName("snapwars-ghost-foundry"); return m ? { on: m.isEnabled(), x: m.position.x, z: m.position.z, verts: m.getTotalVertices(), green: m.material.name === "snapwars-ghost-ok", alpha: m.material.alpha } : null; });
 check("the Foundry itself shows where it would go, see-through and green", !!ghost && ghost.on && ghost.green && ghost.alpha < 1 && ghost.verts > 100 && Math.hypot(ghost.x - site[0], ghost.z - site[1]) < 8, JSON.stringify(ghost));
-await a.screenshot({ path: "qa/shots/mojave-place.png" });
+await a.screenshot({ path: "qa/shots/snapwars-place.png" });
 // Onto the Core: red.
 await aim(a, [coreX, 0, coreZ + inZ * 6]);
 await frames(a, 4);
-check("where it may not go it shows red, and the row says why", await sf(a, () => window.snapfort.scene.getMeshByName("mojave-ghost-foundry").material.name === "mojave-ghost-bad" && /in the way|built there/.test(document.getElementById("world-panel").textContent)));
+check("where it may not go it shows red, and the row says why", await sf(a, () => window.snapfort.scene.getMeshByName("snapwars-ghost-foundry").material.name === "snapwars-ghost-bad" && /in the way|built there/.test(document.getElementById("world-panel").textContent)));
 await aim(a, [site[0], 0, site[1]]);
 await click(a);
 const foundry = await until(a, () => [...window.snapfort.feature.army.buildings.values()].find((b) => b.kind === "foundry")?.i ?? null);
 wa = await war(a);
-check("a click puts it down, and it stands there finished at once; the preview goes", !!foundry && !wa.buildings.find((b) => b.id === foundry).printing && wa.mode === null && await sf(a, () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(!window.snapfort.scene.getMeshByName("mojave-ghost-foundry").isEnabled()))))));
+check("a click puts it down, and it stands there finished at once; the preview goes", !!foundry && !wa.buildings.find((b) => b.id === foundry).printing && wa.mode === null && await sf(a, () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(!window.snapfort.scene.getMeshByName("snapwars-ghost-foundry").isEnabled()))))));
 check("a building is solid: the crosshair lands on it", await sf(a, () => { const p = window.snapfort.feature.pick(); return p?.k === "building" && p.b.kind === "foundry"; }));
 await a.keyboard.press("b");
 await a.keyboard.press("v");
@@ -207,7 +207,7 @@ const queue1 = await until(a, () => { const q = [...document.querySelectorAll("#
 await wait(2500);
 const queue2 = await sf(a, () => parseFloat(document.querySelector("#world-panel .mjq .q i.now u")?.style.width ?? "0"));
 check("the queue is shown as pictures over the row, one for each unit, with a bar on the first that fills as it is made", !!queue1 && queue1.n === (await sf(a, (id) => window.snapfort.feature.army.buildings.get(id).q.length, foundry)) && queue2 > queue1.width + 5 && /Trooper · \d+ s/.test(queue1.words), `${JSON.stringify(queue1)} then ${queue2}%`);
-await a.screenshot({ path: "qa/shots/mojave-queue.png" });
+await a.screenshot({ path: "qa/shots/snapwars-queue.png" });
 check("T at the Foundry orders a Trooper; Shift orders several", wa === true, `queue ${(await war(a)).buildings.find((b) => b.id === foundry).q}`);
 await clear(a);
 
@@ -223,13 +223,13 @@ await sf(a, ([x, z]) => window.snapfort.player.teleport(x, 3.75 + 0.95, z), [tc[
 await frames(a, 6);
 await aim(a, [tc[0] * 5 + 2.5, 3.75, tc[1] * 5 + 2.5]);
 await frames(a, 4);
-const raisedGhost = await sf(a, () => { const m = window.snapfort.scene.getMeshByName("mojave-ghost-sentry"); return m ? { on: m.isEnabled(), y: m.position.y, green: m.material.name === "mojave-ghost-ok", hint: document.getElementById("world-panel").textContent.slice(0, 80) } : null; });
-await a.screenshot({ path: "qa/shots/mojave-raised-ghost.png" });
+const raisedGhost = await sf(a, () => { const m = window.snapfort.scene.getMeshByName("snapwars-ghost-sentry"); return m ? { on: m.isEnabled(), y: m.position.y, green: m.material.name === "snapwars-ghost-ok", hint: document.getElementById("world-panel").textContent.slice(0, 80) } : null; });
+await a.screenshot({ path: "qa/shots/snapwars-raised-ghost.png" });
 check("a Sentry aimed onto a floor shows up on the floor, green", deckKept && !!raisedGhost && raisedGhost.on && raisedGhost.green && Math.abs(raisedGhost.y - 3.77) < 0.1, `${deckKept} ${JSON.stringify(raisedGhost)}`);
 await click(a);
 const raised = await until(a, ([x, z]) => [...window.snapfort.feature.army.buildings.values()].find((b) => b.kind === "sentry" && b.x === x && b.z === z && b.l === 1)?.i ?? null, tc, 4000);
 await frames(a, 4);
-await a.screenshot({ path: "qa/shots/mojave-raised.png" });
+await a.screenshot({ path: "qa/shots/snapwars-raised.png" });
 check("a click puts it up there: the server has it on the floor's storey", !!raised, `${raised}`);
 // Taken down again (the turret checks further on look for the one Sentry).
 await sf(a, ([id, d]) => { const s = window.snapfort; if (id) s.net.sendWorld({ m: "scrap", id }); if (d) { s.player.teleport(s.player.position.x, 0.95, s.player.position.z + 12); s.removePiece(d.stand); s.removePiece(d.floor); s.removePiece(d.wall); } }, [raised, deck]);
@@ -326,7 +326,7 @@ await a.keyboard.press("z");
 await a.keyboard.press("r");
 await until(a, () => window.snapfort.feature.selected.size >= 16);
 // Troopers are people: drawn in poses, standing now.
-const drawn = (page) => sf(page, () => { const count = (re) => window.snapfort.scene.meshes.filter((m) => re.test(m.name) && m.isEnabled()).reduce((n, m) => n + (m.thinInstanceCount || 0), 0); return { stand: count(/^mojave-trooper-stand$/), run: count(/^mojave-trooper-run-\d+$/), aim: count(/^mojave-trooper-aim$/), flail: count(/^mojave-trooper-flail-\d+$/), down: count(/^mojave-trooper-down$/), flinch: count(/^mojave-trooper-flinch$/) }; });
+const drawn = (page) => sf(page, () => { const count = (re) => window.snapfort.scene.meshes.filter((m) => re.test(m.name) && m.isEnabled()).reduce((n, m) => n + (m.thinInstanceCount || 0), 0); return { stand: count(/^snapwars-trooper-stand$/), run: count(/^snapwars-trooper-run-\d+$/), aim: count(/^snapwars-trooper-aim$/), flail: count(/^snapwars-trooper-flail-\d+$/), down: count(/^snapwars-trooper-down$/), flinch: count(/^snapwars-trooper-flinch$/) }; });
 let poses = await drawn(a);
 check("Troopers standing are drawn standing, each a person", poses.stand >= 12 && poses.run === 0, JSON.stringify(poses));
 // Right click on the ground: they go there.
@@ -337,8 +337,8 @@ poses = await drawn(a);
 // Their feet keep to the ground: a stride cycle for every 4.3 m or so a Trooper is drawn covering, at a Trooper's own speed.
 const gait = await sf(a, () => new Promise((res) => { const f = window.snapfort.feature; const t = [...f.army.units.values()].filter((u) => u.kind === "trooper" && u.speed > 4); const s0 = new Map(t.map((u) => [u.id, [u.stride, u.x, u.z]])); setTimeout(() => { let cycles = 0, metres = 0, speed = 0, n = 0; for (const u of t) { const b = s0.get(u.id); if (!b || u.speed < 4) continue; cycles += u.stride - b[0]; metres += Math.hypot(u.x - b[1], u.z - b[2]); speed += u.speed; n++; } res({ n, perCycle: cycles > 0 ? metres / cycles : 0, speed: n ? speed / n : 0 }); }, 800); }));
 check("their feet keep to the ground they cover: a stride cycle every 4 m or so, at their own speed (7 m/s), not on a clock", gait.n >= 3 && gait.perCycle > 3.6 && gait.perCycle < 5 && gait.speed > 5 && gait.speed < 9, JSON.stringify(gait));
-check("on the move they run, arms and legs swinging: spread over the frames of a stride", poses.run >= 10 && poses.stand <= 2 && await sf(a, () => window.snapfort.scene.meshes.filter((m) => /^mojave-trooper-run-\d+$/.test(m.name) && m.isEnabled() && m.thinInstanceCount > 0).length >= 3), JSON.stringify(poses));
-await a.screenshot({ path: "qa/shots/mojave-run.png" });
+check("on the move they run, arms and legs swinging: spread over the frames of a stride", poses.run >= 10 && poses.stand <= 2 && await sf(a, () => window.snapfort.scene.meshes.filter((m) => /^snapwars-trooper-run-\d+$/.test(m.name) && m.isEnabled() && m.thinInstanceCount > 0).length >= 3), JSON.stringify(poses));
+await a.screenshot({ path: "qa/shots/snapwars-run.png" });
 await wait(7500);
 wa = await war(a);
 const centre = (list) => [list.reduce((s, u) => s + u.x, 0) / list.length, list.reduce((s, u) => s + u.z, 0) / list.length];
@@ -347,7 +347,7 @@ const c = centre(armyNow);
 check("a right click on the ground sends them there", Math.hypot(c[0] - dest[0], c[1] - dest[1]) < 14, `${Math.round(Math.hypot(c[0] - dest[0], c[1] - dest[1]))} m off`);
 check("they stand apart, not in each other", armyNow.every((u) => armyNow.every((o) => o === u || Math.hypot(u.x - o.x, u.z - o.z) > 0.6)));
 check("the walk keys still walk the general with units selected", await (async () => { const p0 = (await war(a)).pos; await a.keyboard.down("w"); await wait(500); await a.keyboard.up("w"); const p1 = (await war(a)).pos; return Math.hypot(p1[0] - p0[0], p1[2] - p0[2]) > 2; })());
-await a.screenshot({ path: "qa/shots/mojave-army.png" });
+await a.screenshot({ path: "qa/shots/snapwars-army.png" });
 
 // ── Fighting ─────────────────────────────────────────────────────────────
 await dev(a, { do: "spawn", kind: "trooper", n: 8, slot: 8, at: [enemyAt[0], 0, enemyAt[1]] });
@@ -384,10 +384,10 @@ await sf(a, () => {
   const count = (re) => window.snapfort.scene.meshes.filter((m) => re.test(m.name) && m.isEnabled()).reduce((n, m) => n + (m.thinInstanceCount || 0), 0);
   window.watch = setInterval(() => {
     for (const u of window.snapfort.feature.army.units.values()) if (u.tumble) u.kind === "trooper" ? window.seen.thrownTroopers++ : window.seen.thrownOthers++;
-    window.seen.flail += count(/^mojave-trooper-flail-\d+$/);
-    window.seen.down += count(/^mojave-trooper-down$/);
-    window.seen.aim += count(/^mojave-trooper-aim$/);
-    window.seen.flinch += count(/^mojave-trooper-flinch$/);
+    window.seen.flail += count(/^snapwars-trooper-flail-\d+$/);
+    window.seen.down += count(/^snapwars-trooper-down$/);
+    window.seen.aim += count(/^snapwars-trooper-aim$/);
+    window.seen.flinch += count(/^snapwars-trooper-flinch$/);
     const f = window.snapfort.feature;
     window.seen.maxPuffs = Math.max(window.seen.maxPuffs, f.army.puffs.length);
     window.seen.maxChunks = Math.max(window.seen.maxChunks, f.army.chunks.length);
@@ -406,7 +406,7 @@ for (let i = 0; i < 22; i++) {
     // (A close look, from beside one of them.)
     await sf(a, () => { const s = window.snapfort, f = s.feature; const t = [...f.army.units.values()].find((u) => u.kind === "trooper" && u.owner === f.slot && (u.flags & 2) && !u.tumble); if (!t) return; window.backTo = [s.player.position.x, s.player.position.z, s.rig.yaw, s.rig.pitch]; s.player.teleport(t.x - Math.cos(t.h) * 7, 0.95, t.z + Math.sin(t.h) * 7); s.rig.yaw = Math.atan2(t.x - s.player.position.x, t.z - s.player.position.z); s.rig.pitch = 0.12; });
     await wait(350);
-    await a.screenshot({ path: "qa/shots/mojave-firing.png" });
+    await a.screenshot({ path: "qa/shots/snapwars-firing.png" });
     await sf(a, () => { const s = window.snapfort, b = window.backTo; if (b) { s.player.teleport(b[0], 0.95, b[1]); s.rig.yaw = b[2]; s.rig.pitch = b[3]; } });
   }
 }
@@ -421,7 +421,7 @@ check("shots leave the end of the barrel or rifle, not the middle of the body", 
 const fought = await sf(a, () => { clearInterval(window.watch); return window.seen; });
 check("tank shells throw units through the air; thrown Troopers fly flailing, and lie a moment where they land", fought.thrownTroopers > 0 && fought.flail > 0 && fought.down > 0, JSON.stringify(fought));
 check("Troopers bring their rifles up to fire, and flinch when a bullet finds them", fought.aim > 0 && fought.flinch > 0, JSON.stringify(fought));
-await a.screenshot({ path: "qa/shots/mojave-fight.png" });
+await a.screenshot({ path: "qa/shots/snapwars-fight.png" });
 
 // ── A turret turns to what it fires on ───────────────────────────────────
 // (A turret goes up only near a Core of its own army: by the Core, at the first clear spot.)
@@ -444,8 +444,8 @@ const turned = [];
 for (const [dx, dz] of [[24, 0], [-17, 17]]) {
   await dev(a, { do: "spawn", kind: "tank", n: 1, slot: 8, at: [post[0] + dx, 0, post[1] + dz] });
   const want = Math.atan2(dx, dz);
-  turned.push(await until(a, ([id, want, x, z]) => { const s = window.snapfort, b = s.feature.army.buildings.get(id); const off = (p, q) => Math.abs(Math.atan2(Math.sin(p - q), Math.cos(p - q))); const tracer = s.scene.getMeshByName("mojave-tracer"); return b && off(b.aim, want) < 0.25 && off(b.yaw, b.aim) < 0.08 && s.scene.getMeshByName("mojave-sentry-head-body").thinInstanceCount >= 1 ? { aim: b.aim, yaw: b.yaw, tracers: tracer.thinInstanceCount } : null; }, [sentryId, want, post[0], post[1]], 9000));
-  if (dx > 0) await a.screenshot({ path: "qa/shots/mojave-turret.png" });
+  turned.push(await until(a, ([id, want, x, z]) => { const s = window.snapfort, b = s.feature.army.buildings.get(id); const off = (p, q) => Math.abs(Math.atan2(Math.sin(p - q), Math.cos(p - q))); const tracer = s.scene.getMeshByName("snapwars-tracer"); return b && off(b.aim, want) < 0.25 && off(b.yaw, b.aim) < 0.08 && s.scene.getMeshByName("snapwars-sentry-head-body").thinInstanceCount >= 1 ? { aim: b.aim, yaw: b.yaw, tracers: tracer.thinInstanceCount } : null; }, [sentryId, want, post[0], post[1]], 9000));
+  if (dx > 0) await a.screenshot({ path: "qa/shots/snapwars-turret.png" });
   await dev(a, { do: "kill", slot: 8 });
   await wait(1200);
 }
@@ -538,7 +538,7 @@ check("the reports are where the Haulers were, by their base", await sf(a, ([slo
 await sf(a, () => document.getElementById("mj-map").dataset.shot = "1");
 await a.keyboard.press("Tab");
 await wait(400);
-await a.screenshot({ path: "qa/shots/mojave-report.png" });
+await a.screenshot({ path: "qa/shots/snapwars-report.png" });
 await a.keyboard.press("Tab");
 // Looked at again: the report is replaced by what is there now.
 await sf(a, ([id, x, z]) => window.snapfort.net.sendWorld({ m: "order", ids: [id], k: "move", at: [x, 0, z] }), [scoutId, scoutAt[0], scoutAt[1]]);
@@ -577,10 +577,10 @@ await wait(600);
 check("another general cannot take it down by hand", await sf(a, (id) => !!window.snapfort.state.get(id), placedId) && await sf(b, (id) => !!window.snapfort.state.get(id), placedId));
 // With units selected, aiming at the enemy's wall outlines that section of it, to be shot down (on the ground beside it: the plain ring).
 await sf(a, () => { const f = window.snapfort.feature; f.run("desel"); const u = [...f.army.units.values()].find((x) => x.owner === f.slot && x.kind !== "hauler"); if (u) f.selected.add(u.id); });
-const ringsAt = async (spot) => { await aim(a, spot); await frames(a, 4); return sf(a, () => window.snapfort.scene.getMeshByName("mojave-ring").thinInstanceCount); };
+const ringsAt = async (spot) => { await aim(a, spot); await frames(a, 4); return sf(a, () => window.snapfort.scene.getMeshByName("snapwars-ring").thinInstanceCount); };
 const onGround = await ringsAt([wallAt[0] * 5 + 2.5, 0, wallAt[1] * 5 - 2]);
 const onWall = await ringsAt([wallAt[0] * 5 + 2.5, 1.8, wallAt[1] * 5]);
-await a.screenshot({ path: "qa/shots/mojave-wall-target.png" });
+await a.screenshot({ path: "qa/shots/snapwars-wall-target.png" });
 check("with units selected, aiming at the enemy's wall outlines that section of it, to be shot down", onWall >= onGround + 20, `${onGround} rings on the ground, ${onWall} on the wall`);
 await sf(a, () => window.snapfort.feature.run("desel"));
 const engine = await sf(b, ([x, z]) => { const s = window.snapfort; const id = s.nextId(); s.history.do({ kind: "place", piece: { type: "trebuchet", x: x + 3, y: 0, z: z + 3, rot: 0, id, material: "brick", edit: 0 } }); return id; }, wallAt);
@@ -599,7 +599,7 @@ await sf(a, () => window.snapfort.input.unlock()); await wait(900);
 const escExtra = await sf(a, () => { const box = document.getElementById("paused-extras"); return !document.getElementById("view-paused").hidden && !box.hidden ? [...box.querySelectorAll("button")].map((b) => b.textContent).join(",") : null; });
 const escRow = await sf(a, () => { const r = document.getElementById("resume").getBoundingClientRect(), e = document.querySelector("#paused-extras button").getBoundingClientRect(); return Math.abs(r.left - e.left) < 2 && e.top >= r.bottom + 8; });
 check("Change army sits under Keep playing, with a gap between them", escRow === true);
-await a.screenshot({ path: "qa/shots/mojave-esc.png" });
+await a.screenshot({ path: "qa/shots/snapwars-esc.png" });
 await a.click("#paused-extras button"); await wait(1500);
 if (!(await sf(a, () => window.snapfort.input.locked))) { await a.mouse.click(640, 300); await wait(1300); }
 const escArmy = await rowHas(a, ["Red", "Back"]);
@@ -613,7 +613,7 @@ check("Tab opens the map over the game", await sf(a, () => document.getElementBy
 const yaw0 = await sf(a, () => window.snapfort.rig.yaw);
 await a.mouse.move(700, 400); await a.mouse.move(760, 430);
 check("while it is open the mouse moves its pointer, not the view", Math.abs((await sf(a, () => window.snapfort.rig.yaw)) - yaw0) < 1e-6);
-await a.screenshot({ path: "qa/shots/mojave-map.png" });
+await a.screenshot({ path: "qa/shots/snapwars-map.png" });
 await a.keyboard.press("Tab");
 check("Tab closes it", await sf(a, () => !document.getElementById("mj").classList.contains("big")));
 check("the whole of the land is drawn on the map: none of it is black", await sf(a, () => { const c = document.getElementById("mj-map"); const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let black = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 40 && d[i + 1] < 40 && d[i + 2] < 40) black++; return black / (d.length / 4); }) < 0.02);
@@ -639,7 +639,7 @@ await a.click("#play-free").catch(() => {});
 await wait(1200);
 
 // ── Changing army ────────────────────────────────────────────────────────
-const c2 = await open("C", await paidKey(base, "/mojave"));
+const c2 = await open("C", await paidKey(base, "/snapwars"));
 await until(c2, () => window.snapfort.feature.why === "choose");
 await c2.keyboard.press("1");
 await wait(900);

@@ -3,7 +3,7 @@ import { SIGHT_GRID } from "../sim";
 import { HALF_CELLS } from "../world";
 
 /**
- * Mojave's own things on the screen, over the game: the map, notes from the
+ * SnapWars's own things on the screen, over the game: the map, notes from the
  * war, and on phones the bank, a line of what is selected and the thumbs'
  * buttons. (On a computer the bank is beside the row of tiles, and what is
  * selected is said above it: the shared page shows both.) Plain HTML made
@@ -53,7 +53,7 @@ body.touch .mj-bank .sw { width: 11px; height: 11px; border-radius: 4px; border-
 /* (Over the map.) */
 body:not(.touch) #material.own { left: auto; right: 12px; top: 10px; bottom: auto; }
 body:not(.touch):not(.playing):not(.away) #material.own { display: none; }
-body:not(.touch)[data-env="mojave"] #online { right: 198px; top: 54px; }
+body:not(.touch)[data-env="snapwars"] #online { right: 198px; top: 54px; }
 .mj-bank b { font-weight: 900; font-variant-numeric: tabular-nums; }
 .mj-bank .li b { color: #8fe8e0; }
 .mj-bank .pl b { color: #c9a2ff; }
@@ -76,7 +76,7 @@ body:not(.touch)[data-env="mojave"] #online { right: 198px; top: 54px; }
 #mj-said.attack, #mj-armed.attack { background: rgba(196, 52, 44, 0.94); }
 #mj-said.no { background: rgba(31, 42, 55, 0.9); color: #ffb0a2; }
 #mj-said { top: calc(50% + 82px); }
-body:not(.touch)[data-env="mojave"] #toast { top: calc(50% + 122px); }
+body:not(.touch)[data-env="snapwars"] #toast { top: calc(50% + 122px); }
 @keyframes mj-said { 0% { opacity: 0; scale: 0.8; } 12%, 70% { opacity: 1; scale: 1; } 100% { opacity: 0; } }
 @keyframes mj-note { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
 /* Phones: the bank under the row, what is selected under that, the map under the chat button, one big button by the right thumb. Units and ground are tapped. */
@@ -89,8 +89,8 @@ body.touch #mj.big #mj-map { top: 50%; right: auto; width: calc(100vh - 36px); h
 body.touch #mj-maphint { display: none; }
 body.touch.playing:has(#mj.big) #hotbar-wrap, body.touch.playing:has(#mj.big) #mj-notes { display: none; }
 body.touch #mj.big #mj-bank, body.touch #mj.big #mj-status { display: none; }
-body[data-env="mojave"] #t-players { right: calc(var(--r) + 100px * var(--u)); top: calc(var(--t) + 72px * var(--u)); }
-body[data-env="mojave"] #t-ping { right: calc(var(--r) + 100px * var(--u)); top: calc(var(--t) + 117px * var(--u)); }
+body[data-env="snapwars"] #t-players { right: calc(var(--r) + 100px * var(--u)); top: calc(var(--t) + 72px * var(--u)); }
+body[data-env="snapwars"] #t-ping { right: calc(var(--r) + 100px * var(--u)); top: calc(var(--t) + 117px * var(--u)); }
 body.touch #mj-notes { top: auto; bottom: calc(var(--b) + 58px); left: 50%; transform: translateX(-50%); justify-items: center; }
 body.touch #mj-notes div { max-width: 44vw; font-size: calc(14px * var(--u)); padding: 6px 16px; text-align: center; }
 #mj-touch { display: none; }

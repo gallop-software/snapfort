@@ -44,7 +44,7 @@ import { ChatView } from "./ui/chat";
 import { Blocks, PlayersView } from "./ui/players";
 import { PRICE, Store } from "./ui/store";
 import { Tips } from "./ui/tips";
-import { halfCellsOf, pieceLabel, saidName, type Environment } from "./game/environments";
+import { halfCellsOf, pieceLabel, saidName, saidPlace, type Environment } from "./game/environments";
 import type { PageGame, WorldFeature, WorldPage } from "./worlds/pageDoors";
 import { WORLDS } from "./worlds";
 import { askBuilders, reachOf } from "./ui/worlds";
@@ -1418,7 +1418,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
         range: "Out of range: build higher or get closer",
         reload: "Still reloading",
         gone: `That ${engineName} is gone`,
-        locked: `Building on ${saidName(env)} comes with the Full Game`,
+        locked: `Building ${saidPlace(env)} comes with the Full Game`,
       };
       hud.toast(text[reason] ?? "Not now");
       sfx.deny();
@@ -1449,7 +1449,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       // (A message the store just showed, like "you have a new key", is not covered up.)
       const storeSpoke = performance.now() - noticeAt < 4000;
       if (waiting && waiting !== before) on ? playingFree() : hud.toast(seatsTaken(), 4000);
-      else if (on && env.paid && !storeSpoke) hud.toast(before ? `Building here again: you have a seat` : `Unlocked: build anywhere on ${saidName(env)}!`, 3000);
+      else if (on && env.paid && !storeSpoke) hud.toast(before ? `Building here again: you have a seat` : `Unlocked: build anywhere ${saidPlace(env)}!`, 3000);
     },
     reported(who, ok) {
       playersView.reported(who, ok);

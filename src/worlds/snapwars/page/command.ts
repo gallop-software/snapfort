@@ -1048,8 +1048,8 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
   /** A new general's first notes, once in each browser: what they have, and the first keys. */
   function intro(): void {
     try {
-      if (localStorage.getItem("snapfort.mojave.intro") === "seen") return;
-      localStorage.setItem("snapfort.mojave.intro", "seen");
+      if (localStorage.getItem("snapfort.snapwars.intro") === "seen") return;
+      localStorage.setItem("snapfort.snapwars.intro", "seen");
     } catch {
       return;
     }

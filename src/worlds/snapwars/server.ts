@@ -2,7 +2,7 @@ import type { WorldServer } from "../serverDoors";
 import { openWar, warAccess, warBlocks, warJoined, warLeft, warPasses, warPlayed, warMayChange, warMayPlace, warMessage, warPlaced, warSolids } from "./armies";
 
 /**
- * What Mojave does on the server beyond the shared rules: the war. There are
+ * What SnapWars does on the server beyond the shared rules: the war. There are
  * an army for each colour someone plays, and the computer's, pink, while anyone
  * plays (sim.ts is the rules, armies.ts runs them in the room and tells each
  * page what its general can see, ai.ts is the computer). Pieces

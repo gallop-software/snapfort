@@ -1,8 +1,8 @@
 /**
- * Mojave, one general to a colour: choosing, what is taken, bystanders (owners
+ * SnapWars, one general to a colour: choosing, what is taken, bystanders (owners
  * and not), J to change, a colour opening before the eyes of whoever waits,
  * and what everyone is told of it; and, in the Meadow, who joins and leaves.
- * Dev server with Stripe test keys: npm run qa:mojave-generals
+ * Dev server with Stripe test keys: npm run qa:snapwars-generals
  */
 import { chromium, devices } from "playwright-core";
 import { paidKey } from "./_paid.mjs";
@@ -12,10 +12,10 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [], errors = [];
 const check = (name, ok, detail = "") => { results.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? "  — " + detail : ""}`); };
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--enable-unsafe-webgpu", "--use-angle=metal", "--ignore-gpu-blocklist"] });
-const keys = [await paidKey(base, "/mojave"), await paidKey(base, "/mojave"), await paidKey(base, "/mojave")];
-async function open(name, key, path = "/mojave", opts = {}) {
+const keys = [await paidKey(base, "/snapwars"), await paidKey(base, "/snapwars"), await paidKey(base, "/snapwars")];
+async function open(name, key, path = "/snapwars", opts = {}) {
   const ctx = await browser.newContext(opts.phone ? { ...devices["iPhone 13 landscape"] } : { viewport: { width: 1200, height: 700 } });
-  await ctx.addInitScript(({ name, key }) => { localStorage.setItem("snapfort.identity", JSON.stringify({ name, color: "#ff9f43" })); if (key) localStorage.setItem("snapfort.key", key); localStorage.setItem("snapfort.tips", "done"); localStorage.setItem("snapfort.mojave.intro", "seen"); }, { name, key });
+  await ctx.addInitScript(({ name, key }) => { localStorage.setItem("snapfort.identity", JSON.stringify({ name, color: "#ff9f43" })); if (key) localStorage.setItem("snapfort.key", key); localStorage.setItem("snapfort.tips", "done"); localStorage.setItem("snapfort.snapwars.intro", "seen"); }, { name, key });
   const p = await ctx.newPage();
   p.on("pageerror", (e) => errors.push(`${name}: ${e.message.slice(0, 160)}`));
   await p.goto(`${base}${path}?world=${world}`); await p.waitForSelector("body.ready", { timeout: 60000 });
@@ -46,7 +46,7 @@ await b.keyboard.press("1"); await wait(800);
 check("1 does not take it: it says who has it", (await me(b)).slot === -1 && /Sunny Fox has it/.test(await b.textContent("#toast")), await b.textContent("#toast"));
 await sf(b, () => window.snapfort.net.sendWorld({ m: "serve", slot: 0 })); await wait(700);
 check("…nor does asking the server straight", (await me(b)).slot === -1 && (await sf(a, () => window.snapfort.feature.slot)) === 0);
-await a.screenshot({ path: "qa/shots/mojave-general-a.png" }); await b.screenshot({ path: "qa/shots/mojave-choose-taken.png" });
+await a.screenshot({ path: "qa/shots/snapwars-general-a.png" }); await b.screenshot({ path: "qa/shots/snapwars-choose-taken.png" });
 
 // ── A bystander ──────────────────────────────────────────────────────────
 await b.keyboard.press("8");
@@ -72,7 +72,7 @@ check("…and they talk", await sf(a, () => [...document.querySelectorAll(".chat
 const spot = await sf(b, () => { const p = window.snapfort.player.position; return [Math.floor(p.x / 5), Math.floor(p.z / 5)]; });
 const put = await sf(a, ([x, z]) => { const s = window.snapfort; const id = s.nextId(); return s.history.do({ kind: "place", piece: { type: "floor", x, y: 0, z, rot: 0, id, material: "brick", edit: 0 } }) ? id : null; }, spot); await wait(1500);
 check("…and are in nobody's way: a floor goes where they stand", !!put && (await sf(a, (id) => !!window.snapfort.state.get(id), put)), `${put}`);
-await b.screenshot({ path: "qa/shots/mojave-bystander.png" });
+await b.screenshot({ path: "qa/shots/snapwars-bystander.png" });
 
 // ── J, waiting, and a colour that opens ──────────────────────────────────
 await b.keyboard.press("j"); await wait(500); r = await row(b);
@@ -98,12 +98,12 @@ check("…the other told so", (await wait(900), a.news.includes("Blue Bear comma
 
 // ── Without the Full Game ────────────────────────────────────────────────
 const v = await open("Free Frog", null);
-check("without the Full Game: Mojave may be visited", /Visit/.test(await v.textContent("#play-free")) && !(await v.isVisible("#touch-note")));
+check("without the Full Game: SnapWars may be visited", /Visit/.test(await v.textContent("#play-free")) && !(await v.isVisible("#touch-note")));
 check("…on the menu, nothing is said of them", !b.news.some((n) => n.startsWith("Free Frog")));
 await play(v);
 check("…playing, they are a bystander, with Unlock in sight", (await until(v, () => window.snapfort.feature.why === "bystander")) && (await v.isVisible("#visit-bar")) && (await wait(900), (await row(v)).join() === "J:Join an army"), (await row(v)).join());
 check("…and everyone is told", b.news.includes("Free Frog is a bystander"), J(b.news));
-await v.screenshot({ path: "qa/shots/mojave-visitor.png" });
+await v.screenshot({ path: "qa/shots/snapwars-visitor.png" });
 await v.keyboard.press("j"); await wait(400); await v.keyboard.press("3"); await wait(900);
 check("…taking a colour offers the Full Game", (await v.isVisible("#view-unlock")) && (await me(v)).slot === -1);
 await v.click("#unlock-later"); await wait(1600);
@@ -115,14 +115,14 @@ await v.context().close(); await wait(10500);
 check("leaving for good is: Free Frog left", b.news.includes("Free Frog left"), J(b.news));
 
 // ── A phone ──────────────────────────────────────────────────────────────
-const ph = await open("Tiny Tiger", keys[2], "/mojave", { phone: true });
+const ph = await open("Tiny Tiger", keys[2], "/snapwars", { phone: true });
 await play(ph); await until(ph, () => document.querySelectorAll('#hotbar .slot[data-id^="serve:"]').length === 7);
 const fits = () => sf(ph, () => { const h = document.getElementById("hotbar").getBoundingClientRect(); return h.left >= 0 && h.right <= innerWidth; });
 check("a phone: the colours and Bystander fit", (await row(ph)).length === 8 && (await fits()), (await row(ph)).join(" "));
 await ph.tap('#hotbar .slot[data-id="watch"]');
 check("…a tap on Bystander", await until(ph, () => window.snapfort.feature.why === "bystander")); await wait(900);
 check("…no button to show others a spot", !(await ph.isVisible("#t-ping")) && (await ph.isVisible("#t-chat")));
-await ph.screenshot({ path: "qa/shots/mojave-bystander-phone.png" });
+await ph.screenshot({ path: "qa/shots/snapwars-bystander-phone.png" });
 await ph.tap('#hotbar .slot[data-id="menu:army"]'); await wait(500);
 check("…a tap on Join an army, and the colours", (await row(ph)).length === 9 && (await fits()), (await row(ph)).join(" "));
 await ph.tap('#hotbar .slot[data-id="serve:5"]');
@@ -130,11 +130,11 @@ check("…and one of them is theirs", await until(ph, () => window.snapfort.feat
 for (const p of [a, b, ph]) await p.context().close();
 for (const d of ["iPhone SE landscape", "Galaxy S9+ landscape", "iPhone 13 landscape", "iPad Mini landscape"]) {
   const ctx = await browser.newContext({ ...devices[d] }); await ctx.addInitScript(() => localStorage.setItem("snapfort.tips", "done"));
-  const p = await ctx.newPage(); await p.goto(`${base}/mojave?world=${world}`); await p.waitForSelector("body.ready"); await p.tap("#play-free"); await until(p, () => window.snapfort.feature.why === "bystander"); await wait(900);
+  const p = await ctx.newPage(); await p.goto(`${base}/snapwars?world=${world}`); await p.waitForSelector("body.ready"); await p.tap("#play-free"); await until(p, () => window.snapfort.feature.why === "bystander"); await wait(900);
   const bad = () => sf(p, () => { const box = (id) => { const e = document.getElementById(id); if (!e || e.checkVisibility?.() === false) return null; const r = e.getBoundingClientRect(); return r.width ? { id, l: r.left, t: r.top, r: r.right, b: r.bottom } : null; }; const all = ["hotbar", "visit-bar", "t-settings", "t-chat", "t-stick", "t-jump", "t-up", "world-panel", "mj-map"].map(box).filter(Boolean), out = []; for (const x of all) { if (x.l < -1 || x.r > innerWidth + 1 || x.b > innerHeight + 1) out.push(`${x.id} off`); for (const y of all) if (x.id < y.id && x.l < y.r - 1 && y.l < x.r - 1 && x.t < y.b - 1 && y.t < x.b - 1) out.push(`${x.id}/${y.id}`); } return out; });
   const one = await bad(); const bright = await sf(p, () => getComputedStyle(document.getElementById("hotbar")).opacity);
   await p.tap('#hotbar .slot[data-id="menu:army"]'); await wait(500); const two = await bad();
-  await p.screenshot({ path: `qa/shots/mojave-visitor-${d.replace(/ /g, "-")}.png` });
+  await p.screenshot({ path: `qa/shots/snapwars-visitor-${d.replace(/ /g, "-")}.png` });
   check(`${d}: without the Full Game, everything fits, nothing covers anything, the tile is bright`, one.length + two.length === 0 && bright === "1", J([one, two, bright]));
   await ctx.close();
 }

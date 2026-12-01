@@ -21,7 +21,7 @@ import type { Scenery } from "../../pageDoors";
 import { groundTexture, landTexture, skyTexture, sunTexture } from "./textures";
 
 /**
- * Mojave's scenery: a dry lakebed under a hard blue sky, the sun high and
+ * SnapWars's scenery: a dry lakebed under a hard blue sky, the sun high and
  * white, shadows crisp. The building area is 960 m square and dead flat, with
  * nothing on it but its texture (the war draws its own things on the ground).
  * Everything else stands outside it, on the horizon: low mountains all round,
@@ -265,8 +265,8 @@ function horizon(scene: Scene): Mesh {
   launchSite(solid, 560, 545, 0.8, true);
   launchSite(solid, -590, -515, 4.0, false);
 
-  const mesh = solid.mesh("mojave-horizon", scene);
-  const material = new StandardMaterial("mojave-horizon", scene);
+  const mesh = solid.mesh("snapwars-horizon", scene);
+  const material = new StandardMaterial("snapwars-horizon", scene);
   // Its faces were shaded as they were built: drawn at their own colours, hazed only by the fog.
   material.disableLighting = true;
   material.emissiveColor = Color3.White();
@@ -281,7 +281,7 @@ function horizon(scene: Scene): Mesh {
   return mesh;
 }
 
-/** Mojave: a white lakebed, a ring of mountains, a blue sky and a hot high sun. */
+/** SnapWars: a white lakebed, a ring of mountains, a blue sky and a hot high sun. */
 export function scenery(scene: Scene, camera: Camera): Scenery {
   scene.clearColor = new Color4(HAZE.r, HAZE.g, HAZE.b, 1);
   scene.ambientColor = new Color3(0, 0, 0);

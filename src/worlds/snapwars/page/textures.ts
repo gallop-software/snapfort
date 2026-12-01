@@ -5,7 +5,7 @@ import { canvas, rng, toTexture } from "../../../render/paint";
 import type { PieceSkin } from "../../pageDoors";
 
 /**
- * Mojave's art: printed concrete (the one material here),
+ * SnapWars's art: printed concrete (the one material here),
  * a cracked white lakebed and a hard blue desert sky. Piece textures are
  * near-white line work; the material colour is multiplied in per piece. The
  * texture spans the whole face of a piece, so its border outlines each piece
@@ -98,7 +98,7 @@ function pieceTexture(type: PieceType, material: MaterialId, scene: Scene): Text
   g.strokeStyle = "rgba(255, 255, 255, 0.5)";
   g.lineWidth = 2;
   g.strokeRect(8, 8, S - 16, S - 16);
-  return toTexture(c, scene, `mojave-piece-${type}-${material}`);
+  return toTexture(c, scene, `snapwars-piece-${type}-${material}`);
 }
 
 /**
@@ -187,7 +187,7 @@ export function groundTexture(scene: Scene): Texture {
   }
   g.fillRect(size - 2, 0, 2, size);
   g.fillRect(0, size - 2, size, 2);
-  return toTexture(c, scene, "mojave-ground");
+  return toTexture(c, scene, "snapwars-ground");
 }
 
 /**
@@ -216,7 +216,7 @@ export function landTexture(scene: Scene): Texture {
     g.ellipse(x, y, rad * (1.5 + r() * 2.5), rad * 0.45, 0.5 + (r() - 0.5) * 0.3, 0, Math.PI * 2);
     g.fill();
   }
-  const texture = toTexture(c, scene, "mojave-land", false);
+  const texture = toTexture(c, scene, "snapwars-land", false);
   texture.wrapU = Texture.CLAMP_ADDRESSMODE;
   texture.wrapV = Texture.CLAMP_ADDRESSMODE;
   return texture;
@@ -235,7 +235,7 @@ export function skyTexture(scene: Scene): Texture {
   grad.addColorStop(0, "#e6dcc8");
   g.fillStyle = grad;
   g.fillRect(0, 0, 256, 256);
-  const texture = toTexture(c, scene, "mojave-sky");
+  const texture = toTexture(c, scene, "snapwars-sky");
   texture.wrapV = Texture.CLAMP_ADDRESSMODE;
   return texture;
 }
@@ -253,7 +253,7 @@ export function sunTexture(scene: Scene): Texture {
   g.fillStyle = glow;
   g.fillRect(0, 0, size, size);
   const texture = new Texture(c.toDataURL("image/png"), scene, false, true, Texture.BILINEAR_SAMPLINGMODE);
-  texture.name = "mojave-sun";
+  texture.name = "snapwars-sun";
   texture.hasAlpha = true;
   return texture;
 }

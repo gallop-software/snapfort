@@ -28,9 +28,9 @@ const WORLDS = [
   ["moon", "/moon"],
   // Mars has a day that passes: its pictures are taken at a fixed hour, mid-morning.
   ["mars", "/mars?sol=0.2"],
-  // Mojave's middle is a crystal field under guard, and pieces cost lithium there: its pictures are
+  // SnapWars's middle is a crystal field under guard, and pieces cost lithium there: its pictures are
   // taken on open ground 90 m off (18 cells each way), by a general given the money to build with.
-  ["mojave", "/mojave", [18, 18]],
+  ["snapwars", "/snapwars", [18, 18]],
 ];
 
 /** Where the camera stands and what it looks at, for each picture. */
@@ -81,7 +81,7 @@ for (const [id, path, shift = [0, 0]] of WORLDS) {
   const world = `refs${Date.now().toString(36)}`;
   const p = await open(path, world, "Ada", "#f07356");
   const [sx, sz] = shift;
-  if (id === "mojave") {
+  if (id === "snapwars") {
     // A general in a place begun afresh, the computers doing nothing new (so every picture is the same), with lithium to spare; then to where the pictures are taken, so it is in sight.
     await p.waitForFunction(() => window.snapfort.feature.why === "choose", null, { timeout: 15000 });
     await p.evaluate(() => window.snapfort.net.sendWorld({ m: "serve", slot: 0 }));
@@ -119,8 +119,8 @@ for (const [id, path, shift = [0, 0]] of WORLDS) {
   }, shift);
   // A second builder, standing still in view.
   const q = await open(path, world, "Bo", "#3f8fd6");
-  // (In Mojave the second builder serves the blue army.)
-  if (id === "mojave") { await q.waitForFunction(() => window.snapfort.feature.why === "choose", null, { timeout: 15000 }); await q.evaluate(() => window.snapfort.net.sendWorld({ m: "serve", slot: 1 })); await q.waitForFunction(() => window.snapfort.feature.slot >= 0, null, { timeout: 15000 }); }
+  // (In SnapWars the second builder serves the blue army.)
+  if (id === "snapwars") { await q.waitForFunction(() => window.snapfort.feature.why === "choose", null, { timeout: 15000 }); await q.evaluate(() => window.snapfort.net.sendWorld({ m: "serve", slot: 1 })); await q.waitForFunction(() => window.snapfort.feature.slot >= 0, null, { timeout: 15000 }); }
   await q.evaluate(([x, z]) => { const s = window.snapfort; s.player.teleport(14.5 + x * 5, 0.95, 9 + z * 5); s.rig.yaw = Math.PI; s.rig.pitch = 0.1; }, shift);
   await p.evaluate(([x, z]) => { const s = window.snapfort; s.player.teleport(12.5 + x * 5, 0.95, 9 + z * 5); s.rig.yaw = Math.PI; s.rig.pitch = 0.1; }, shift);
   await p.waitForTimeout(3500);

@@ -49,7 +49,7 @@ import { DX, DZ, INF, INFANTRY, Nav, NO_OWNER, OPEN_WAY, SHUT_WAY, TOWERING, VEH
 import { HALF_CELLS } from "./world";
 
 /**
- * The war in Mojave: every general's units and buildings, what they are doing,
+ * The war in SnapWars: every general's units and buildings, what they are doing,
  * and what happens when they meet. It runs on the server, ten times a second,
  * and is the only place anything is decided: pages send orders and draw what
  * they are told.

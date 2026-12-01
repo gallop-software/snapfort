@@ -113,13 +113,13 @@ export function siegeModel(scene: Scene): SiegeModel {
   }
 
   // The slug: white-hot, it lights nothing but is seen from anywhere, with a blue sheath of charged air round it.
-  const slugMaterial = new StandardMaterial("mojave-slug", scene);
+  const slugMaterial = new StandardMaterial("snapwars-slug", scene);
   slugMaterial.disableLighting = true;
   slugMaterial.emissiveColor = new Color3(1, 0.97, 0.86);
   slugMaterial.diffuseColor = Color3.Black();
   slugMaterial.specularColor = Color3.Black();
   slugMaterial.fogEnabled = false;
-  const sheathMaterial = new StandardMaterial("mojave-slug-sheath", scene);
+  const sheathMaterial = new StandardMaterial("snapwars-slug-sheath", scene);
   sheathMaterial.disableLighting = true;
   sheathMaterial.emissiveColor = new Color3(0.3, 0.75, 1);
   sheathMaterial.diffuseColor = Color3.Black();
@@ -138,10 +138,10 @@ export function siegeModel(scene: Scene): SiegeModel {
     pointed: true,
     /** A slug: a short glowing bar, nose toward +z, in a longer sheath that trails behind it. */
     stone(radius) {
-      const mesh = CreateCapsule("mojave-slug", { radius: radius * 0.42, height: radius * 3.2, tessellation: 8, subdivisions: 1, orientation: Vector3.Forward() }, scene);
+      const mesh = CreateCapsule("snapwars-slug", { radius: radius * 0.42, height: radius * 3.2, tessellation: 8, subdivisions: 1, orientation: Vector3.Forward() }, scene);
       mesh.material = slugMaterial;
       mesh.isPickable = false;
-      const sheath = CreateCapsule("mojave-slug-sheath", { radius: radius * 0.8, height: radius * 6, tessellation: 8, subdivisions: 1, orientation: Vector3.Forward() }, scene);
+      const sheath = CreateCapsule("snapwars-slug-sheath", { radius: radius * 0.8, height: radius * 6, tessellation: 8, subdivisions: 1, orientation: Vector3.Forward() }, scene);
       sheath.material = sheathMaterial;
       sheath.isPickable = false;
       sheath.parent = mesh;

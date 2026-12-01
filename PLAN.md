@@ -766,3 +766,7 @@ This replaces "any number of generals serve an army" (the third pass, above) and
 - **Who comes and goes**, in every world: `{t:"here"}` from a page as it begins to play, `{t:"news"}` to everyone, a quieter line among the chat's (two at most, 7 s, never in place of what somebody said). "left" waits 8 s and is not said of a tab that came back. More than three at once are one line ("5 players joined"). Nothing is shown of a blocked player. Mojave says its own (`ownNews`): commands Red, left Red for Green, is a bystander, Red is open.
 
 Checks: `world.test.ts`, `sim.test.ts`; `npm run qa:mojave-generals` (53).
+
+## Mojave is SnapWars (user, 2026-12-01: "can you change the environment name from mojave to SnapWars"; "no need to support a migration or redirect of the old environment name")
+
+Everything above that says Mojave means this world. Renamed inside and out: its id, name, address (`/snapwars`), room, folder (`src/worlds/snapwars/`), tests (`npm run qa:snapwars*`) and storage key. No redirect: `/mojave` is an unknown address now (the Meadow). Its new room starts empty; the old one is left as it was, unused. The card's picture is still `worlds/mojave.jpg` in the bucket. What is done there is done "in" it (`Environment.inside`, `saidPlace`): "Build in SnapWars", where others say "Build on the Moon".

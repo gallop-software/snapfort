@@ -19,13 +19,13 @@ import type { Outfit, OutfitRig } from "../../pageDoors";
  */
 export function outfit(rig: OutfitRig, color: string): Outfit {
   const { scene, add, body } = rig;
-  const plate = rig.shared("mojave-plate", 0.2, 0.22, 0.25);
-  const black = rig.shared("mojave-black", 0.09, 0.1, 0.12);
-  const cloth = rig.shared("mojave-cloth", 0.56, 0.52, 0.45);
-  const steel = rig.shared("mojave-steel", 0.72, 0.75, 0.79);
-  const amber = rig.shared("mojave-visor", 1, 0.62, 0.16);
-  const cape = rig.shared("mojave-cape", 0.3, 0.31, 0.33);
-  const tint = rig.own("mojave-tint", color);
+  const plate = rig.shared("snapwars-plate", 0.2, 0.22, 0.25);
+  const black = rig.shared("snapwars-black", 0.09, 0.1, 0.12);
+  const cloth = rig.shared("snapwars-cloth", 0.56, 0.52, 0.45);
+  const steel = rig.shared("snapwars-steel", 0.72, 0.75, 0.79);
+  const amber = rig.shared("snapwars-visor", 1, 0.62, 0.16);
+  const cape = rig.shared("snapwars-cape", 0.3, 0.31, 0.33);
+  const tint = rig.own("snapwars-tint", color);
   const limb = (name: string, radius: number, length: number) => CreateCapsule(name, { radius, height: length, tessellation: 10, subdivisions: 1 }, scene);
 
   // Legs: the undersuit, with a plate on the thigh, a knee guard, a greave on the shin and an armoured boot.

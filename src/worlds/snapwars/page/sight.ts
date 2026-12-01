@@ -1,7 +1,7 @@
 import { SIGHT_GRID, sightIndex, stamp } from "../sim";
 
 /**
- * What this general sees now. Mojave is never dark: the land always shows.
+ * What this general sees now. SnapWars is never dark: the land always shows.
  * But an enemy is only known of while this general's own units, buildings or
  * self have it in sight (the server sends nothing else), so the page keeps
  * the same grid the server does: to tell what is live from what is only

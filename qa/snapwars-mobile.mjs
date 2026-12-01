@@ -1,11 +1,11 @@
 /**
- * Mojave on phones and tablets: its own controls (the bank, the map, the row
+ * SnapWars on phones and tablets: its own controls (the bank, the map, the row
  * with its menus, the line of what is selected, and the five buttons by the
  * right thumb) fit every screen with nothing covering anything else, and a
  * general can do everything by touch: select, order a unit made, put a
  * building down, pick the army, send it.
  * Needs the Gallop dev server with Stripe test keys in .dev.vars.
- * Run: npm run qa:mojave-mobile
+ * Run: npm run qa:snapwars-mobile
  */
 import { chromium, devices } from "playwright-core";
 import { paidKey } from "./_paid.mjs";
@@ -17,7 +17,7 @@ const results = [];
 const errors = [];
 const check = (name, ok, detail = "") => { results.push({ name, ok }); console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? "  — " + detail : ""}`); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const key = await paidKey(base, "/mojave");
+const key = await paidKey(base, "/snapwars");
 
 /** What did not fit while each page was choosing its army. */
 const choosing = [];
@@ -27,7 +27,7 @@ async function open(device, n) {
   const p = await ctx.newPage();
   p.on("pageerror", (e) => errors.push(e.message.slice(0, 200)));
   p.on("console", (m) => m.type() === "error" && !m.text().includes("WebSocket") && errors.push(m.text().slice(0, 200)));
-  await p.goto(`${base}/mojave?world=${world}${n}`);
+  await p.goto(`${base}/snapwars?world=${world}${n}`);
   await p.waitForSelector("body.ready", { timeout: 30000 });
   await p.tap("#play-free");
   // Arriving: the seven armies there are to choose from (the computer's is not), as tiles along the top. A tap on one serves it.
@@ -109,7 +109,7 @@ for (const name of screens) {
   check(`${name}: the row's tiles are all on the screen, none under another`, await p.evaluate(() => { const r = [...document.querySelectorAll("#hotbar .slot")].map((x) => x.getBoundingClientRect()); return r.length >= 2 && r.every((b, i) => b.width > 20 && b.left >= 0 && b.right <= innerWidth && (i === 0 || b.left >= r[i - 1].right - 1)); }));
   const bad = states.filter(([, list]) => list.length > 0);
   check(`${name}: everything fits, nothing covers anything else`, bad.length === 0, bad.map(([s, list]) => `${s}: ${list.slice(0, 3).join("; ")}`).join(" | "));
-  if (name === "iPhone 13 landscape") await p.screenshot({ path: "qa/shots/mojave-phone.png" });
+  if (name === "iPhone 13 landscape") await p.screenshot({ path: "qa/shots/snapwars-phone.png" });
   await ctx.close();
 }
 

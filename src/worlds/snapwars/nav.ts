@@ -4,7 +4,7 @@ import type { Piece } from "../../game/pieces";
 import { HALF_CELLS } from "./world";
 
 /**
- * Where Mojave's ground units can go. The map is the building grid itself: a
+ * Where SnapWars's ground units can go. The map is the building grid itself: a
  * unit stands in a cell on a storey (the ground, a floor, or a ramp), and
  * moves to the next cell when nothing is in the way. Walls stand on the edges
  * between cells, so a wall blocks the crossing of its edge and nothing else.

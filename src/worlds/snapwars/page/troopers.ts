@@ -64,12 +64,12 @@ export const flailFrame = (seconds: number, id: number) => POSE_FLAIL + ((Math.f
  */
 function uniform(rig: OutfitRig, color: string): Outfit {
   const { scene, add, body } = rig;
-  const cloth = rig.shared("mojave-fatigues", 0.6, 0.55, 0.44);
-  const vest = rig.shared("mojave-vest", 0.24, 0.26, 0.24);
-  const dark = rig.shared("mojave-kit", 0.1, 0.11, 0.12);
-  const skin = rig.shared("mojave-face", 0.78, 0.6, 0.48);
-  const glass = rig.shared("mojave-goggles", 0.25, 0.8, 0.85);
-  const tint = rig.own("mojave-trooper-tint", color);
+  const cloth = rig.shared("snapwars-fatigues", 0.6, 0.55, 0.44);
+  const vest = rig.shared("snapwars-vest", 0.24, 0.26, 0.24);
+  const dark = rig.shared("snapwars-kit", 0.1, 0.11, 0.12);
+  const skin = rig.shared("snapwars-face", 0.78, 0.6, 0.48);
+  const glass = rig.shared("snapwars-goggles", 0.25, 0.8, 0.85);
+  const tint = rig.own("snapwars-trooper-tint", color);
   const limb = (name: string, radius: number, length: number) => CreateCapsule(name, { radius, height: length, tessellation: 6, subdivisions: 1, capSubdivisions: 2 }, scene);
 
   for (let side = 0; side < 2; side++) {
@@ -118,7 +118,7 @@ export class Troopers {
     const hold: { rig?: OutfitRig } = {};
     const model = new Avatar(scene, null, (rig, color) => ((hold.rig = rig), uniform(rig, color)), "#ffffff");
     const rig = hold.rig!;
-    const material = new StandardMaterial("mojave-trooper", scene);
+    const material = new StandardMaterial("snapwars-trooper", scene);
     material.specularColor = Color3.Black();
     // Every part but the army's marks is painted its own colour, so they merge into one mesh.
     for (const mesh of model.partsForBaking().rest) {
@@ -135,7 +135,7 @@ export class Troopers {
       const parts = model.partsForBaking();
       const merge = (meshes: Mesh[], suffix: string, tinted: boolean) => {
         const merged = Mesh.MergeMeshes(meshes, false, true)!;
-        merged.name = `mojave-trooper-${name}${suffix}`;
+        merged.name = `snapwars-trooper-${name}${suffix}`;
         merged.material = material;
         merged.receiveShadows = !tinted;
         if (!tinted) shadows.addShadowCaster(merged);

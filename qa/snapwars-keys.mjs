@@ -1,8 +1,8 @@
 /**
- * Mojave's keys, as someone fast uses them: how few presses each thing takes,
+ * SnapWars's keys, as someone fast uses them: how few presses each thing takes,
  * that no press is lost however quickly they come, that an order given is
  * sent as it was meant (on the run too), and said on the screen; and how soon
- * it is obeyed. Dev server with Stripe test keys: npm run qa:mojave-keys
+ * it is obeyed. Dev server with Stripe test keys: npm run qa:snapwars-keys
  */
 import { chromium } from "playwright-core";
 import { paidKey } from "./_paid.mjs";
@@ -13,12 +13,12 @@ const results = [], errors = [];
 const check = (name, ok, detail = "") => { results.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? "  — " + detail : ""}`); };
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--enable-unsafe-webgpu", "--use-angle=metal", "--ignore-gpu-blocklist"] });
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 } });
-const key = await paidKey(base, "/mojave");
-await ctx.addInitScript((k) => { localStorage.setItem("snapfort.key", k); localStorage.setItem("snapfort.mojave.intro", "seen"); }, key);
+const key = await paidKey(base, "/snapwars");
+await ctx.addInitScript((k) => { localStorage.setItem("snapfort.key", k); localStorage.setItem("snapfort.snapwars.intro", "seen"); }, key);
 const p = await ctx.newPage();
 p.on("pageerror", (e) => errors.push(e.message.slice(0, 160)));
 const sf = (f, a) => p.evaluate(f, a);
-await p.goto(`${base}/mojave?world=${world}`); await p.waitForSelector("body.ready", { timeout: 60000 }); await p.click("#play-free");
+await p.goto(`${base}/snapwars?world=${world}`); await p.waitForSelector("body.ready", { timeout: 60000 }); await p.click("#play-free");
 await p.waitForFunction(() => window.snapfort.feature.why === "choose", null, { timeout: 15000 }); await p.keyboard.press("1");
 await p.waitForFunction(() => window.snapfort.feature.slot >= 0, null, { timeout: 15000 }); await wait(900);
 // Every order the page sends, as it goes.
@@ -187,7 +187,7 @@ await p.waitForFunction(() => new Set([...window.snapfort.feature.army.units.val
 await clear(); await press("r", 400);
 const fit = await sf(() => { const r = document.getElementById("hotbar").getBoundingClientRect(), c = document.getElementById("chat-chip").getBoundingClientRect(); return { left: r.left, right: r.right, w: innerWidth, n: document.querySelectorAll("#hotbar .slot").length, cut: [...document.querySelectorAll("#hotbar .slot .label")].filter((l) => l.scrollWidth > l.clientWidth + 14).length, chat: c.width > 0 && c.right > r.left && c.bottom > r.top }; });
 check("all nine kinds and every order fit a 1024-wide screen, each with a key of its own", fit.left >= 0 && fit.right <= fit.w && !fit.chat && new Set((await row()).map((t) => t.split(":")[0])).size === (await row()).length, `${J(fit)} ${(await row()).join(" ")}`);
-await p.screenshot({ path: "qa/shots/mojave-keys-row.png" });
+await p.screenshot({ path: "qa/shots/snapwars-keys-row.png" });
 
 check("no errors on the page", errors.length === 0, errors.join(" | "));
 console.log(`\n${results.filter(Boolean).length}/${results.length} passed`);

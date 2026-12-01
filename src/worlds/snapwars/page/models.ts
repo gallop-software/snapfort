@@ -1,5 +1,5 @@
 /**
- * Mojave's army, as low-poly models: every unit and building is two meshes
+ * SnapWars's army, as low-poly models: every unit and building is two meshes
  * merged from primitives and coloured by vertex. `body` is the fixed colours
  * (stainless steel, graphite, white ceramic, glass); `trim` is the parts in the
  * owner's colour, white here and tinted for each instance by whoever draws it.
@@ -426,7 +426,7 @@ export function titanLegModels(scene: Scene): Mesh[] {
   return [titanThigh, titanShin, titanFoot].map((make, n) => {
     const p = parts(scene);
     make(p);
-    return merged(p.body, `mojave-titan-leg-${n}`);
+    return merged(p.body, `snapwars-titan-leg-${n}`);
   });
 }
 
@@ -701,7 +701,7 @@ export function headModel(kind: BuildingKind, scene: Scene): Model | null {
   if (!make) return null;
   const p = parts(scene);
   make(p);
-  return p.done(`mojave-${kind}-head`);
+  return p.done(`snapwars-${kind}-head`);
 }
 
 function laser(p: Parts): void {
@@ -797,7 +797,7 @@ export const UNIT_PARTS: Readonly<Partial<Record<UnitKind, readonly UnitPart[]>>
 export function unitPartModel(kind: UnitKind, index: number, scene: Scene): Mesh {
   const p = parts(scene);
   UNIT_PARTS[kind]![index]!.build(p);
-  return merged(p.body, `mojave-${kind}-part-${index}`);
+  return merged(p.body, `snapwars-${kind}-part-${index}`);
 }
 
 const UNIT_HEAD_MODELS: Readonly<Partial<Record<UnitKind, (p: Parts) => void>>> = { tank: tankHead, scout: scoutHead, missile: missileHead, titan: titanHead };
@@ -808,7 +808,7 @@ export function unitHeadModel(kind: UnitKind, scene: Scene): Model | null {
   if (!make) return null;
   const p = parts(scene);
   make(p);
-  return p.done(`mojave-${kind}-gun`);
+  return p.done(`snapwars-${kind}-gun`);
 }
 
 const UNIT_MODELS: Readonly<Record<UnitKind, (p: Parts) => void>> = { hauler, trooper, scout, tank, artillery, missile, gunship, transport, emp, titan };
@@ -818,14 +818,14 @@ const BUILDING_MODELS: Readonly<Record<BuildingKind, (p: Parts) => void>> = { co
 export function unitModel(kind: UnitKind, scene: Scene): Model {
   const p = parts(scene);
   UNIT_MODELS[kind](p);
-  return p.done(`mojave-${kind}`);
+  return p.done(`snapwars-${kind}`);
 }
 
 /** A building, origin at the centre of its footprint on the ground, front toward +z. */
 export function buildingModel(kind: BuildingKind, scene: Scene): Model {
   const p = parts(scene);
   BUILDING_MODELS[kind](p);
-  return p.done(`mojave-${kind}`);
+  return p.done(`snapwars-${kind}`);
 }
 
 /** A cluster of lithium crystals filling most of one 5 m cell (one mesh, coloured by vertex: pale blue-green, a little glow). */
@@ -868,7 +868,7 @@ export function crystalModel(scene: Scene): Mesh {
     mesh.computeWorldMatrix(true);
     return mesh;
   });
-  return merged(list, "mojave-crystal");
+  return merged(list, "snapwars-crystal");
 }
 
 /** A plasma vent in one 5 m cell: a low rocky mound with a dark throat and a violet glow in it (one mesh, coloured by vertex). */
@@ -883,5 +883,5 @@ export function ventModel(scene: Scene): Mesh {
   // Rocks around the rim.
   const rocks: readonly (readonly [number, number, number])[] = [[0.4, 0.8, 0.85], [1.7, 0.55, 0.7], [2.9, 0.9, 0.6], [4.1, 0.6, 0.9], [5.3, 0.75, 0.7]];
   for (const [angle, size, squash] of rocks) p.ball(ROCK_D, size, Math.cos(angle) * 1.25, 0.8, Math.sin(angle) * 1.2, squash);
-  return merged(p.body, "mojave-vent");
+  return merged(p.body, "snapwars-vent");
 }

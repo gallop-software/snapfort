@@ -129,19 +129,19 @@ if (want("mars")) {
   await p.keyboard.press("KeyH"); await wait(1200); await shot(p, "33-flying-helicopter");
   await ctx.close();
 }
-if (want("mojave")) {
-  const { p, ctx } = await open("/mojave"); await shot(p, "40-mojave-menu");
+if (want("snapwars")) {
+  const { p, ctx } = await open("/snapwars"); await shot(p, "40-snapwars-menu");
   await play(p, 0);
   await p.waitForFunction(() => window.snapfort.feature.why === "choose" && document.querySelectorAll('#hotbar .slot[data-id^="serve:"]').length >= 7, null, { timeout: 15000 });
-  await wait(500); await shot(p, "41-mojave-choose");
+  await wait(500); await shot(p, "41-snapwars-choose");
   await p.keyboard.press("Digit1");
   await p.waitForFunction(() => window.snapfort.feature.slot >= 0 && window.snapfort.feature.army.units.size >= 4, null, { timeout: 15000 });
-  await wait(2500); await shot(p, "42-mojave-start");
+  await wait(2500); await shot(p, "42-snapwars-start");
   await p.evaluate(() => window.snapfort.net.sendWorld({ m: "dev", do: "fresh" })); await wait(1500);
-  await p.keyboard.press("KeyB"); await wait(700); await shot(p, "43-mojave-B");
+  await p.keyboard.press("KeyB"); await wait(700); await shot(p, "43-snapwars-B");
   await p.keyboard.press("KeyB"); await wait(400);
-  await p.evaluate(() => document.exitPointerLock()); await wait(600); await shot(p, "44-mojave-paused");
-  if (await p.isVisible("#paused-controls")) { await p.click("#paused-controls"); await wait(300); await shot(p, "45-mojave-controls"); }
+  await p.evaluate(() => document.exitPointerLock()); await wait(600); await shot(p, "44-snapwars-paused");
+  if (await p.isVisible("#paused-controls")) { await p.click("#paused-controls"); await wait(300); await shot(p, "45-snapwars-controls"); }
   await ctx.close();
 }
 writeFileSync(`${out}/${kind}.json`, JSON.stringify(rows, null, 1));

@@ -2,7 +2,7 @@ import { CELL } from "../../game/constants";
 import { HALF_CELLS } from "./world";
 
 /**
- * Mojave's map: fixed, the same on every visit, as StarCraft's maps were.
+ * SnapWars's map: fixed, the same on every visit, as StarCraft's maps were.
  * Eight starting locations round the edge (four corners, four sides), each
  * with a crystal field and a plasma vent; a second field a little way toward
  * the middle from each (the natural expansion); and richer fields in the

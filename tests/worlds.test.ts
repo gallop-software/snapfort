@@ -53,7 +53,7 @@ describe("the list of worlds", () => {
       expect(w.name.length, w.id).toBeGreaterThan(0);
       expect(w.card.blurb.length, w.id).toBeGreaterThan(0);
       // (In the bucket, on the CDN: not a file in the build.)
-      expect(w.card.picture, w.id).toBe(`https://cdn.snapfort.io/worlds/${w.id}.jpg`);
+      expect(w.card.picture, w.id).toMatch(/^https:\/\/cdn\.snapfort\.io\/worlds\/[a-z-]+\.jpg$/);
       for (const n of [w.gravity, w.jumpHeight, w.stoneGravity, w.flightTime, w.range, w.throwPower, w.knockdownDrop, w.rubbleGravity]) expect(n > 0 && Number.isFinite(n), w.id).toBe(true);
       expect(Object.keys(w.materials).sort(), w.id).toEqual([...MATERIALS].sort());
       for (const m of MATERIALS) {

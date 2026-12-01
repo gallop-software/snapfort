@@ -1,7 +1,7 @@
 import type { BuildingKind, UnitKind, UpgradeKind } from "./kit";
 
 /**
- * What Mojave's server half and page half say to each other, over the world
+ * What SnapWars's server half and page half say to each other, over the world
  * message every world has. Numbers are packed flat where there are many of
  * them (units move ten times a second).
  */

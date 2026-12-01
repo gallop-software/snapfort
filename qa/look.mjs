@@ -38,7 +38,7 @@ const wheel = (page, events) => page.evaluate(async (events) => {
 
 async function open(label, path, key) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 760 } });
-  await context.addInitScript((k) => { if (k) localStorage.setItem("snapfort.key", k); localStorage.setItem("snapfort.tips", "done"); localStorage.setItem("snapfort.mojave.intro", "seen"); }, key);
+  await context.addInitScript((k) => { if (k) localStorage.setItem("snapfort.key", k); localStorage.setItem("snapfort.tips", "done"); localStorage.setItem("snapfort.snapwars.intro", "seen"); }, key);
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message.slice(0, 160)));
@@ -49,11 +49,11 @@ async function open(label, path, key) {
   return { page, errors };
 }
 
-for (const [label, path] of [["meadow", "/"], ["moon", "/moon"], ["mars", "/mars"], ["mojave", "/mojave"]]) {
+for (const [label, path] of [["meadow", "/"], ["moon", "/moon"], ["mars", "/mars"], ["snapwars", "/snapwars"]]) {
   console.log(`\n── ${label}`);
   const key = label === "meadow" ? null : await paidKey(base, path);
   const { page, errors } = await open(label, path, key);
-  if (label === "mojave") {
+  if (label === "snapwars") {
     await page.waitForFunction(() => window.snapfort.feature?.why === "choose" || window.snapfort.feature?.slot >= 0, null, { timeout: 15000 });
     if (await page.evaluate(() => window.snapfort.feature.slot < 0)) await page.keyboard.press("1");
     await page.waitForFunction(() => window.snapfort.feature.slot >= 0 && window.snapfort.feature.army.units.size > 0, null, { timeout: 15000 });

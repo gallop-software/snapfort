@@ -1,5 +1,5 @@
 /**
- * Mojave at full size: all eight armies (two with a general, six with nobody)
+ * SnapWars at full size: all eight armies (two with a general, six with nobody)
  * with about 210 units each, 1,700 in all, three in eight of them Troopers,
  * sent to fight in the middle of the map. Measured: how long the server takes
  * over each step of the war, the frame rate of a real page that commands one
@@ -7,7 +7,7 @@
  * that commands another and, for this test, is sent every unit in the world
  * whether it sees it or not (the most a page could ever be asked to draw).
  * Needs the Gallop dev server with Stripe test keys in .dev.vars.
- * Run: npm run qa:mojave-load -- [seconds]
+ * Run: npm run qa:snapwars-load -- [seconds]
  */
 import { chromium, devices } from "playwright-core";
 import { paidKey } from "./_paid.mjs";
@@ -20,7 +20,7 @@ const results = [];
 const errors = [];
 const check = (name, ok, detail = "") => { results.push({ name, ok }); console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? "  — " + detail : ""}`); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const key = await paidKey(base, "/mojave"), key2 = await paidKey(base, "/mojave");
+const key = await paidKey(base, "/snapwars"), key2 = await paidKey(base, "/snapwars");
 
 async function open(label, device, k) {
   const ctx = await browser.newContext(device);
@@ -28,7 +28,7 @@ async function open(label, device, k) {
   const p = await ctx.newPage();
   p.on("pageerror", (e) => errors.push(`[${label}] ${e.message.slice(0, 200)}`));
   p.on("console", (m) => m.type() === "error" && errors.push(`[${label}] ${m.text().slice(0, 200)}`));
-  await p.goto(`${base}/mojave?world=${world}`);
+  await p.goto(`${base}/snapwars?world=${world}`);
   await p.waitForSelector("body.ready", { timeout: 30000 });
   if (device.hasTouch) await p.tap("#play-free"); else await p.click("#play-free");
   await wait(1500);
@@ -89,10 +89,10 @@ while (Date.now() < end) {
   samples.push({ desk, ph, server, seen: seen.units, all: all.units });
   console.log(`  desktop ${desk.mean} fps (worst ${desk.worst}, longest frame ${desk.longest} ms) seeing ${seen.units} · phone ${ph.mean} fps (worst ${ph.worst}, longest frame ${ph.longest} ms) seeing ${all.units} · server ${server?.mean} ms a step (worst ${server?.worst}), ${server?.units} units, ${Math.round((server?.sentKb ?? 0) / 5 / (server?.viewers ?? 1))} KB/s a page`);
 }
-const people = await phone.evaluate(() => window.snapfort.scene.meshes.filter((m) => /^mojave-trooper-/.test(m.name) && !/-marks$/.test(m.name) && m.isEnabled()).reduce((n, m) => n + (m.thinInstanceCount || 0), 0));
+const people = await phone.evaluate(() => window.snapfort.scene.meshes.filter((m) => /^snapwars-trooper-/.test(m.name) && !/-marks$/.test(m.name) && m.isEnabled()).reduce((n, m) => n + (m.thinInstanceCount || 0), 0));
 check("hundreds of Troopers are drawn as people, in their poses, on the phone", people >= 200, `${people} Troopers drawn at the end`);
-await a.screenshot({ path: "qa/shots/mojave-load.png" });
-await phone.screenshot({ path: "qa/shots/mojave-load-phone.png" });
+await a.screenshot({ path: "qa/shots/snapwars-load.png" });
+await phone.screenshot({ path: "qa/shots/snapwars-load-phone.png" });
 
 const mean = (list) => list.reduce((s, v) => s + v, 0) / list.length;
 const serverMean = mean(samples.map((s) => s.server?.mean ?? 0)), serverWorst = Math.max(...samples.map((s) => s.server?.worst ?? 0));

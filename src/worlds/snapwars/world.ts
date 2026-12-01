@@ -1,10 +1,10 @@
 import type { Environment } from "../../game/environments";
 
-/** Half the width of Mojave's building area, in cells: twice the usual, 960 m across. */
+/** Half the width of SnapWars's building area, in cells: twice the usual, 960 m across. */
 export const HALF_CELLS = 96;
 
 /**
- * Mojave: Earth, about 2080, a proving ground on a dry lakebed. Whoever takes up
+ * SnapWars: Earth, about 2080, a proving ground on a dry lakebed in the Mojave desert. Whoever takes up
  * a colour here is its general (one to each; anyone else is a bystander): they mine, build an army and command it from the ground,
  * in the same view as everywhere else (see sim.ts for the rules of the war,
  * and PLAN.md for what was decided with the user).
@@ -20,11 +20,12 @@ export const HALF_CELLS = 96;
  * Copied from the Meadow (2026-11-25) and changed from there; the two share no code.
  */
 export const world: Environment = {
-  id: "mojave",
-  name: "Mojave",
-  said: "Mojave",
-  path: "/mojave",
-  room: "mojave",
+  id: "snapwars",
+  name: "SnapWars",
+  said: "SnapWars",
+  inside: true,
+  path: "/snapwars",
+  room: "snapwars",
   paid: true,
   card: {
     blurb: "Be the general: mine, build an army and command it from the ground. Seven colours, one general each, one desert.",

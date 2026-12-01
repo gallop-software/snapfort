@@ -11,7 +11,7 @@
  * Mars: a base of ice, redbrick and iron under greenhouses on the canyon floor,
  * the Terraformer running behind it, the sky paling and green spreading over
  * the red ground, a builder on their wings and a helicopter lifting off.
- * Mojave: a general's base, their army drawn up before it and firing on an
+ * SnapWars: a general's base, their army drawn up before it and firing on an
  * enemy line, and drones overhead.
  * Everything is built the way a builder builds it (pieces through the page,
  * parts by the world's own messages from close by), so the server agrees.
@@ -374,7 +374,7 @@ async function mars() {
   }
 }
 
-// ── Mojave ───────────────────────────────────────────────────────────────
+// ── SnapWars ───────────────────────────────────────────────────────────────
 
 /**
  * A general's base (Core, Foundry, Armory, Skyport, masts and turrets, a
@@ -383,10 +383,10 @@ async function mars() {
  * buildings are ordered as a general orders them; the army is put there by
  * the dev server's own shortcut (it would take half an hour to make).
  */
-async function mojave() {
-  console.log("Mojave");
+async function snapwars() {
+  console.log("SnapWars");
   const world = `art-j-${stamp}`;
-  const page = await open("/mojave", world);
+  const page = await open("/snapwars", world);
   await page.waitForFunction(() => window.snapfort.feature.why === "choose");
   await send(page, { m: "serve", slot: 0 });
   await page.waitForFunction(() => window.snapfort.feature.slot >= 0 && window.snapfort.feature.army.buildings.size > 0);
@@ -477,13 +477,13 @@ async function mojave() {
       await page.evaluate(([camera, target]) => { window.__view = { camera, target }; }, view);
       await page.evaluate((fov) => { window.snapfort.scene.activeCamera.fov = fov; }, view[2]);
       await wait(420);
-      await shoot(page, `mojave-${n++}`);
+      await shoot(page, `snapwars-${n++}`);
     }
   }
 }
 
 if (!only || only === "meadow") { await meadow(); await closeAll(); await wait(1500); }
-if (!only || only === "mojave") { await mojave(); await closeAll(); await wait(1500); }
+if (!only || only === "snapwars") { await snapwars(); await closeAll(); await wait(1500); }
 if (!only || only === "mars") { await mars(); await closeAll(); await wait(1500); }
 if (!only || only === "moon") { await moon(); await closeAll(); }
 await browser.close();

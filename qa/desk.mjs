@@ -16,7 +16,7 @@ const key = await paidKey(base, "/moon");
 const world = `desk-${Date.now().toString(36)}`;
 async function open(path, { size = { width: 1280, height: 720 }, paid = true, tips = false } = {}) {
   const ctx = await browser.newContext({ viewport: size });
-  await ctx.addInitScript(({ k, tips }) => { if (k) localStorage.setItem("snapfort.key", k); if (!tips) localStorage.setItem("snapfort.tips", "done"); localStorage.setItem("snapfort.mojave.intro", "seen"); }, { k: paid ? key : null, tips });
+  await ctx.addInitScript(({ k, tips }) => { if (k) localStorage.setItem("snapfort.key", k); if (!tips) localStorage.setItem("snapfort.tips", "done"); localStorage.setItem("snapfort.snapwars.intro", "seen"); }, { k: paid ? key : null, tips });
   const p = await ctx.newPage();
   p.on("pageerror", (e) => errors.push(e.message.slice(0, 160)));
   const url = new URL(path, base);
@@ -150,16 +150,16 @@ const overlayFits = (p) => sf(p, () => { const o = document.getElementById("over
   await m.context().close();
 }
 
-// ── Visiting, and Mojave ─────────────────────────────────────────────────
+// ── Visiting, and SnapWars ─────────────────────────────────────────────────
 {
   const v = await open("/moon", { paid: false }); await v.click("#play-free"); await wait(1200);
   check("visiting: Unlock in sight, no row to use", (await visible(v, "visit-bar")).length === 1 && (await visible(v, "hotbar", "keys-now")).length === 0);
   await v.keyboard.press("KeyU"); await wait(600);
   check("U: the Full Game, its picture beside it, all in sight", (await v.isVisible("#unlock-buy")) && (await overlayFits(v)));
   await v.context().close();
-  const p = await open("/mojave"); await p.click("#play-free");
+  const p = await open("/snapwars"); await p.click("#play-free");
   await p.waitForFunction(() => document.querySelectorAll('#hotbar .slot[data-id^="serve:"]').length >= 7, null, { timeout: 15000 }); await wait(300);
-  check("Mojave: seven colours to pick, and a few words", (await p.locator('#hotbar .slot[data-id^="serve:"]').count()) === 7 && (await p.textContent("#world-panel")).split(" ").length <= 7, await p.textContent("#world-panel"));
+  check("SnapWars: seven colours to pick, and a few words", (await p.locator('#hotbar .slot[data-id^="serve:"]').count()) === 7 && (await p.textContent("#world-panel")).split(" ").length <= 7, await p.textContent("#world-panel"));
   await p.keyboard.press("Digit1");
   await p.waitForFunction(() => window.snapfort.feature.slot >= 0 && window.snapfort.feature.army.units.size >= 4, null, { timeout: 15000 }); await wait(1500);
   check("the bank is over the map, in pictures; nothing covers anything", (await p.locator("#material .mj-bank svg").count()) === 3 && (await clash(p)).length === 0, (await clash(p)).join());
@@ -167,7 +167,7 @@ const overlayFits = (p) => sf(p, () => { const o = document.getElementById("over
   check("the build menu: no keys in the corner (they are on the tiles), nothing covered", (await keys(p)).length === 0 && (await clash(p)).length === 0, `${(await keys(p)).join(" ")} ${(await clash(p)).join()}`);
   await sf(p, () => document.exitPointerLock()); await wait(600);
   await p.click("#paused-controls"); await wait(200);
-  check("How to play tells Mojave's own (send, build, the map), and nothing it has not got", /Send/.test(await p.textContent("#desk-help")) && /Map/.test(await p.textContent("#desk-help")) && !/Material|Doors/.test(await p.textContent("#desk-help")) && (await overlayFits(p)));
+  check("How to play tells SnapWars's own (send, build, the map), and nothing it has not got", /Send/.test(await p.textContent("#desk-help")) && /Map/.test(await p.textContent("#desk-help")) && !/Material|Doors/.test(await p.textContent("#desk-help")) && (await overlayFits(p)));
   await p.click(".all-keys summary"); await wait(200);
   const list = await sf(p, () => [...document.querySelectorAll(".keyrow")].filter((r) => [...r.children].some((c) => c.getClientRects().length)).map((r) => r.textContent).join("|"));
   check("…no keys listed for what nobody builds here (canopy, rail battery, material)", !/Canopy|Rail battery|Material/.test(list) && /Hold position/.test(list));
@@ -176,11 +176,11 @@ const overlayFits = (p) => sf(p, () => { const o = document.getElementById("over
 }
 
 {
-  // Unlocking Mojave there and then, with nobody playing it: let in at once, with no reload.
-  const p = await open(`/mojave`, { paid: false });
-  await p.click("#offer-key"); await wait(300); await p.fill("#store-key-input", await paidKey(base, "/mojave")); await p.click("#store-enter button[type=submit]");
+  // Unlocking SnapWars there and then, with nobody playing it: let in at once, with no reload.
+  const p = await open(`/snapwars`, { paid: false });
+  await p.click("#offer-key"); await wait(300); await p.fill("#store-key-input", await paidKey(base, "/snapwars")); await p.click("#store-enter button[type=submit]");
   await wait(2500); await p.click("#settings-back"); await wait(300); await p.click("#play-free"); await wait(1500);
-  check("a key typed in on Mojave's menu: Play then goes straight to choosing a colour", (await p.locator('#hotbar .slot[data-id^="serve:"]').count()) === 7 && (await sf(p, () => window.snapfort.feature.why === "choose" && window.snapfort.input.locked)));
+  check("a key typed in on SnapWars's menu: Play then goes straight to choosing a colour", (await p.locator('#hotbar .slot[data-id^="serve:"]').count()) === 7 && (await sf(p, () => window.snapfort.feature.why === "choose" && window.snapfort.input.locked)));
   await p.context().close();
 }
 

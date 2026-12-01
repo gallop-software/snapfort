@@ -75,6 +75,8 @@ export interface Environment {
   name: string;
   /** How the name is said in a sentence, when it is not "the <name>": "Mars", where the Moon is "the Moon". */
   said?: string;
+  /** True: what is done there is done in it ("in SnapWars"), not on it ("on the Moon"). */
+  inside?: boolean;
   /** Its address on the site: "/" or "/<something>". */
   path: string;
   /** The name its shared world is saved under. Never change it: the builds are kept by this name. */
@@ -134,4 +136,9 @@ export function pieceLabel(type: PieceType, env: Environment): string {
 /** A world's name as it goes in a sentence: "the Moon", "Mars". */
 export function saidName(env: Environment): string {
   return env.said ?? `the ${env.name}`;
+}
+
+/** Where something is done, in a sentence: "on the Moon", "in SnapWars". */
+export function saidPlace(env: Environment): string {
+  return `${env.inside ? "in" : "on"} ${saidName(env)}`;
 }

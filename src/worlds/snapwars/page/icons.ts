@@ -1,5 +1,5 @@
 /**
- * Pictures for Mojave's tiles on the row: the inside of a 40 by 40 SVG, drawn
+ * Pictures for SnapWars's tiles on the row: the inside of a 40 by 40 SVG, drawn
  * in lines as the shared tools' are (the row gives them their stroke and fill).
  */
 export const ICONS: Readonly<Record<string, string>> = {

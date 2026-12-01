@@ -12,7 +12,7 @@ import { UNIT_FIELDS, type ToPage } from "./wire";
 import { HALF_CELLS, world } from "./world";
 
 /**
- * Mojave's server half, in a stand-in room: who becomes a general, what each
+ * SnapWars's server half, in a stand-in room: who becomes a general, what each
  * page is told (and, above all, what it is not), orders from pages, pieces,
  * leaving, and a room that sleeps.
  */

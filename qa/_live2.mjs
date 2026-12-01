@@ -10,9 +10,9 @@ const say = (ok, text) => { if (!ok) bad++; console.log(`${ok ? "PASS" : "FAIL"}
 const until = async (page, fn, arg, ms = 12000) => { const end = Date.now() + ms; for (;;) { const v = await page.evaluate(fn, arg); if (v || Date.now() > end) return v; await wait(200); } };
 
 const before = await admin("/admin/overview");
-const inMojave = (o) => (o.worlds ?? o.rooms ?? []).find?.((w) => w.env === "mojave" || w.id === "mojave" || w.world === "mojave");
-const names = (o) => (inMojave(o)?.players ?? []).map((p) => `${p.name} (${p.status ?? ""})`).join(", ") || "nobody";
-console.log("in Mojave before:", names(before));
+const inSnapWars = (o) => (o.worlds ?? o.rooms ?? []).find?.((w) => w.env === "snapwars" || w.id === "snapwars" || w.world === "snapwars");
+const names = (o) => (inSnapWars(o)?.players ?? []).map((p) => `${p.name} (${p.status ?? ""})`).join(", ") || "nobody";
+console.log("in SnapWars before:", names(before));
 const existing = await admin("/admin/keys?email=qa@snapfort.io");
 let key = Array.isArray(existing) ? existing.find((k) => (k.seats ?? 1) >= 2 && k.paid !== false)?.key : undefined;
 if (!key) key = (await admin("/admin/grant?email=qa@snapfort.io&seats=2", "POST")).key;
@@ -22,12 +22,12 @@ const browser = await chromium.launch({ channel: "chrome", headless: true, args:
 const errors = [];
 async function open(label, army) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 760 } });
-  await context.addInitScript((k) => { localStorage.setItem("snapfort.key", k); localStorage.setItem("snapfort.tips", "done"); localStorage.setItem("snapfort.mojave.intro", "seen"); }, key);
+  await context.addInitScript((k) => { localStorage.setItem("snapfort.key", k); localStorage.setItem("snapfort.tips", "done"); localStorage.setItem("snapfort.snapwars.intro", "seen"); }, key);
   const page = await context.newPage();
   page.on("pageerror", (e) => errors.push(`[${label}] ${e.message.slice(0, 200)}`));
   page.on("console", (m) => { if (m.type() === "error") errors.push(`[${label}] ${m.text().slice(0, 200)}`); });
   // The live page keeps nothing in reach of a console: what it shows is read from the screen, and the keys and mouse are real.
-  await page.goto(`${base}/mojave`);
+  await page.goto(`${base}/snapwars`);
   await page.waitForSelector("body.ready", { timeout: 40000 });
   await page.click("#play-free");
   await wait(2500);
@@ -89,11 +89,11 @@ await a.screenshot({ path: "qa/shots/live-map.png" });
 await a.keyboard.press("Tab");
 await a.screenshot({ path: "qa/shots/live-general.png" });
 const during = await admin("/admin/overview");
-const room = inMojave(during);
-console.log("in Mojave now:", names(during), "· pieces", room?.pieces);
+const room = inSnapWars(during);
+console.log("in SnapWars now:", names(during), "· pieces", room?.pieces);
 say(errors.length === 0, `no errors on either page${errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""}`);
 await browser.close();
 await wait(8000);
 const after = await admin("/admin/overview");
-console.log("in Mojave after they left:", names(after), "· pieces", inMojave(after)?.pieces, "(their armies stand as they left them; nothing built is taken away)");
+console.log("in SnapWars after they left:", names(after), "· pieces", inSnapWars(after)?.pieces, "(their armies stand as they left them; nothing built is taken away)");
 process.exit(bad ? 1 : 0);

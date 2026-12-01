@@ -2,7 +2,7 @@
  * Firefox: clicks reach the game. Babylon cancels every pointerdown on the
  * canvas, and Firefox (keeping to the standard) then sends no mousedown, so
  * the game reads its buttons from pointer events. Here, in Playwright's own
- * Firefox: that is still so, the mouse is captured on Play, and in Mojave a
+ * Firefox: that is still so, the mouse is captured on Play, and in SnapWars a
  * Foundry is put down with a click. Needs the Gallop dev server, and
  * Playwright's Firefox (npx playwright-core install firefox).
  * Run: npm run qa:firefox   (npm run qa:firefox -- headed, to watch it)
@@ -29,13 +29,13 @@ console.log("firefox", b.version(), headless ? "headless" : "headed");
 const sf = (page, fn, arg) => page.evaluate(fn, arg);
 const until = async (page, fn, arg, ms = 20000) => { const end = Date.now() + ms; for (;;) { const v = await sf(page, fn, arg); if (v || Date.now() > end) return v; await wait(150); } };
 const base = "http://localhost:5173";
-const key = await paidKey(base, "/mojave");
+const key = await paidKey(base, "/snapwars");
 const ctx = await b.newContext({ viewport: { width: 1280, height: 760 } });
 await ctx.addInitScript((k) => { localStorage.setItem("snapfort.key", k); localStorage.setItem("snapfort.tips", "done"); }, key);
 const a = await ctx.newPage();
 const errors = [];
 a.on("pageerror", (e) => errors.push(e.message.slice(0, 160)));
-await a.goto(`${base}/mojave?world=mojave-ff-${Date.now().toString(36)}`);
+await a.goto(`${base}/snapwars?world=snapwars-ff-${Date.now().toString(36)}`);
 await a.waitForSelector("body.ready", { timeout: 60000 });
 await a.click("#play-free");
 await wait(1500);
@@ -46,7 +46,7 @@ await until(a, () => window.snapfort.feature.slot >= 0 && window.snapfort.featur
 await sf(a, () => window.snapfort.net.sendWorld({ m: "dev", do: "rich" }));
 await until(a, () => window.snapfort.feature.bank.l > 10000);
 // Count presses as the game hears them.
-await sf(a, () => { const s = window.snapfort, i = s.input, d = i.onMouseDown, f = s.feature, m = f.mouse, n = s.net.sendWorld.bind(s.net); window.heard = []; window.sent = []; window.toasts = []; i.onMouseDown = (btn) => { window.heard.push("game:" + btn); d(btn); }; f.mouse = (b, down, t) => { const r = m(b, down, t); window.heard.push(`mojave:${b}:${down}->${r}`); return r; }; s.net.sendWorld = (msg) => { window.sent.push(msg.m + (msg.kind ? ":" + msg.kind : "")); return n(msg); }; const t = document.getElementById("toast"); if (t) new MutationObserver(() => window.toasts.push(t.textContent)).observe(t, { childList: true, subtree: true, characterData: true }); });
+await sf(a, () => { const s = window.snapfort, i = s.input, d = i.onMouseDown, f = s.feature, m = f.mouse, n = s.net.sendWorld.bind(s.net); window.heard = []; window.sent = []; window.toasts = []; i.onMouseDown = (btn) => { window.heard.push("game:" + btn); d(btn); }; f.mouse = (b, down, t) => { const r = m(b, down, t); window.heard.push(`snapwars:${b}:${down}->${r}`); return r; }; s.net.sendWorld = (msg) => { window.sent.push(msg.m + (msg.kind ? ":" + msg.kind : "")); return n(msg); }; const t = document.getElementById("toast"); if (t) new MutationObserver(() => window.toasts.push(t.textContent)).observe(t, { childList: true, subtree: true, characterData: true }); });
 const core = await sf(a, () => { const f = window.snapfort.feature; const c = [...f.army.buildings.values()].find((x) => x.o === f.slot && x.kind === "core"); return [(c.x + 1.5) * 5, (c.z + 1.5) * 5]; });
 const inX = -Math.sign(core[0]), inZ = -Math.sign(core[1]);
 const site = [core[0] + inX * 30, core[1] + inZ * 30];
@@ -63,7 +63,7 @@ await a.mouse.down(); await wait(80); await a.mouse.up();
 const foundry = await until(a, () => [...window.snapfort.feature.army.buildings.values()].some((b) => b.kind === "foundry") || null, null, 5000);
 const heard = await sf(a, () => window.heard), sent = await sf(a, () => window.sent);
 await a.screenshot({ path: `${shots}/firefox-placed.png` });
-check("a click is heard by the game and by Mojave", heard.includes("game:0") && heard.includes("mojave:0:true->true"), JSON.stringify(heard));
+check("a click is heard by the game and by SnapWars", heard.includes("game:0") && heard.includes("snapwars:0:true->true"), JSON.stringify(heard));
 check("and puts the Foundry down", !!foundry && sent.includes("build:foundry") && (await sf(a, () => window.snapfort.feature.mode?.k ?? null)) === null, `${JSON.stringify(sent)} toasts ${JSON.stringify(await sf(a, () => window.toasts))}`);
 check("no errors on the page", errors.length === 0, errors.join(" | "));
 await b.close();

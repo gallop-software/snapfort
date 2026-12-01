@@ -2,7 +2,7 @@
  * The Moon: its look, visitors (walk, chat, watch; no building, enforced by the
  * server), and how it plays for Full Game owners: low gravity (a storey-high
  * jump), trebuchets reaching further with slow lobs, builders thrown far. The
- * meadow stays as it was. Needs the Gallop dev server with Stripe test keys in
+ * earth stays as it was. Needs the Gallop dev server with Stripe test keys in
  * .dev.vars (a paid key is made through
  * the same webhook Stripe uses). Run: npm run qa:moon
  */
@@ -62,19 +62,19 @@ const key = await paidKey();
 check("(a Full Game key for the builder)", /^SNAP-/.test(key ?? ""), key);
 const b = await open("builder", "/moon", key);
 const v = await open("visitor", "/moon?testpay");
-const m = await open("meadow", "/");
+const m = await open("earth", "/");
 
 // ── The look ─────────────────────────────────────────────────────────────
 const look = (page) => sf(page, () => { const s = window.snapfort.scene; const c = s.clearColor; return { dark: c.r + c.g + c.b < 0.4, earth: !!s.getMeshByName("earth"), clouds: s.getMeshByName("cloud")?.isEnabled() ?? false, ground: s.getMeshByName("ground")?.material?.diffuseTexture?.name }; });
-const moonLook = await look(b), meadowLook = await look(m);
+const moonLook = await look(b), earthLook = await look(m);
 check("the Moon: black sky, the Earth above, no clouds, grey cratered ground", moonLook.dark && moonLook.earth && !moonLook.clouds && moonLook.ground === "moon-ground", JSON.stringify(moonLook));
-check("the meadow looks as it did", !meadowLook.dark && !meadowLook.earth && meadowLook.clouds && meadowLook.ground === "ground", JSON.stringify(meadowLook));
+check("Earth looks as it did", !earthLook.dark && !earthLook.earth && earthLook.clouds && earthLook.ground === "ground", JSON.stringify(earthLook));
 await sf(b, () => { window.snapfort.rig.pitch = -0.2; }); await frames(b, 4);
 await b.screenshot({ path: "qa/shots/moon.png" });
 
 // ── Owners build; visitors watch ─────────────────────────────────────────
 check("with the Full Game you build on the Moon; without, you visit", (await sf(b, () => window.snapfort.builder)) && !(await sf(v, () => window.snapfort.builder)));
-check("…and in the meadow everyone builds", await sf(m, () => window.snapfort.builder));
+check("…and on Earth everyone builds", await sf(m, () => window.snapfort.builder));
 await stand(b, 2.5, -10); await stand(v, 12.5, -10); await wait(400);
 const built = await put(b, [["wall", 0, 0, 0, 0], ["wall", 0, 1, 0, 0], ["wall", 1, 0, 0, 0]]);
 await wait(800);
@@ -102,8 +102,8 @@ check("visitors can chat", await sf(b, () => [...document.querySelectorAll(".cha
 
 // ── Low gravity ──────────────────────────────────────────────────────────
 await stand(b, 40, -40); await stand(m, 40, -40);
-const moonJump = await jumpHeight(b), meadowJump = await jumpHeight(m);
-check("in the meadow a jump clears a wall (3.75 m tall); on the Moon about 1.6 times as high", meadowJump > 3.9 && meadowJump < 4.8 && moonJump > 6.2 && moonJump < 7.6 && Math.abs(moonJump / meadowJump - 1.62) < 0.15, `meadow ${meadowJump.toFixed(2)} m, Moon ${moonJump.toFixed(2)} m`);
+const moonJump = await jumpHeight(b), earthJump = await jumpHeight(m);
+check("on Earth a jump clears a wall (3.75 m tall); on the Moon about 1.6 times as high", earthJump > 3.9 && earthJump < 4.8 && moonJump > 6.2 && moonJump < 7.6 && Math.abs(moonJump / earthJump - 1.62) < 0.15, `earth ${earthJump.toFixed(2)} m, Moon ${moonJump.toFixed(2)} m`);
 /** Stands just in front of a wall, jumps, presses forward near the top: over it, or not? */
 async function overWall(page, x, z) {
   await sf(page, ([x, z]) => { const s = window.snapfort; s.history.do({ kind: "place", piece: { type: "wall", x, y: 0, z, rot: 0, id: s.nextId(), material: "wood", edit: 0 } }); }, [x, z]);
@@ -118,13 +118,13 @@ async function overWall(page, x, z) {
   const p = await sf(page, () => ({ z: window.snapfort.player.position.z, feet: window.snapfort.player.feetY }));
   return { over: p.z > wallZ + 0.5 && p.feet < 1, z: p.z - wallZ };
 }
-const meadowOver = await overWall(m, 8, -8);
-check("in the meadow: jump next to a wall, press forward, and you are over it", meadowOver.over, `${meadowOver.z.toFixed(1)} m past the wall`);
+const earthOver = await overWall(m, 8, -8);
+check("on Earth: jump next to a wall, press forward, and you are over it", earthOver.over, `${earthOver.z.toFixed(1)} m past the wall`);
 const moonOver = await overWall(b, 8, -8);
 check("…on the Moon too, easily", moonOver.over, `${moonOver.z.toFixed(1)} m past the wall`);
 
 // ── Trebuchets ───────────────────────────────────────────────────────────
-// A wall about 350 m away: beyond any ground trebuchet's reach in the meadow (300 m), within it on the Moon (480 m).
+// A wall about 350 m away: beyond any ground trebuchet's reach on Earth (300 m), within it on the Moon (480 m).
 await sf(b, () => { const s = window.snapfort; s.history.do({ kind: "place", piece: { type: "wall", x: 30, y: 0, z: 34, rot: 0, id: s.nextId(), material: "wood", edit: 0 } }); });
 await stand(b, 152.5, -179); await wait(200);
 await put(b, [["trebuchet", 30, 0, -36, 0]]);
@@ -134,7 +134,7 @@ check("(the owner gets on a trebuchet)", !!(await sf(b, () => window.snapfort.cr
 const aimAt = async (x, y, z) => { for (let i = 0; i < 4; i++) { await sf(b, ([x, y, z]) => { const s = window.snapfort; const p = s.rig.pivot; s.rig.yaw = Math.atan2(x - p.x, z - p.z); s.rig.pitch = -Math.atan2(y - p.y, Math.hypot(x - p.x, z - p.z)); }, [x, y, z]); await frames(b, 2); } };
 await aimAt(152.5, 1.5, 170);
 const panel = await b.textContent("#crew");
-check("a trebuchet on the Moon reaches a target about 350 m away (the meadow's limit is 300 m)", panel.includes("ready") && /Target 34\d m/.test(panel), panel);
+check("a trebuchet on the Moon reaches a target about 350 m away (Earth's limit is 300 m)", panel.includes("ready") && /Target 34\d m/.test(panel), panel);
 // The visitor stands by the target, to be thrown.
 await stand(v, 152.5, 167.5, Math.PI); await wait(600);
 const vStart = await sf(v, () => ({ x: window.snapfort.player.position.x, z: window.snapfort.player.position.z }));

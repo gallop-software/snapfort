@@ -22,7 +22,7 @@ const HAZE = new Color3(0.98, 0.91, 0.78);
 const FOG_START = 140, FOG_END = 700;
 const GROUND_SIZE = 2400;
 
-/** The Meadow: a soft sky, drifting clouds, warm haze, and the flat grass everything is built on. */
+/** Earth: a soft sky, drifting clouds, warm haze, and the flat grass everything is built on. */
 export function scenery(scene: Scene, camera: Camera): Scenery {
   scene.clearColor = new Color4(HAZE.r, HAZE.g, HAZE.b, 1);
   scene.ambientColor = new Color3(0, 0, 0);

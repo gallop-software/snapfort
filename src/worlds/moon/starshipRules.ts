@@ -6,7 +6,7 @@ import type { Vec } from "../../game/trebuchet";
 
 /**
  * The Moon's Starship: what its page and server halves agree on. Copied from
- * the Meadow's (a ship from either lands in the other); what differs here is
+ * Earth's (a ship from either lands in the other); what differs here is
  * how a ship comes in: there is no air to fall through on its belly.
  * A launch
  * site is a kit of 21 numbered parts that builders put together on the spot:

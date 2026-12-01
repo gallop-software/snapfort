@@ -1,12 +1,13 @@
 import type { Environment } from "../../game/environments";
 
 /**
- * The Meadow: the free world everyone starts in. Soft sky, green grass, wooden
+ * Earth: the free world everyone starts in. Soft sky, green grass, wooden
  * trebuchets. Its numbers are the ones the game was first tuned with.
  */
 export const world: Environment = {
-  id: "meadow",
-  name: "Meadow",
+  id: "earth",
+  name: "Earth",
+  said: "Earth",
   path: "/",
   // The first world ever saved, from before worlds had names of their own.
   room: "main",

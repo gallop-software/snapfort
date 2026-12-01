@@ -80,7 +80,7 @@ const want = (...names) => !only || names.some((n) => only.includes(n));
 const play = async (p, ms = 900) => { await p.tap("#play-free"); await wait(ms); };
 const stand = (p, x, y, z, yaw = 0, pitch = 0.1) => p.evaluate(([x, y, z, yaw, pitch]) => { const s = window.snapfort; s.player.teleport(x, y, z); s.rig.yaw = yaw; s.rig.pitch = pitch; }, [x, y, z, yaw, pitch]);
 
-// ── The meadow ───────────────────────────────────────────────────────────
+// ── Earth ───────────────────────────────────────────────────────────
 if (want("menu", "first", "unlock")) {
   const { p, ctx } = await open("/", { paid: false, tips: true });
   await shot(p, "01-menu-first-visit");

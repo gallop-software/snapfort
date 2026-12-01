@@ -21,7 +21,7 @@ const PIVOT = 3.1;
  * sits aimed almost level, kicks back when it fires, and settles while it
  * reloads. It fires glowing slugs, fast and nearly straight.
  *
- * Copied from the Meadow (2026-11-25) and changed from there; the two share no code.
+ * Copied from Earth (2026-11-25) and changed from there; the two share no code.
  */
 export function siegeModel(scene: Scene): SiegeModel {
   const steel: [number, number, number] = [0.78, 0.81, 0.85];

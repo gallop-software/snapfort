@@ -28,7 +28,7 @@ import { groundTexture, landTexture, skyTexture, sunTexture } from "./textures";
  * fields of solar panels, wind turbines and two launch towers with their
  * rockets. All of that is one mesh that never moves.
  *
- * Copied from the Meadow (2026-11-25) and changed from there; the two share no code.
+ * Copied from Earth (2026-11-25) and changed from there; the two share no code.
  */
 
 const HAZE = new Color3(0.92, 0.9, 0.85);
@@ -290,7 +290,7 @@ export function scenery(scene: Scene, camera: Camera): Scenery {
   scene.fogStart = FOG_START;
   scene.fogEnd = FOG_END;
 
-  // Less light from the sky and more from the sun than in the Meadow, and the two together only
+  // Less light from the sky and more from the sun than on Earth, and the two together only
   // just reach full brightness on the ground, so a shadow is plainly darker: hard light, crisp shadows.
   const ambient = new HemisphericLight("ambient", new Vector3(0.2, 1, 0.1), scene);
   ambient.intensity = 0.54;

@@ -31,7 +31,7 @@ const tip = (page) => sf(page, () => { const t = document.getElementById("tip");
 // ── The menu ─────────────────────────────────────────────────────────────
 const p = await open("/");
 check("the menu: a card with a picture for each world (four), in one row, one button, no settings or key list in sight", (await p.locator(".world .pic").count()) === 4 && (await sf(p, () => new Set([...document.querySelectorAll(".world")].map((w) => Math.round(w.getBoundingClientRect().top))).size)) === 1 && (await p.isVisible("#play-free")) && !(await p.isVisible("#settings")) && !(await p.isVisible(".keys")) && (await fits(p)));
-check("…the meadow card is marked as where you are, the Moon's as the Full Game", await sf(p, () => document.querySelector('.world[data-env="meadow"]').classList.contains("current") && document.querySelector('.world[data-env="moon"] .badge').textContent === "Full Game" && getComputedStyle(document.querySelector('.world[data-env="moon"] .badge')).display !== "none" && getComputedStyle(document.querySelector('.world[data-env="meadow"] .badge')).display === "none"));
+check("…the earth card is marked as where you are, the Moon's as the Full Game", await sf(p, () => document.querySelector('.world[data-env="earth"]').classList.contains("current") && document.querySelector('.world[data-env="moon"] .badge').textContent === "Full Game" && getComputedStyle(document.querySelector('.world[data-env="moon"] .badge')).display !== "none" && getComputedStyle(document.querySelector('.world[data-env="earth"] .badge')).display === "none"));
 check("…and the pictures load", await sf(p, () => Promise.all(["meadow", "moon", "mars", "mojave"].map((w) => new Promise((done) => { const i = new Image(); i.onload = () => done(i.naturalWidth === 960); i.onerror = () => done(false); i.src = `https://cdn.snapfort.io/worlds/${w}.jpg`; }))).then((a) => a.every(Boolean))));
 check("'Playing as' shows your name and colour", (await p.textContent("#me-name")) === (await p.inputValue("#player-name")) && !!(await sf(p, () => document.getElementById("me-dot").style.background)));
 await p.click("#open-controls");
@@ -110,10 +110,10 @@ check("'Have a key?' on the panel opens the key box in the settings", (await m.i
   await ph.tap("#play-free"); await wait(800);
   await ph.tap("#t-settings"); await wait(600);
   const here = await sf(ph, () => document.querySelector('.mini-world.current')?.dataset.env);
-  check("playing on the Moon, the gear's panel offers to switch world, the Moon marked as here", (await ph.isVisible(".mini-world[data-env=meadow]")) && here === "moon" && (await fits(ph)));
-  await ph.tap(".mini-world[data-env=meadow]");
+  check("playing on the Moon, the gear's panel offers to switch world, the Moon marked as here", (await ph.isVisible(".mini-world[data-env=earth]")) && here === "moon" && (await fits(ph)));
+  await ph.tap(".mini-world[data-env=earth]");
   await ph.waitForSelector("body.ready", { timeout: 60000 }); await wait(500);
-  check("…one tap on Meadow goes back to the meadow (same test world)", (await sf(ph, () => window.snapfort.env.id)) === "meadow" && new URL(ph.url()).searchParams.get("world") === world, ph.url());
+  check("…one tap on Earth goes back to Earth (same test world)", (await sf(ph, () => window.snapfort.env.id)) === "earth" && new URL(ph.url()).searchParams.get("world") === world, ph.url());
   await ctx.close();
 }
 
@@ -125,17 +125,17 @@ check("'Have a key?' on the panel opens the key box in the settings", (await m.i
   const three = await open("/");
   // (Every page opened above in this test world is still there: count them from the server's own answer.)
   const truth = await sf(one, (w) => fetch(`/api/worlds?world=${w}`).then((r) => r.json()), world);
-  const moon = truth.worlds.find((w) => w.id === "moon").builders, meadow = truth.worlds.find((w) => w.id === "meadow").builders;
-  check("the server knows how many builders are in each world", moon >= 2 && meadow >= 1, JSON.stringify(truth.worlds));
+  const moon = truth.worlds.find((w) => w.id === "moon").builders, earth = truth.worlds.find((w) => w.id === "earth").builders;
+  check("the server knows how many builders are in each world", moon >= 2 && earth >= 1, JSON.stringify(truth.worlds));
   await one.reload(); await one.waitForSelector("body.ready"); await wait(2600);
   const cards = await counts(one, "#worlds");
-  check("each world's card says how many builders are there", cards.moon === `${moon} builders` && cards.meadow === `${meadow} ${meadow === 1 ? "builder" : "builders"}`, JSON.stringify(cards));
+  check("each world's card says how many builders are there", cards.moon === `${moon} builders` && cards.earth === `${earth} ${earth === 1 ? "builder" : "builders"}`, JSON.stringify(cards));
   check("…and the menu still fits", await fits(one));
   await two.context().close(); await wait(1200);
   await one.click("#play-free"); await wait(800);
   await sf(one, () => document.exitPointerLock()); await wait(1500);
   const mini = await counts(one, "#mini-worlds");
-  check("…the world switcher too, and it notices when someone leaves", (await one.isVisible("#mini-worlds")) && mini.moon === String(moon - 1) && mini.meadow === String(meadow), JSON.stringify(mini));
+  check("…the world switcher too, and it notices when someone leaves", (await one.isVisible("#mini-worlds")) && mini.moon === String(moon - 1) && mini.earth === String(earth), JSON.stringify(mini));
   check("…and the settings still fit", await fits(one));
   await one.click("#resume").catch(() => {}); await wait(300);
   // The card of the world you are in: clicking it does not load the page again.

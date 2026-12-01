@@ -6,7 +6,7 @@ import { sounds } from "./sounds";
 import { STARSHIP_TOOL, startStarships } from "./starship";
 import { pieceSkin } from "./textures";
 
-/** Everything the Meadow draws and plays. */
+/** Everything Earth draws and plays. */
 export const page: WorldPage = {
   scenery,
   pieceSkin,

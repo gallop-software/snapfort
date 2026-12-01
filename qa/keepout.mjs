@@ -1,5 +1,5 @@
 /**
- * Nothing is built into a siege engine (the Meadow's trebuchet, the Moon's
+ * Nothing is built into a siege engine (Earth's trebuchet, the Moon's
  * launcher), a rail gun or a Starship launch site, and none of those can be
  * put where something is built. Every kind of piece is tried in every slot in
  * and around each of them, twice over: what the page says before a click
@@ -148,10 +148,10 @@ async function rocket(page, label, tx, tz) {
   check(`${label}: ...cleared, it goes on, and then nothing can be built there`, (await second()) === "1,10" && (await asks(page, [["wall", tx + 20, 0, tz + 4, 0]]))[0] === "blocked", await second());
 }
 
-// ── The Meadow: the trebuchet, and the rocket ────────────────────────────
-const m = await open("meadow", "/");
+// ── Earth: the trebuchet, and the rocket ────────────────────────────
+const m = await open("earth", "/");
 await engine(m, "Trebuchet", [10, 10]);
-await rocket(m, "Rocket (Meadow)", -20, -20);
+await rocket(m, "Rocket (Earth)", -20, -20);
 
 // ── The Moon: the launcher, the rail gun, and the rocket ─────────────────
 const n = await open("moon", "/moon", await paidKey(base, "/moon"));

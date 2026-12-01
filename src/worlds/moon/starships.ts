@@ -53,7 +53,7 @@ import { gunsSolid } from "./railguns";
 import { roversSolid, roversStruck } from "./rovers";
 import { spaceFlight } from "./space";
 
-/** The server's side of the Moon's Starship (see starshipRules.ts for what it is). Copied from the Meadow's; here whoever is thrown clear goes the Moon's way: out into space, and back on their rockets. */
+/** The server's side of the Moon's Starship (see starshipRules.ts for what it is). Copied from Earth's; here whoever is thrown clear goes the Moon's way: out into space, and back on their rockets. */
 
 export interface StarMemory {
   pads: Pad[];

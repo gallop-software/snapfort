@@ -1,5 +1,5 @@
 /**
- * The Starship, in the Meadow and on the Moon: the Starship tool, a kit of 21
+ * The Starship, on Earth and on the Moon: the Starship tool, a kit of 21
  * numbered parts (the launch tower with its catch arms, the mount, the booster
  * and the ship) put on by aiming and clicking; the parts are solid and come
  * off from the top; up to seven ride; a countdown, lift-off, the ship away to
@@ -61,7 +61,7 @@ await front(b);
 
 // ── The Starship tool, and building a site ──────────────────────────────
 const slots = await sf(b, () => [...document.querySelectorAll("#hotbar .slot .label")].map((e) => e.textContent));
-check("Starship is on the Meadow's hotbar, after the trebuchet", slots.at(-2) === "Starship" && slots.at(-3) === "Trebuchet", slots.join(" · "));
+check("Starship is on Earth's hotbar, after the trebuchet", slots.at(-2) === "Starship" && slots.at(-3) === "Trebuchet", slots.join(" · "));
 // The tower at cell (-12, -4), the mount 20 m on along +z.
 const TOWER = [-57.5, 0, -17.5], MOUNT = [-57.5, 0, 2.5];
 await stand(b, -57.5, 0.95, -32); await wait(200);
@@ -146,7 +146,7 @@ await r.waitForURL(/\/moon/, { timeout: 20000 }).catch(() => {});
 check("the ship leaves this world, and the rider's page follows it to the Moon", /\/moon\?world=/.test(r.url()), r.url());
 check("...straight there: no settings panel on the way out", !flashed.includes("settings") && !flashed.includes("away"), flashed.join());
 s = await star(b);
-check("in the Meadow the ship's four parts are gone, and the booster is on its way back", s.pads[0].parts.length === 17 && s.pads[0].flight?.booster === true && s.pads[0].flight.ship === false, s.pads[0].parts.join());
+check("on Earth the ship's four parts are gone, and the booster is on its way back", s.pads[0].parts.length === 17 && s.pads[0].flight?.booster === true && s.pads[0].flight.ship === false, s.pads[0].parts.join());
 await sf(b, () => { window.snapfort.rig.pitch = -0.9; }); await wait(4000);
 await shot(b, "starship-booster-back");
 for (let i = 0; i < 200 && (await star(b)).pads[0].flight; i++) await wait(100);
@@ -186,13 +186,13 @@ await stand(r, -107.5 - 10, 0.95, -137.5 - 6); await wait(21000);
 await r.keyboard.press("KeyH"); await wait(900);
 check("...and rides it", (await star(r)).seated === 1, await toast(r));
 await click(r); await wait(600);
-check("its countdown is for the Meadow", /Lift-off in/.test(await panel(r)) && (await star(r)).pads[0].to === "meadow", await panel(r));
+check("its countdown is for Earth", /Lift-off in/.test(await panel(r)) && (await star(r)).pads[0].to === "earth", await panel(r));
 await r.waitForURL((u) => !/\/moon/.test(u.pathname), { timeout: 50000 }).catch(() => {});
-check("the rider's page follows the ship back to the Meadow", !/\/moon/.test(r.url()), r.url());
-// The builder, who never left the Meadow, watches it come in on its belly.
+check("the rider's page follows the ship back to Earth", !/\/moon/.test(r.url()), r.url());
+// The builder, who never left Earth, watches it come in on its belly.
 let seen = null;
 for (let i = 0; i < 120 && !seen; i++) { await wait(100); seen = (await star(b)).ships[0] ?? null; }
-check("builders in the Meadow see a ship from the Moon in their sky", !!seen && seen.from === "moon", JSON.stringify(seen));
+check("builders on Earth see a ship from the Moon in their sky", !!seen && seen.from === "moon", JSON.stringify(seen));
 if (seen) {
   await stand(b, seen.x + 150, 0.95, seen.z - 100); await lookAt(b, seen.x, 350, seen.z);
   for (let i = 0; i < 100 && (await star(b)).ships[0]?.y > 700; i++) await wait(100);
@@ -208,8 +208,8 @@ check("the builder sees the rider in it", (await star(b)).ships[0]?.riders.lengt
 for (let i = 0; i < 300 && (await star(r)).aboard; i++) await wait(100);
 await wait(700);
 s = await star(r); q = await me(r);
-check("it swings upright, lands in the Meadow and lets the rider out", s.ships[0]?.down && Math.abs(s.ships[0].tilt) < 0.01 && q.y < 3 && !q.down && q.env === "meadow", `y ${q.y.toFixed(1)} ${JSON.stringify(s.ships[0])}`);
-if (seen) { await lookAt(b, seen.x, 25, seen.z); await wait(300); await shot(b, "starship-meadow-landed"); }
+check("it swings upright, lands on Earth and lets the rider out", s.ships[0]?.down && Math.abs(s.ships[0].tilt) < 0.01 && q.y < 3 && !q.down && q.env === "earth", `y ${q.y.toFixed(1)} ${JSON.stringify(s.ships[0])}`);
+if (seen) { await lookAt(b, seen.x, 25, seen.z); await wait(300); await shot(b, "starship-earth-landed"); }
 
 // ── A landed ship: solid, and the Remove tool takes it away ──────────────
 if (seen) {
@@ -231,7 +231,7 @@ await front(b);
 for (const n of [18, 19, 20, 21]) { await stand(b, ...perch(-12, -4, n).at); await wait(240); await say(b, { k: "pad-part", id: 1, n }); await wait(120); }
 await stand(b, TOWER[0] - 10, 0.95, TOWER[2] - 5); await wait(300);
 const rebuilt = Date.now();
-check("in the Meadow only the ship has to be built again", (await star(b)).pads[0].parts.length === 21);
+check("on Earth only the ship has to be built again", (await star(b)).pads[0].parts.length === 21);
 // Nothing can be built into the rocket itself any more, so: something in its way over its nose. A
 // column of walls up the outside of the mount, and a floor from its top out over the rocket.
 await sf(b, ([x, z]) => { const s = window.snapfort; const mx = Math.floor(x / 5), mz = Math.floor(z / 5); const put = (type, x, y, z, rot) => s.history.do({ kind: "place", piece: { type, x, y, z, rot, id: s.nextId(), material: "wood", edit: 0 } }); for (let y = 0; y < 39; y++) put("wall", mx + 2, y, mz, 1); put("floor", mx + 1, 39, mz, 0); window.__over = s.nextId(); s.history.do({ kind: "place", piece: { type: "floor", x: mx, y: 39, z: mz, rot: 0, id: window.__over, material: "wood", edit: 0 } }); }, [MOUNT[0], MOUNT[2]]);

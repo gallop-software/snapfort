@@ -11,7 +11,7 @@ import { world as HERE } from "./world";
 
 const piece = (type: Piece["type"], x: number, y: number, z: number, rot: Piece["rot"] = 0): Piece => ({ id: `${type}${x},${y},${z},${rot}`, type, x, y, z, rot, material: "wood", edit: 0 });
 
-/** (Copied from the Meadow's, with the Moon's own way of coming in to land and of being thrown.) A room with builders in it, recording what its server half does, keeping what it saves, and running its timers on the test's clock. */
+/** (Copied from Earth's, with the Moon's own way of coming in to land and of being thrown.) A room with builders in it, recording what its server half does, keeping what it saves, and running its timers on the test's clock. */
 function fakeRoom(build = new BuildState(), saved = new Map<string, unknown>()) {
   const sent: { to: string; msg: StarToPage }[] = [];
   const flown: { id: string; fall: Fall }[] = [];

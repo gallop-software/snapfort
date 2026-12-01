@@ -770,3 +770,7 @@ Checks: `world.test.ts`, `sim.test.ts`; `npm run qa:mojave-generals` (53).
 ## Mojave is SnapWars (user, 2026-12-01: "can you change the environment name from mojave to SnapWars"; "no need to support a migration or redirect of the old environment name")
 
 Everything above that says Mojave means this world. Renamed inside and out: its id, name, address (`/snapwars`), room, folder (`src/worlds/snapwars/`), tests (`npm run qa:snapwars*`) and storage key. No redirect: `/mojave` is an unknown address now (the Meadow). Its new room starts empty; the old one is left as it was, unused. The card's picture is still `worlds/mojave.jpg` in the bucket. What is done there is done "in" it (`Environment.inside`, `saidPlace`): "Build in SnapWars", where others say "Build on the Moon".
+
+## The Meadow is Earth (user, 2026-12-01: "Can you change Meadow name to Earth?")
+
+Everything above that says the Meadow means this world. Renamed inside and out (id, name, folder `src/worlds/earth/`), but for its room, which was always called `main`: everything built there stays. Its address is still `/`, and the card's picture is still `worlds/meadow.jpg` in the bucket. It is said without "the": "Going to Earth". SnapWars plays on Earth too, in 2080; only Earth is called so.

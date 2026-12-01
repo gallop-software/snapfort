@@ -1,6 +1,6 @@
 import type { SoundTable } from "../../pageDoors";
 
-/** The Meadow's sounds: wood, stone and a creaking trebuchet. */
+/** Earth's sounds: wood, stone and a creaking trebuchet. */
 export const sounds: SoundTable = {
   /** Thrown into the air: a wobbling "whoaaa". */
   yelp(k) {

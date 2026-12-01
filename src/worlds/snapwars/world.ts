@@ -10,14 +10,14 @@ export const HALF_CELLS = 96;
  * and PLAN.md for what was decided with the user).
  *
  * The building rules and the pull are the ones every world has; the pull is
- * the Earth's, as in the Meadow. There is one material here, printed
+ * the Earth's. There is one material here, printed
  * concrete: the three slots every world's builds are saved in are all filled
  * with it, so a piece is the same whichever it was saved under. Nobody builds
  * a siege engine here (the server refuses one, and the row has no tile for
  * it): armies do the breaking. The siege rules below are only what the shared
  * shape of a world asks for.
  *
- * Copied from the Meadow (2026-11-25) and changed from there; the two share no code.
+ * Copied from Earth (2026-11-25) and changed from there; the two share no code.
  */
 export const world: Environment = {
   id: "snapwars",

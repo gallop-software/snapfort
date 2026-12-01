@@ -15,7 +15,7 @@ import type { Outfit, OutfitRig } from "../../pageDoors";
  * each other apart across a battlefield. Human proportions, built from simple
  * shapes hung on the shared skeleton.
  *
- * Copied from the Meadow (2026-11-25) and changed from there; the two share no code.
+ * Copied from Earth (2026-11-25) and changed from there; the two share no code.
  */
 export function outfit(rig: OutfitRig, color: string): Outfit {
   const { scene, add, body } = rig;

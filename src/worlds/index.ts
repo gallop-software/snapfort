@@ -1,8 +1,8 @@
 import type { Environment } from "../game/environments";
 import { server as marsServer } from "./mars/server";
 import { world as mars } from "./mars/world";
-import { server as meadowServer } from "./meadow/server";
-import { world as meadow } from "./meadow/world";
+import { server as earthServer } from "./earth/server";
+import { world as earth } from "./earth/world";
 import { server as snapwarsServer } from "./snapwars/server";
 import { world as snapwars } from "./snapwars/world";
 import { server as moonServer } from "./moon/server";
@@ -18,10 +18,10 @@ import type { WorldServer } from "./serverDoors";
  * add it here. Worlds never import from each other (tests/worlds.test.ts fails
  * the build if one does).
  */
-export const WORLDS: readonly Environment[] = [meadow, moon, mars, snapwars];
+export const WORLDS: readonly Environment[] = [earth, moon, mars, snapwars];
 
 /** Each world's own rules on the server, by world id. */
-const SERVERS: Readonly<Record<string, WorldServer>> = { [meadow.id]: meadowServer, [moon.id]: moonServer, [mars.id]: marsServer, [snapwars.id]: snapwarsServer };
+const SERVERS: Readonly<Record<string, WorldServer>> = { [earth.id]: earthServer, [moon.id]: moonServer, [mars.id]: marsServer, [snapwars.id]: snapwarsServer };
 
 /** The server half of a world (nothing of its own, for a world without one). */
 export function serverOf(env: Environment): WorldServer {

@@ -70,7 +70,7 @@ const after = await names();
 check("a builder who reloads three times is still one builder to the others", (await online(watcher)) === 2 && after.length === 1, `before ${JSON.stringify(before)}, after ${JSON.stringify(after)}`);
 // World switch and back.
 await reloader.goto(new URL(`/moon?world=${world}`, base).toString()); await reloader.waitForSelector("body.ready"); await wait(800);
-check("…switching to the Moon leaves the meadow at once", (await online(watcher)) === 1);
+check("…switching to the Moon leaves Earth at once", (await online(watcher)) === 1);
 await reloader.goto(new URL(`/?world=${world}`, base).toString()); await reloader.waitForSelector("body.ready"); await wait(800);
 check("…and coming back counts once", (await online(watcher)) === 2);
 await reloader.context().close();

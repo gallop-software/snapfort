@@ -1,7 +1,7 @@
 /**
  * Nothing passes through anything (user, 2026-11-26: "like Star Fox 64...
  * you didn't have these glitches where players and objects could intersect").
- * In the Meadow: two builders walking into each other are both shoved, and
+ * On Earth: two builders walking into each other are both shoved, and
  * neither stands inside the other; a piece is never built into somebody; a
  * builder thrown at a door cut in a wall flies through it, and one thrown at
  * the wall beside it does not; another builder drawn running round a corner

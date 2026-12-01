@@ -249,7 +249,7 @@ export function scenery(scene: Scene, camera: Camera): Scenery {
   canyonWall(scene, -1, rock);
 
   // ── What thick air brings ──
-  // Clouds: one squashed ball drawn many times, as the Meadow's are; they only show once there is air to hold them.
+  // Clouds: one squashed ball drawn many times, as Earth's are; they only show once there is air to hold them.
   const cloudMat = glowing(scene, "cloud");
   cloudMat.fogEnabled = false;
   const cloud = CreateSphere("cloud", { diameter: 1, segments: 6 }, scene);

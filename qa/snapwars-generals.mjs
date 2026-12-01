@@ -1,7 +1,7 @@
 /**
  * SnapWars, one general to a colour: choosing, what is taken, bystanders (owners
  * and not), J to change, a colour opening before the eyes of whoever waits,
- * and what everyone is told of it; and, in the Meadow, who joins and leaves.
+ * and what everyone is told of it; and, on Earth, who joins and leaves.
  * Dev server with Stripe test keys: npm run qa:snapwars-generals
  */
 import { chromium, devices } from "playwright-core";

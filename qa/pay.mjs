@@ -223,10 +223,10 @@ await asker.click("#store-lost button[type=submit]"); await wait(800);
 check("Settings: 'Lost your key?' takes an email and says the key is on its way, without showing it", (await asker.textContent("#store-message")).includes("on its way") && !(await builder(asker)));
 await asker.context().close();
 
-// The free meadow needs nothing.
-const meadow = await open("/");
-check("the meadow: everyone builds, no key needed", await builder(meadow));
-await meadow.context().close();
+// The free Earth world needs nothing.
+const earth = await open("/");
+check("Earth: everyone builds, no key needed", await builder(earth));
+await earth.context().close();
 
 check("no page errors", errors.length === 0, errors.slice(0, 3).join(" | "));
 const failed = results.filter((r) => !r.ok);

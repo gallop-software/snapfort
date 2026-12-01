@@ -64,7 +64,7 @@ import {
 } from "../starshipRules";
 
 /**
- * The page's side of the Meadow's Starship (see starshipRules.ts for what it
+ * The page's side of Earth's Starship (see starshipRules.ts for what it
  * is): draws every launch site, shows where the next part goes while the
  * Starship tool is picked, makes the parts solid, seats whoever rides, flies
  * the rocket (the booster back into the arms, the ship away to another world),

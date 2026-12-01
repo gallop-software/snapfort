@@ -5,7 +5,7 @@
  * device waits; "Use it here" takes the seat of whoever has played longest,
  * "Add a seat" buys one more), keys with several seats, "Email me a link"
  * unlocks another device, "Replace my key" retires a leaked key everywhere,
- * a seat counts in the free meadow too (where everyone builds regardless), and
+ * a seat counts in the free Earth world too (where everyone builds regardless), and
  * "Remove from this device" takes a key off one device. Uses the emails the dev
  * server really sends (Cloudflare's local simulator writes each to a file).
  * Dev server running, with Stripe test keys in .dev.vars: npm run qa:keys
@@ -287,23 +287,23 @@ check("an email link with the old key says it no longer works", !(await builder(
   await wait(500);
 }
 
-// ── The meadow: free for everyone, and a seat is a seat there too ───────
-const meadow = new URL(`/?world=${world}`, base).toString();
-await go(a, meadow);
-check("the meadow: everyone builds, key or not", await builder(a));
+// ── Earth: free for everyone, and a seat is a seat there too ───────
+const earth = new URL(`/?world=${world}`, base).toString();
+await go(a, earth);
+check("Earth: everyone builds, key or not", await builder(a));
 {
   const one = await paidKey();
   const waiting = (page) => sf(page, () => window.snapfort.waiting);
   const m1 = await device("M1"), m2 = await device("M2"), m3 = await device("M3");
   for (const page of [m1, m2, m3]) await page.context().addInitScript((k) => { if (!sessionStorage.getItem("qa.seeded")) { sessionStorage.setItem("qa.seeded", "1"); localStorage.setItem("snapfort.key", k); } }, one);
-  await go(m1, meadow); await play(m1); await wait(800);
-  check("a paid player in the meadow builds, on a seat of their key", (await builder(m1)) && (await waiting(m1)) === null);
+  await go(m1, earth); await play(m1); await wait(800);
+  check("a paid player on Earth builds, on a seat of their key", (await builder(m1)) && (await waiting(m1)) === null);
   await go(m2, `${moon}&testpay`); await play(m2); await wait(800);
   check("…that seat is in use: with the same one-seat key on the Moon, a second device waits", !(await builder(m2)) && (await m2.textContent("#visit-bar")).includes("in use on another device"), await m2.textContent("#visit-bar"));
-  await go(m3, meadow); await play(m3);
-  check("a third device with the key in the meadow builds all the same, told it plays free", (await builder(m3)) && (await waiting(m3)) === "full" && (await toast(m3)).includes("in use on another device: you are playing free here") && !(await m3.isVisible("#visit-bar")), await toast(m3));
+  await go(m3, earth); await play(m3);
+  check("a third device with the key on Earth builds all the same, told it plays free", (await builder(m3)) && (await waiting(m3)) === "full" && (await toast(m3)).includes("in use on another device: you are playing free here") && !(await m3.isVisible("#visit-bar")), await toast(m3));
   await m2.keyboard.press("KeyU"); await wait(1200);
-  check("'Use it here' on the Moon takes the seat from the meadow: the Moon builds, the meadow plays on, free", (await builder(m2)) && (await builder(m1)) && (await waiting(m1)) === "elsewhere" && (await toast(m1)).includes("seat was taken by another device: you are playing free here"), await toast(m1));
+  check("'Use it here' on the Moon takes the seat from Earth: the Moon builds, Earth plays on, free", (await builder(m2)) && (await builder(m1)) && (await waiting(m1)) === "elsewhere" && (await toast(m1)).includes("seat was taken by another device: you are playing free here"), await toast(m1));
 
   // ── Remove from this device ───────────────────────────────────────────
   await m2.evaluate(() => document.exitPointerLock()); await wait(1300);
@@ -321,7 +321,7 @@ check("the meadow: everyone builds, key or not", await builder(a));
     let seated = 0;
     for (let i = 0; i < 44 && !seated; i++) { await wait(500); seated = [await waiting(m1), await waiting(m3)].filter((w) => w === null).length; }
     await wait(1000);
-    check("…its seat is free: one of the two in the meadow gets it by itself, the other still plays free", [await waiting(m1), await waiting(m3)].filter((w) => w === null).length === 1, `${await waiting(m1)} · ${await waiting(m3)}`);
+    check("…its seat is free: one of the two on Earth gets it by itself, the other still plays free", [await waiting(m1), await waiting(m3)].filter((w) => w === null).length === 1, `${await waiting(m1)} · ${await waiting(m3)}`);
   }
   await go(m2, moon);
   check("…and after a reload the device still has no key", (await saved(m2)) === null && !(await cookieKey(m2)) && !(await builder(m2)));

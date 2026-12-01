@@ -1,8 +1,8 @@
 import type { Environment } from "../../game/environments";
 
 /**
- * The Moon: a third of the pull. A jump goes about 1.6 times as high as in the
- * meadow (nearly two storeys) and floats down, the launcher fires chunks of
+ * The Moon: a third of the pull. A jump goes about 1.6 times as high as
+ * on Earth (nearly two storeys) and floats down, the launcher fires chunks of
  * moon rock fast and straight and reaches much further, and anyone hit is thrown into space and flown back by
  * the rockets on their suit (space.ts). There are rovers to drive (rovers.ts).
  * (A sixth of the pull, like the real Moon, made building fiddly.)
@@ -11,7 +11,7 @@ import type { Environment } from "../../game/environments";
  * baked from moon dust, and titanium hull plate. Roofs are domes, the siege
  * engine is a launcher, and builders wear space suits.
  *
- * Copied from the Meadow (2026-11-23) and changed from there; the two share no code.
+ * Copied from Earth (2026-11-23) and changed from there; the two share no code.
  */
 export const world: Environment = {
   id: "moon",

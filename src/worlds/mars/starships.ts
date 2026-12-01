@@ -54,7 +54,7 @@ import { inBags } from "./airbags";
 import { helisSolid, helisStruck } from "./helicopters";
 import { terraSolid } from "./terraformers";
 
-/** The server's side of Mars's Starship (see starshipRules.ts for what it is). Copied from the Meadow's; here whoever is thrown clear goes Mars's way: bouncing off in airbags. */
+/** The server's side of Mars's Starship (see starshipRules.ts for what it is). Copied from Earth's; here whoever is thrown clear goes Mars's way: bouncing off in airbags. */
 
 export interface StarMemory {
   pads: Pad[];

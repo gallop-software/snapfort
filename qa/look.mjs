@@ -49,9 +49,9 @@ async function open(label, path, key) {
   return { page, errors };
 }
 
-for (const [label, path] of [["meadow", "/"], ["moon", "/moon"], ["mars", "/mars"], ["snapwars", "/snapwars"]]) {
+for (const [label, path] of [["earth", "/"], ["moon", "/moon"], ["mars", "/mars"], ["snapwars", "/snapwars"]]) {
   console.log(`\n── ${label}`);
-  const key = label === "meadow" ? null : await paidKey(base, path);
+  const key = label === "earth" ? null : await paidKey(base, path);
   const { page, errors } = await open(label, path, key);
   if (label === "snapwars") {
     await page.waitForFunction(() => window.snapfort.feature?.why === "choose" || window.snapfort.feature?.slot >= 0, null, { timeout: 15000 });

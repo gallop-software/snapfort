@@ -14,7 +14,7 @@ import type { PieceSkin } from "../../pageDoors";
  * Every pattern leaves the spot at PLAIN_UV clear (on the canvas that is 115
  * across and 154 down: textures are flipped top to bottom when loaded).
  *
- * Copied from the Meadow (2026-11-25) and changed from there; the two share no code.
+ * Copied from Earth (2026-11-25) and changed from there; the two share no code.
  */
 const S = 256;
 

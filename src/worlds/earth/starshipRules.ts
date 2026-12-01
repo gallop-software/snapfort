@@ -5,7 +5,7 @@ import { overlaps, piecesIn, type Box } from "../../game/keepOut";
 import type { Vec } from "../../game/trebuchet";
 
 /**
- * The Meadow's Starship: what its page and server halves agree on. A launch
+ * Earth's Starship: what its page and server halves agree on. A launch
  * site is a kit of 21 numbered parts that builders put together on the spot:
  * the launch tower with its two catch arms ("Mechazilla"), the launch mount
  * beside it, the booster on the mount and the ship on the booster. It is as

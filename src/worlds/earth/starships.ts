@@ -50,7 +50,7 @@ import {
   type StarToPage,
 } from "./starshipRules";
 
-/** The server's side of the Meadow's Starship (see starshipRules.ts for what it is). */
+/** The server's side of Earth's Starship (see starshipRules.ts for what it is). */
 
 export interface StarMemory {
   pads: Pad[];
@@ -63,9 +63,9 @@ export interface StarMemory {
 }
 
 const mem = (room: Room) => (room.memory as { star: StarMemory }).star;
-/** What else stands in the Meadow that a ship coming in could hit: nothing. */
+/** What else stands on Earth that a ship coming in could hit: nothing. */
 const others = (_room: Room): Box[] => [];
-/** A ship blew up with its foot at `foot`: nothing else of the Meadow's is caught in it. */
+/** A ship blew up with its foot at `foot`: nothing else of Earth's is caught in it. */
 function blast(_room: Room, _foot: Vec): void {}
 const say = (room: Room, msg: StarToPage) => room.broadcast(msg);
 const no = (room: Room, playerId: string, why: Extract<StarToPage, { k: "pad-no" }>["why"]) => room.send(playerId, { k: "pad-no", why } satisfies StarToPage);

@@ -5,7 +5,7 @@ import { canvas, line, rng, toTexture } from "../../../render/paint";
 import type { PieceSkin } from "../../pageDoors";
 
 /**
- * The Meadow's art: planks, bricks and riveted plates, grass and a soft sky.
+ * Earth's art: planks, bricks and riveted plates, grass and a soft sky.
  * Piece textures are near-white line work; the material colour is multiplied
  * in per piece. The texture spans the whole face of a piece, so its border
  * outlines each piece and edit tiles line up with the pattern.
@@ -133,7 +133,7 @@ function pieceTexture(type: PieceType, material: MaterialId, scene: Scene): Text
   return toTexture(c, scene, `piece-${type}-${material}`);
 }
 
-/** Meadow with a faint line on every grid cell edge. One tile covers 2 x 2 cells. */
+/** Grass with a faint line on every grid cell edge. One tile covers 2 x 2 cells. */
 export function groundTexture(scene: Scene): Texture {
   const size = 512;
   const [c, g] = canvas(size);

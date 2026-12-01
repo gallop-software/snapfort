@@ -2,7 +2,7 @@
  * Mars: its look through the sol (day, the blue sunset, night with what is
  * built of ice and glass glowing), its own materials, visitors and owners, and
  * its true 0.38 pull, the beacon (a mark, then a missile diving on it from above)
- * and the airbags that bring down whoever it hits. The meadow and the Moon stay as they were (qa:refs
+ * and the airbags that bring down whoever it hits. Earth and the Moon stay as they were (qa:refs
  * checks their pictures). Needs the Gallop dev server with Stripe test keys in
  * .dev.vars. Run: npm run qa:mars
  */
@@ -119,7 +119,7 @@ await live.close();
 
 // ── Owners build; visitors watch ─────────────────────────────────────────
 const v = await open("visitor", "/mars?sol=0.2&testpay");
-const m = await open("meadow", "/");
+const m = await open("earth", "/");
 check("with the Full Game you build on Mars; without, you visit", (await sf(b, () => window.snapfort.builder)) && !(await sf(v, () => window.snapfort.builder)));
 await wait(600);
 check("a visitor sees what owners built", (await ids(v)) === (await ids(b)));
@@ -130,8 +130,8 @@ check("the server refuses a visitor's piece sent straight to it", (await ids(b))
 
 // ── The pull ─────────────────────────────────────────────────────────────
 await stand(b, 40, -40); await stand(m, 40, -40);
-const marsJump = await jumpHeight(b), meadowJump = await jumpHeight(m);
-check("a jump on Mars goes about 6.2 m, half as high again as in the meadow", marsJump > 5.6 && marsJump < 6.9 && meadowJump > 3.9 && meadowJump < 4.8, `Mars ${marsJump.toFixed(2)} m, meadow ${meadowJump.toFixed(2)} m`);
+const marsJump = await jumpHeight(b), earthJump = await jumpHeight(m);
+check("a jump on Mars goes about 6.2 m, half as high again as on Earth", marsJump > 5.6 && marsJump < 6.9 && earthJump > 3.9 && earthJump < 4.8, `Mars ${marsJump.toFixed(2)} m, earth ${earthJump.toFixed(2)} m`);
 
 // ── The beacon, and airbags ──────────────────────────────────────────────
 await stand(b, 152.5, -179); await wait(200);

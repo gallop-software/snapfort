@@ -1,10 +1,10 @@
 /**
  * Renders the pictures the site is shown by, from the game itself: each
  * world's menu card (worlds/<world>.jpg in the bucket snapfort-io, served at
- * cdn.snapfort.io) and the link preview (og.jpg there, the Meadow's picture
+ * cdn.snapfort.io) and the link preview (og.jpg there, Earth's picture
  * at 1200x630).
  *
- * The Meadow: a castle with its keep, corner towers, gate and wall walk,
+ * Earth: a castle with its keep, corner towers, gate and wall walk,
  * trebuchets before it, and a Starship lifting off its launch tower behind.
  * The Moon: a base of domes and towers, a rail gun running the length of it, a
  * Starship on its mount, launchers, and a rover in front with the Earth above.
@@ -21,12 +21,12 @@
  *
  *   node qa/world-images.mjs            every world
  *   node qa/world-images.mjs moon       only that one
- *   node qa/world-images.mjs meadow --still     the Meadow without waiting for lift-off
+ *   node qa/world-images.mjs earth --still     Earth without waiting for lift-off
  *
- * The shots land in qa/shots/art-<world>-<n>.png (2400x1350; the Meadow's 0 is
+ * The shots land in qa/shots/art-<world>-<n>.png (2400x1350; Earth's 0 is
  * before lift-off, 1 to 9 during it). Pick one of each and resize it to a
  * 960x540 JPEG for the card; the link preview is the top 2400x1260 of the
- * Meadow's, at 1200x630 (its bottom strip is only grass). Then put them in the
+ * Earth's, at 1200x630 (its bottom strip is only grass). Then put them in the
  * bucket: gallop studio upload <file> --to r2://snapfort-io/worlds/ --replace
  * (og.jpg to r2://snapfort-io/), and gallop studio purge for each.
  */
@@ -183,7 +183,7 @@ async function frame(page, camera, target, fov) {
 const view = (page, camera, target) => page.evaluate(([camera, target]) => { window.__view = { camera, target }; }, [camera, target]);
 const shoot = async (page, name) => { await page.screenshot({ path: `qa/shots/art-${name}.png` }); console.log(`  qa/shots/art-${name}.png`); };
 
-// ── The Meadow ───────────────────────────────────────────────────────────
+// ── Earth ───────────────────────────────────────────────────────────
 
 function castle() {
   const p = new Plan();
@@ -214,8 +214,8 @@ function castle() {
   return p;
 }
 
-async function meadow() {
-  console.log("Meadow");
+async function earth() {
+  console.log("Earth");
   const world = `art-m-${stamp}`;
   const page = await open("/", world);
   await build(page, castle());
@@ -225,7 +225,7 @@ async function meadow() {
   for (let y = 0; y < 12; y++) more.ring(-17, -17, 20, 20, y, "wood", () => (y === 11 ? CUT.window : 0));
   more.put("roof", -17, 12, 20, 0, "wood");
   await build(page, more);
-  const pad = await starship(page, "meadow", 12, 34, 3);
+  const pad = await starship(page, "earth", 12, 34, 3);
   // Builders: one in front looking on, one on a trebuchet, one up on the wall walk.
   await hover(page, -29, 0.95, 21);
   await page.evaluate(() => { const s = window.snapfort; s.rig.yaw = 0.9; s.rig.pitch = 0.1; });
@@ -236,17 +236,17 @@ async function meadow() {
   await hover(guard, 18.5, 0.95, 24);
   await guard.keyboard.press("KeyH");
   await frame(page, [16, 5, -34], [0, 34, 60]);
-  await shoot(page, "meadow-0");
+  await shoot(page, "earth-0");
   if (process.argv.includes("--still")) return;
   // A rider, so it can fly: seated, fuelled (20 s), then the countdown (10 s) and lift-off.
   const rider = await open("/", world, { width: 600, height: 400 });
-  const foot = await page.evaluate(async ([x, z, dir]) => (await import("/src/worlds/meadow/starshipRules.ts")).mountFoot({ x, z, dir }), [12, 34, 3]);
+  const foot = await page.evaluate(async ([x, z, dir]) => (await import("/src/worlds/earth/starshipRules.ts")).mountFoot({ x, z, dir }), [12, 34, 3]);
   await hover(rider, foot[0], 0.95, foot[2] - 11);
   await send(rider, { k: "pad-sit", id: pad, on: true });
   await wait(21500);
   await send(rider, { k: "pad-launch" });
   await wait(10300);
-  for (let i = 1; i <= 9; i++) { await wait(900); await shoot(page, `meadow-${i}`); }
+  for (let i = 1; i <= 9; i++) { await wait(900); await shoot(page, `earth-${i}`); }
 }
 
 // ── The Moon ─────────────────────────────────────────────────────────────
@@ -482,7 +482,7 @@ async function snapwars() {
   }
 }
 
-if (!only || only === "meadow") { await meadow(); await closeAll(); await wait(1500); }
+if (!only || only === "earth") { await earth(); await closeAll(); await wait(1500); }
 if (!only || only === "snapwars") { await snapwars(); await closeAll(); await wait(1500); }
 if (!only || only === "mars") { await mars(); await closeAll(); await wait(1500); }
 if (!only || only === "moon") { await moon(); await closeAll(); }

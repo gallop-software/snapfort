@@ -6,8 +6,8 @@ import type { Vec } from "../../game/trebuchet";
 
 /**
  * Mars's Starship: what its page and server halves agree on. Copied from the
- * Meadow's (a ship from any world lands in whichever its pilot chose); it comes
- * in as the Meadow's does, belly first through the air and swinging upright to
+ * Earth's (a ship from any world lands in whichever its pilot chose); it comes
+ * in as Earth's does, belly first through the air and swinging upright to
  * land, which is how a real one is meant to come down on Mars. A launch
  * site is a kit of 21 numbered parts that builders put together on the spot:
  * the launch tower with its two catch arms ("Mechazilla"), the launch mount

@@ -6,7 +6,7 @@ import type { SoundTable } from "../../pageDoors";
  * suit's own systems. The rail battery cracks; what it hits goes off with a
  * sharp dry blast.
  *
- * Copied from the Meadow (2026-11-25) and changed from there; the two share no code.
+ * Copied from Earth (2026-11-25) and changed from there; the two share no code.
  */
 export const sounds: SoundTable = {
   /** Thrown into the air: a shout over the radio, clipped, with a burst of static. */

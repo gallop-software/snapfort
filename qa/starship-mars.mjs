@@ -1,9 +1,9 @@
 /**
  * Starships and Mars: the pilot chooses where a ship goes. A launch site in
- * the Meadow; the first aboard is the pilot and picks Mars with the move keys;
+ * Earth; the first aboard is the pilot and picks Mars with the move keys;
  * a second rider sees the choice but cannot change it; it locks at the
  * countdown; both arrive on Mars aboard the ship as it comes in, and are let
- * out. Then a site built on Mars, whose pilot goes through the Meadow and the
+ * out. Then a site built on Mars, whose pilot goes through Earth and the
  * Moon and flies to the Moon. (qa:starship covers building, lift-off, the
  * booster and explosions in the other two worlds.) Needs the Gallop dev
  * server with Stripe test keys in .dev.vars. Run: npm run qa:starship-mars
@@ -64,11 +64,11 @@ const q = await open("passenger");
 await front(p); await p.keyboard.press("KeyZ"); await wait(200);
 await front(q); await q.keyboard.press("KeyZ"); await wait(200);
 
-// ── From the Meadow: the pilot picks Mars ────────────────────────────────
+// ── From Earth: the pilot picks Mars ────────────────────────────────
 await front(p);
 const built = await site(p);
 let s = await star(p);
-check("(a launch site stands in the Meadow)", s.pads[0]?.parts.length === 21, JSON.stringify(s.pads[0]?.parts));
+check("(a launch site stands on Earth)", s.pads[0]?.parts.length === 21, JSON.stringify(s.pads[0]?.parts));
 await board(p);
 await board(q);
 s = await star(p);
@@ -104,7 +104,7 @@ await wait(3500);
 await front(p);
 let a = await me(p);
 s = await star(p);
-check("on Mars both are aboard the ship as it comes in, high up", a.env === "mars" && !!s.aboard && a.y > 150 && s.ships[0]?.from === "meadow" && s.ships[0].riders.length === 2, `y ${a.y?.toFixed(0)} ${JSON.stringify(s.ships[0])}`);
+check("on Mars both are aboard the ship as it comes in, high up", a.env === "mars" && !!s.aboard && a.y > 150 && s.ships[0]?.from === "earth" && s.ships[0].riders.length === 2, `y ${a.y?.toFixed(0)} ${JSON.stringify(s.ships[0])}`);
 await p.screenshot({ path: "qa/shots/starship-mars-arriving.png" });
 for (let i = 0; i < 300 && !(await star(p)).ships[0]?.down; i++) await wait(200);
 await wait(1500);
@@ -126,7 +126,7 @@ check("a builder with the Full Game builds a launch site on Mars", s.pads[0]?.pa
 await board(p);
 check("…and is its pilot", (await star(p)).seated === 1 && (await star(p)).pads[0].pilot === (await me(p)).id);
 await wait(400);
-check("from Mars it is bound for the Meadow until the pilot says otherwise", /Going to the Meadow · A D to change/.test(await panel(p)), await panel(p));
+check("from Mars it is bound for Earth until the pilot says otherwise", /Going to Earth · A D to change/.test(await panel(p)), await panel(p));
 await tap(p, "KeyD");
 check("D turns it to the Moon", (await star(p)).pads[0].to === "moon" && /Going to the Moon/.test(await panel(p)), await panel(p));
 await wait(Math.max(0, 21000 - (Date.now() - builtOnMars)));

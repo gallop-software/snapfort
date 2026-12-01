@@ -145,7 +145,7 @@ function fakeRoom(build = new BuildState(), saved = new Map<string, unknown>(), 
     mayBuild: (id) => builders.has(id),
     save: (name, value) => void saved.set(name, JSON.parse(JSON.stringify(value))),
     load: (name) => saved.get(name),
-    worlds: () => [{ id: "meadow", name: "Meadow" }, { id: "moon", name: "Moon" }],
+    worlds: () => [{ id: "earth", name: "Earth" }, { id: "moon", name: "Moon" }],
     toWorld: async () => undefined,
   };
   room.memory = server.open?.(room);

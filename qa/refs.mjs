@@ -24,7 +24,7 @@ mkdirSync("qa/shots", { recursive: true });
 
 /** Every world: [id, address]. Read from the page's own list when it has one. */
 const WORLDS = [
-  ["meadow", "/"],
+  ["earth", "/"],
   ["moon", "/moon"],
   // Mars has a day that passes: its pictures are taken at a fixed hour, mid-morning.
   ["mars", "/mars?sol=0.2"],

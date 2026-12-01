@@ -1122,6 +1122,8 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
         if (msg.kind === "attack") game.play("horn");
         return;
       case "no":
+        // (In place of what was just said: it was not done after all.)
+        if (!game.touch) return said(msg.text, "no");
         game.toast(msg.text);
         return game.play("deny");
       case "tick": {

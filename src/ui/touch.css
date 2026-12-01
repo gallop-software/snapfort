@@ -143,9 +143,9 @@ body.touch .slot.menu { overflow: hidden; min-width: 0; }
 body.touch #hotbar:has(.slot.menu:nth-child(9)) .slot.menu .label { font-size: calc(9px * var(--u)); letter-spacing: -0.04em; }
 
 /* ───────────── Words on the screen: few, big enough to read, in one place under the row ───────────── */
-body.touch #world-panel, body.touch #edit-hint, body.touch #net { top: var(--under, calc(var(--t) + 62px * var(--u))); bottom: auto; max-width: min(56vw, 460px); white-space: normal; text-align: center; font-size: calc(13px * var(--u)); padding: 5px 14px; border-radius: 14px; line-height: 1.25; }
+body.touch #world-panel, body.touch #edit-hint, body.touch #net { max-width: min(56vw, 460px); white-space: normal; text-align: center; font-size: calc(13px * var(--u)); padding: 5px 14px; border-radius: 14px; line-height: 1.25; }
 body.touch #world-panel small { font-size: calc(12px * var(--u)); }
-body.touch #toast { top: auto; bottom: calc(var(--b) + 16px); max-width: min(48vw, 420px); white-space: normal; text-align: center; font-size: calc(14px * var(--u)); padding: 7px 16px; border-radius: 16px; }
+body.touch #toast { max-width: min(48vw, 420px); white-space: normal; text-align: center; font-size: calc(14px * var(--u)); padding: 7px 16px; border-radius: 16px; }
 body.touch #hint { font-size: calc(13px * var(--u)); }
 body.touch #stats { top: auto; bottom: 2px; left: 50%; transform: translateX(-50%); font-size: 10px; opacity: 0.7; }
 /* On a siege engine the joystick is idle, so its corner says what is aimed at. */
@@ -180,9 +180,7 @@ body.touch[data-tip="look"] #touch::after { content: ""; position: fixed; left: 
 body.chatting #tip, body.touch:has(#t-board:not([hidden])) #tip { display: none; }
 
 /* ───────────── Chat ───────────── */
-body.touch #chat-feed { top: calc(var(--t) + 112px * var(--u)); }
 body.touch .chat-line { max-width: 50vw; font-size: calc(13px * var(--u)); padding: 4px 12px; }
-body.touch.chatting #chat-feed { top: calc(var(--t) + 68px); }
 body.touch .chat-bubble { max-width: 200px; font-size: 14px; }
 /* The line at the top (the keyboard takes the bottom), text big enough that iPhones do not zoom. */
 body.touch #chat-box { top: var(--t); bottom: auto; width: min(620px, calc(100vw - 2 * (max(var(--sal), var(--sar)) + 70px * var(--u)))); padding: 6px; }

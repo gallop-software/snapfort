@@ -12,6 +12,7 @@
     "deploy": "npm run build && wrangler deploy",
     "app:sync": "npm run build && node tools/app-sync.mjs",
     "qa": "node qa/qa.mjs",
+    "qa:overlap": "node qa/overlap.mjs",
     "qa:multi": "node qa/multi.mjs",
     "qa:net": "node qa/net.mjs",
     "qa:load": "node qa/load.mjs",

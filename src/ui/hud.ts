@@ -4,6 +4,7 @@ import type { NetStatus } from "../net/client";
 import "./style.css";
 import "./touch.css";
 import "./desk.css";
+import "./words.css";
 
 export interface HotbarItem {
   id: string;
@@ -104,6 +105,8 @@ export class Hud {
   private bannerTimer = 0;
 
   constructor(items: readonly HotbarItem[], actions: HudActions) {
+    // (Phones have what is looked at along the top, under the row.)
+    if (document.body.classList.contains("touch")) el("words-top").append(el("world-panel"), el("edit-hint"));
     const bar = el("hotbar");
     items.forEach((item, index) => {
       const slot = document.createElement("button");

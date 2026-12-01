@@ -63,19 +63,26 @@
       <div id="online" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="4.5" fill="currentColor"/><path d="M3 22c0-5.5 4-9 9-9s9 3.5 9 9Z" fill="currentColor"/></svg><b></b></div>
       <!-- Computers: the keys that do something right now (src/ui/deskKeys.ts). -->
       <div id="keys-now" aria-hidden="true" hidden></div>
-      <div id="net" hidden></div>
-      <div id="crew" hidden></div>
-      <div id="hint" hidden></div>
-      <!-- A few words of the world's own (a rail gun's progress, say). -->
-      <div id="world-panel" hidden></div>
-      <div id="siege" hidden></div>
+      <!-- All that is said over the game is in one of two columns, so that nothing said lies over anything else: along
+           the top, and under the crosshair down to the row (src/ui/words.css). -->
+      <div id="words-top">
+        <div id="net" hidden></div>
+        <div id="siege" hidden></div>
+        <div id="visit-bar" hidden><span class="what"><b>Visiting</b> · building here comes with the Full Game</span><button type="button" id="visit-buy">Unlock · $7<kbd class="desk">U</kbd></button><button type="button" id="visit-own" hidden>Add a seat · $7<kbd class="desk">O</kbd></button></div>
+      </div>
+      <div id="words">
+        <div id="hint" hidden></div>
+        <div id="toast"></div>
+        <i class="gap"></i>
+        <div id="tip" hidden></div>
+        <!-- A few words of the world's own (a rail gun's progress, say). -->
+        <div id="world-panel" hidden></div>
+        <div id="crew" hidden></div>
+        <div id="edit-hint" hidden><span class="desk">Click squares to cut a door or window</span><span class="mobile">Tap squares to cut a door or window</span></div>
+      </div>
       <div id="banner"></div>
-      <div id="toast"></div>
-      <div id="visit-bar" hidden><span class="what"><b>Visiting</b> · building here comes with the Full Game</span><button type="button" id="visit-buy">Unlock · $7<kbd class="desk">U</kbd></button><button type="button" id="visit-own" hidden>Add a seat · $7<kbd class="desk">O</kbd></button></div>
-      <div id="tip" hidden></div>
       <div id="away-note">Click or press any key to keep building</div>
       <button type="button" id="chat-chip" aria-label="Chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 4.5h14A2.5 2.5 0 0 1 21.5 7v8a2.5 2.5 0 0 1-2.5 2.5h-6.6l-4.5 3.6c-.5.4-1.4.1-1.4-.6v-3H5A2.5 2.5 0 0 1 2.5 15V7A2.5 2.5 0 0 1 5 4.5Z"/></svg><kbd>Enter</kbd><span class="label">Chat</span></button>
-      <div id="edit-hint" hidden><span class="desk">Click squares to cut a door or window</span><span class="mobile">Tap squares to cut a door or window</span></div>
       <!-- The hotbar stays centred; the material badge sits just to its right, however wide it is. -->
       <div id="hotbar-wrap"><div id="hotbar"></div><div id="material"></div></div>
     </div>

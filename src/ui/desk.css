@@ -67,7 +67,7 @@ body.touch #keys-now { display: none; }
 body.chatting #keys-now { display: none; }
 
 /* Get on: the key and its word, hard to miss. */
-body:not(.touch) #hint { top: calc(50% + 40px); padding: 8px 16px; font-size: 15px; }
+body:not(.touch) #hint { padding: 8px 16px; font-size: 15px; }
 body:not(.touch) #hint.go { display: flex; align-items: center; gap: 9px; padding: 8px 18px 8px 9px; border: 2px solid #fff; background: var(--sun); color: var(--ink); font-size: 17px; font-weight: 900; box-shadow: 0 4px 0 #c9961c; animation: come-on 1.5s ease-in-out infinite; }
 body:not(.touch) #hint.go[hidden] { display: none; }
 body:not(.touch) #hint.go kbd { background: #fff; min-width: 32px; height: 32px; font-size: 17px; }
@@ -82,14 +82,11 @@ body:not(.touch) #online:is(.alone, [hidden]) { display: none; }
 /* Words over the game: few, and big enough. */
 #world-panel { display: block; }
 #world-panel small { display: block; margin-top: 2px; }
-body:not(.touch) #world-panel { bottom: 124px; padding: 9px 18px; font-size: 16px; }
+body:not(.touch) #world-panel { padding: 9px 18px; font-size: 16px; }
 body:not(.touch) #world-panel small { font-size: 14px; }
-body:not(.touch).row-menu #world-panel { bottom: 144px; }
-body:not(.touch):is(.riding, .scoped) :is(#world-panel, #crew), body:not(.touch).editing #edit-hint { bottom: 26px; }
 body:not(.touch) #crew { padding: 10px 20px; }
 body:not(.touch) #crew .status { margin: 0; font-size: 17px; }
-body:not(.touch) #toast { top: calc(50% + 46px); padding: 8px 18px; font-size: 16px; font-weight: 700; }
-body:not(.touch):has(#hint:not([hidden])) #toast { top: calc(50% + 100px); }
+body:not(.touch) #toast { padding: 8px 18px; font-size: 16px; font-weight: 700; }
 body:not(.touch) #edit-hint { padding: 9px 18px; font-size: 15px; font-weight: 700; }
 body:not(.touch) #visit-bar { font-size: 16px; }
 body:not(.touch) #visit-buy, body:not(.touch) #visit-own { height: 40px; padding: 0 8px 0 18px; font-size: 16px; }
@@ -99,7 +96,6 @@ body:not(.touch) #chat-chip .label { display: none; }
 body:not(.touch) :is(#chat-chip, #visit-bar) kbd { font-size: 13px; }
 body:not(.touch) .chat-line, body:not(.touch) .chat-bubble { font-size: 16px; }
 body:not(.touch) .chat-line.news { font-size: 15px; }
-body:not(.touch) #chat-box { bottom: 124px; }
 body:not(.touch) #chat-input { height: 42px; font-size: 17px; }
 body:not(.touch) #chat-box button { height: 42px; font-size: 15px; }
 body:not(.touch) #chat-note { font-size: 13px; }
@@ -108,7 +104,7 @@ body:not(.touch) #chat-note i { display: inline-block; width: 14px; }
 body:not(.touch) #away-note { padding: 14px 26px; font-size: 20px; }
 
 /* First-game tips: the key or the mouse, moving as it should, and a few words; what it is about glows. */
-body:not(.touch) #tip { bottom: 130px; gap: 16px; padding: 14px 24px 14px 18px; border-radius: 20px; font-size: 21px; font-weight: 900; pointer-events: none; animation: tip-in 0.25s ease-out; }
+body:not(.touch) #tip { gap: 16px; padding: 14px 24px 14px 18px; border-radius: 20px; font-size: 21px; font-weight: 900; pointer-events: none; animation: tip-in 0.25s ease-out; }
 body:not(.touch) #tip :is(.tip-n, .tip-skip) { display: none; }
 body:not(.touch) #tip kbd { min-width: 34px; height: 34px; border-radius: 10px; background: var(--ink); color: var(--cream); font-size: 17px; box-shadow: 0 3px 0 #000; }
 body:not(.touch) #tip svg.mouse { width: 34px; height: 46px; }
@@ -267,6 +263,6 @@ body:not(.touch) #unlock-later { margin-top: 10px; }
 }
 /* Big screens: everything a little bigger. */
 @media (min-width: 1500px) and (min-height: 850px) {
-  body:not(.touch) :is(#hotbar-wrap, #keys-now, #tip, #hint, #world-panel, #crew, #visit-bar, #online, #chat-chip, #chat-box, #edit-hint, #toast) { zoom: 1.2; }
+  body:not(.touch) :is(#hotbar-wrap, #keys-now, #words, #words-top, #online, #chat-chip) { zoom: 1.2; }
   body:not(.touch) .panel { zoom: 1.2; }
 }

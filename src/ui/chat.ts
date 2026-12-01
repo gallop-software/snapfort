@@ -89,7 +89,10 @@ export class ChatView {
     closeButton.setAttribute("aria-label", "Close");
     this.note = el("div", "chat-note");
     this.box.append(this.toButton, this.input, sendButton, closeButton, this.note);
-    hud.append(this.layer, this.feed, this.box);
+    hud.append(this.layer);
+    // (Above what else is said up there, never on it; the line typed likewise, over the row.)
+    document.getElementById("words-top")!.append(this.feed);
+    document.getElementById("words")!.append(this.box);
 
     // Tapping the box's buttons must not take the focus (and the phone's keyboard) away from the line.
     for (const b of [this.toButton, sendButton, closeButton]) b.addEventListener("pointerdown", (e) => e.preventDefault());

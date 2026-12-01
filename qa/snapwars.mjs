@@ -428,7 +428,7 @@ await a.screenshot({ path: "qa/shots/snapwars-fight.png" });
 const tryAt = [[-6, 6], [6, -6], [-6, -6], [6, 6], [0, 8], [8, 0], [0, -8], [-8, 0], [-10, 4], [4, -10]];
 let post = null;
 await sf(a, ([x, z]) => window.snapfort.player.teleport(x, 0.95, z), [coreX - inX * 10, coreZ - inZ * 10]);
-check("a turret is refused far from its army's Core", await sf(a, ([x, z]) => new Promise((res) => { const s = window.snapfort; const p = s.player; p.teleport(x, 0.95, z); s.net.sendWorld({ m: "build", kind: "sentry", x: Math.round(x / 5) + 3, z: Math.round(z / 5) + 3 }); setTimeout(() => res(![...s.feature.army.buildings.values()].some((b) => b.kind === "sentry") && /within 75 m of your Command Core/.test(document.getElementById("toast")?.textContent ?? "")), 1200); }), [coreX + inX * 90, coreZ + inZ * 90]));
+check("a turret is refused far from its army's Core", await sf(a, ([x, z]) => new Promise((res) => { const s = window.snapfort; const p = s.player; p.teleport(x, 0.95, z); s.net.sendWorld({ m: "build", kind: "sentry", x: Math.round(x / 5) + 3, z: Math.round(z / 5) + 3 }); setTimeout(() => res(![...s.feature.army.buildings.values()].some((b) => b.kind === "sentry") && /within 75 m of your Command Core/.test(document.getElementById("mj-said")?.textContent ?? "")), 1200); }), [coreX + inX * 90, coreZ + inZ * 90]));
 await sf(a, ([x, z]) => window.snapfort.player.teleport(x, 0.95, z), [coreX - inX * 10, coreZ - inZ * 10]);
 for (const [dx, dz] of tryAt) {
   const at = [Math.round(coreX / 5 + dx), Math.round(coreZ / 5 + dz)];

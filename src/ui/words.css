@@ -1,0 +1,56 @@
+/*
+ * What is said over the game, in two columns, so that nothing said lies over
+ * anything else, whatever else is there and however short the window: along
+ * the top (#words-top), and from under the crosshair down to the row (#words).
+ * Each thing's own look is elsewhere; where it goes is here.
+ */
+#words, #words-top { position: absolute; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+#words > *, #words-top > * { position: static; transform: none; flex: none; }
+#words > #chat-box, #words-top > #visit-bar { pointer-events: auto; }
+#words-top { top: 12px; gap: 6px; }
+#chat-feed { order: 9; }
+#chat-feed:empty { display: none; }
+/* A toast takes no room once it has gone. */
+#words > #toast { transition: opacity 0.2s, display 0.2s allow-discrete; }
+#words > #toast:not(.show) { display: none; }
+
+/* Computers: by the crosshair what was just done, over the row what is looked at. With no room between, it all goes up. */
+body:not(.touch) #words { top: calc(50% + 40px); bottom: 124px; justify-content: flex-end; }
+body:not(.touch) #words > .gap { flex: 1 1 0; margin-top: -8px; }
+body:not(.touch) #words > :is(#tip, #world-panel, #crew, #edit-hint, #chat-box) { order: 2; }
+body:not(.touch) #words > #chat-box { order: 3; }
+body:not(.touch) #words > :is(#hint, #mj-armed, #mj-said) { order: -2; }
+body:not(.touch) #words > #toast { order: -1; }
+/* (A world's own tiles are taller: room for the tallest of them, and the keys on their corners.) */
+body:not(.touch).row-menu #words { bottom: 144px; }
+body:not(.touch):is(.riding, .scoped, .editing) #words { bottom: 26px; }
+/* (Typing: the line is in the panel's place.) */
+body:not(.touch).chatting #words > :is(#world-panel, #hint) { display: none; }
+
+/* (A short window has room for one line by the crosshair: the last thing said.) */
+@media (max-height: 700px) { body:not(.touch) #words:has(> #toast.show) > :is(#mj-armed, #mj-said) { display: none; } }
+
+/* Phones: under the row of pieces (and the name of the one in hand), and between the thumbs. */
+body.touch #words-top { top: var(--under, calc(var(--t) + 88px * var(--u))); gap: 4px; }
+body.touch.row-menu #words-top { top: var(--under, calc(var(--t) + 65px * var(--u))); }
+/* (A panel: in the name's place.) */
+body.touch:not(.row-menu):has(#world-panel:not([hidden])) #words-top { top: var(--under, calc(var(--t) + 62px * var(--u))); }
+body.touch:has(#world-panel:not([hidden])) #hotbar :is(.slot.selected, #t-material) .label { display: none; }
+body.touch.chatting #words-top { top: calc(var(--t) + 68px); }
+body.touch #words { bottom: calc(var(--b) + 16px); }
+body.touch.visiting.row-menu #words { bottom: calc(max(var(--sab, 0px), 6px) + 60px * var(--u)); }
+body.touch #words > .gap { display: none; }
+body.touch #words-top > :is(#mj-status, #world-panel, #edit-hint) { order: 1; }
+/* (These stay by what they are about.) */
+body.touch :is(#hint, #tip, #crew, #chat-box, #visit-bar) { position: fixed; }
+body.touch :is(#hint, #tip, #chat-box, #visit-bar) { transform: translateX(-50%); }
+/* As much of what is said as a small screen has room for, the crosshair clear. */
+@media (max-height: 480px) {
+  body.touch #chat-feed .chat-line:nth-last-child(n + 3),
+  body.touch #words-top:has(> :is(#net, #mj-bank, #mj-status, #world-panel):not([hidden])) #chat-feed .chat-line:nth-last-child(n + 2) { display: none; }
+  body.touch #words-top { gap: 2px; }
+  body.touch .chat-line { padding: 2px 12px; }
+  /* (No connection, or typing: what is looked at can wait.) */
+  body.touch #words-top:has(> #net:not([hidden])) > :is(#mj-bank, #mj-status, #world-panel), body.touch.chatting #words-top > :is(#mj-bank, #mj-status, #world-panel) { display: none; }
+}
+@media (max-height: 380px) { body.touch #words:has(> #toast.show) > #mj-notes { display: none; } }

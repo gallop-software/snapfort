@@ -28,11 +28,13 @@ body:not(.touch).chatting #words > :is(#world-panel, #hint) { display: none; }
 /*
  * One message at a time: what is said takes the place of what was being said
  * (Hud.toast, and data-on), and what is lasting (an order in hand, what can be
- * got on) waits for it to go. Nothing to be read shows through.
+ * got on) waits for it to go. Nothing to be read shows through. (Phones: the
+ * same; a note of the war waits for a toast, and a new one takes its place.)
  */
-body:not(.touch) #words > #toast:not(.show) { transition: none; }
+#words > #toast:not(.show) { transition: none; }
 body:not(.touch) #words:has(> :is(#toast.show, [data-on])) > :is(#mj-armed, #hint), body:not(.touch) #words:has(> #mj-armed:not([hidden])) > #hint { display: none; }
-body:not(.touch) #words > :is(#toast, #hint:not(.go), #world-panel, #crew, #edit-hint) { background: rgba(31, 42, 55, 0.94); }
+body.touch #words:has(> #toast.show) > :is(#mj-notes, #hint) { display: none; }
+:is(#words, #words-top) > :is(#toast, #hint:not(.go), #world-panel, #crew, #edit-hint, #mj-status) { background: rgba(31, 42, 55, 0.94); }
 /* (A short window: the same, a little smaller, and no lower than it must be.) */
 @media (max-height: 640px) {
   body:not(.touch) #words { top: calc(50% + 26px); gap: 6px; }
@@ -65,4 +67,3 @@ body.touch :is(#hint, #tip, #chat-box, #visit-bar) { transform: translateX(-50%)
   /* (No connection, or typing: what is looked at can wait.) */
   body.touch #words-top:has(> #net:not([hidden])) > :is(#mj-bank, #mj-status, #world-panel), body.touch.chatting #words-top > :is(#mj-bank, #mj-status, #world-panel) { display: none; }
 }
-@media (max-height: 380px) { body.touch #words:has(> #toast.show) > #mj-notes { display: none; } }

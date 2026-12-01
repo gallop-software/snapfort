@@ -96,11 +96,16 @@ body.touch #mj-map { --m: calc(min(92px, 100vh - 270px) * var(--u)); top: calc(v
 body.touch #mj.big #mj-map { top: 50%; right: auto; width: calc(100vh - 36px); height: calc(100vh - 36px); }
 body.touch #mj-maphint { display: none; }
 body.touch.playing:has(#mj.big) #hotbar-wrap, body.touch.playing:has(#mj.big) #mj-notes { display: none; }
-body.touch:has(#mj.big) :is(#mj-bank, #mj-status) { display: none; }
+/* (The map up, which a tap closes: nothing else in the middle, and what is said waits for it.) */
+body.touch:has(#mj.big) :is(#mj-bank, #mj-status, #words, #words-top, #crosshair) { display: none; }
+@media (max-aspect-ratio: 3/2) { body.touch:has(#mj.big) #joy-rest { display: none; } }
 body[data-env="snapwars"] #t-players { right: calc(var(--r) + 100px * var(--u)); top: calc(var(--t) + 72px * var(--u)); }
 body[data-env="snapwars"] #t-ping { right: calc(var(--r) + 100px * var(--u)); top: calc(var(--t) + 117px * var(--u)); }
 body.touch #mj-notes { position: static; justify-items: center; }
 body.touch #mj-notes:empty { display: none; }
+body.touch #mj-notes div { background: rgba(31, 42, 55, 0.94); }
+body.touch #mj-notes div.attack { background: rgb(196, 52, 44); }
+body.touch #mj-notes div.ready { background: rgb(34, 120, 84); }
 body.touch #mj-notes div { max-width: 44vw; font-size: calc(14px * var(--u)); padding: 6px 16px; text-align: center; }
 #mj-touch { display: none; }
 body.touch #mj-touch { display: block; }
@@ -256,6 +261,8 @@ export class Panel {
     // Only what happened (the rest of it is on the row, or plain to see), and one at a time on phones, two on computers.
     line.textContent = text.split(/[:;.]\s/)[0]!;
     this.notes.appendChild(line);
+    // (Phones have the notes and the toasts in one place: one at a time, the last.)
+    if (document.body.classList.contains("touch")) document.getElementById("toast")!.classList.remove("show");
     while (this.notes.children.length > (document.body.classList.contains("touch") ? 1 : 2)) this.notes.firstElementChild!.remove();
     setTimeout(() => line.remove(), 7000);
   }

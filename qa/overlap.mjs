@@ -91,7 +91,16 @@ for (const [name, opts, touch] of screens) {
   await until(g, () => document.querySelectorAll(".mjq .q i").length >= 4); await wait(200);
   await look(g, "a Core making Haulers"); await look(g, "a Core, connected", ["connected"]);
   // One message at a time, the last thing said: an order, what there was to say of it, the next order.
-  const heard = () => g.evaluate(() => ["toast", "mj-said", "mj-armed", "hint"].map((id) => document.getElementById(id)).filter((e) => e && e.getClientRects().length && +getComputedStyle(e).opacity > 0 && e.textContent).map((e) => e.textContent));
+  const heard = () => g.evaluate(() => ["toast", "mj-said", "mj-armed", "hint", "mj-notes"].slice(0, document.body.classList.contains("touch") ? 5 : 4).map((id) => document.getElementById(id)).filter((e) => e && e.getClientRects().length && +getComputedStyle(e).opacity > 0 && e.textContent).map((e) => e.textContent));
+  if (touch) {
+    const told = (m) => g.evaluate((m) => window.snapfort.feature.message(m), m);
+    await wait(300); await told({ m: "note", text: "Your Core is being attacked", kind: "attack" }); await wait(300); const one = await heard();
+    await told({ m: "no", text: "Not enough lithium" }); await wait(300); const two = await heard();
+    await wait(1500); const back = await heard();
+    await told({ m: "no", text: "Not enough lithium" }); await wait(100); await told({ m: "note", text: "Tank ready", kind: "ready" }); await wait(300); const three = await heard();
+    check(`${name}: one message at a time, the last, and the note again`, JSON.stringify([one, two, back, three]) === JSON.stringify([["Your Core is being attacked"], ["Not enough lithium"], ["Your Core is being attacked"], ["Tank ready"]]), JSON.stringify([one, two, back, three]));
+    await g.screenshot({ path: `qa/shots/overlap-${name.replace(/\W+/g, "-")}-one-message.png` });
+  }
   if (!touch) {
     await wait(1500); await g.evaluate(() => window.snapfort.feature.run("make:hauler")); await wait(150); const one = await heard();
     await g.keyboard.press("Shift+5"); await wait(150); const two = await heard();
@@ -106,7 +115,7 @@ for (const [name, opts, touch] of screens) {
   await chat(g, true); await look(g, "general, chatting"); await chat(g, false);
   await g.evaluate(() => { window.snapfort.feature.run("desel"); window.snapfort.feature.run("menu:0"); }); await wait(400);
   await look(g, "the build menu"); await g.evaluate(() => window.snapfort.feature.run("menu:0"));
-  if (!touch) { await g.keyboard.press("Tab"); await wait(300); await look(g, "the big map"); await g.keyboard.press("Tab"); }
+  await (touch ? g.tap("#mj-map") : g.keyboard.press("Tab")); await wait(400); await look(g, "the big map"); if (!touch) await g.keyboard.press("Tab");
   await g.context().close();
 
   const m = await open("/moon", true);

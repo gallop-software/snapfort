@@ -32,6 +32,8 @@ function fakeRoom(opts: { saved?: Map<string, unknown>; test?: boolean; visitors
   const flown: { id: string; fall: Fall }[] = [];
   const removed: string[] = [];
   const worn: [string, number][] = [];
+  const news: { about: string | null; text: string; color?: string; except?: string }[] = [];
+  const visitors = new Set(opts.visitors ?? []);
   let timers: { at: number; fn: () => void }[] = [];
   const at = new Map<string, Vec>();
   const tabs = new Map<string, string>();
@@ -48,7 +50,7 @@ function fakeRoom(opts: { saved?: Map<string, unknown>; test?: boolean; visitors
     fly: (id, fall) => void flown.push({ id, fall }),
     later: (ms, fn) => void timers.push({ at: now + ms, fn }),
     players: () => [...at.keys()],
-    mayBuild: (id) => !(opts.visitors ?? []).includes(id),
+    mayBuild: (id) => !visitors.has(id),
     save: (name, value) => void saved.set(name, JSON.parse(JSON.stringify(value))),
     load: (name) => saved.get(name),
     worlds: () => [],
@@ -61,6 +63,8 @@ function fakeRoom(opts: { saved?: Map<string, unknown>; test?: boolean; visitors
     },
     wear: (_p, hits) => void worn.push(...hits.map(([id, n]) => [id, n] as [string, number])),
     test: () => opts.test === true,
+    isPlaying: () => true,
+    news: (about, text, color, except) => void news.push({ about, text, ...(color ? { color } : {}), ...(except ? { except } : {}) }),
   };
   room.memory = server.open!(room);
   const sim = () => (room.memory as { sim: Sim }).sim;
@@ -109,11 +113,11 @@ function fakeRoom(opts: { saved?: Map<string, unknown>; test?: boolean; visitors
     }
     return known;
   };
-  return { room, build, sim, sent, flown, removed, worn, saved, at, run, join, leave, to, knows, buildings, say: (id: string, msg: unknown) => server.message!(room, id, msg) };
+  return { room, build, sim, sent, flown, removed, worn, saved, news, visitors, at, run, join, leave, to, knows, buildings, say: (id: string, msg: unknown) => server.message!(room, id, msg) };
 }
 
 describe("who is a general", () => {
-  it("someone who may command chooses a colour and an army is begun for them; a visitor is kept out, and sent nothing of the war", () => {
+  it("someone who may command chooses a colour and an army is begun for them; someone without the Full Game is sent nothing of the war from the menu, and cannot choose", () => {
     const r = fakeRoom({ visitors: ["v"] });
     // No army before anyone comes: there is one only for someone playing.
     expect(r.sim().generals.every((x) => x === null)).toBe(true);
@@ -149,7 +153,7 @@ describe("who is a general", () => {
     expect(r.join("v")).toBeNull();
     const out = r.to("v").find((m) => m.m === "you") as Extract<ToPage, { m: "you" }>;
     expect(out.slot).toBe(-1);
-    expect(out.why).toBe("visitor");
+    expect(out.why).toBe("choose");
     r.run(3);
     const bank = r.to("a").filter((m) => m.m === "res").pop() as Extract<ToPage, { m: "res" }>;
     expect(bank.l).toBeGreaterThanOrEqual(START_LITHIUM);
@@ -157,37 +161,176 @@ describe("who is a general", () => {
     const gens = r.to("a").filter((m) => m.m === "gens").pop() as Extract<ToPage, { m: "gens" }>;
     expect(gens.g).toHaveLength(MAX_GENERALS);
     expect(gens.g.find((x) => x.slot === 2)!.pids).toEqual(["a"]);
-    // The visitor was told who they are (nobody) once, and nothing else: nobody watches.
-    expect(r.to("v").map((m) => m.m)).toEqual(["you"]);
+    // Not playing yet, they were told who they are and what armies there are, and nothing of the war.
+    expect(r.to("v").every((m) => m.m === "you" || m.m === "gens")).toBe(true);
     // Someone who may not command cannot choose an army either.
     r.say("v", { m: "serve", slot: 2 });
     expect(r.sim().generalOf("v")).toBeNull();
   });
 
-  it("any number of generals serve one army, and share all of it: its bank, its units, its sight", () => {
+  it("one general to a colour: nobody else may take it while they have it, nor for the minute it is kept for them", () => {
     const r = fakeRoom({ test: true });
-    for (let i = 0; i < 11; i++) expect(r.join(`p${i}`, 3)?.slot).toBe(3);
-    expect(r.sim().generals[3]!.here).toHaveLength(11);
-    r.run(3);
-    const banks = ["p0", "p7"].map((id) => (r.to(id).filter((m) => m.m === "res").pop() as Extract<ToPage, { m: "res" }>).l);
-    expect(banks[0]).toBe(banks[1]);
+    expect(r.join("a", 3)?.slot).toBe(3);
+    expect(r.join("b", 3)).toBeNull();
+    expect(r.to("b").some((m) => m.m === "no" && /Green is taken/.test(m.text))).toBe(true);
+    expect(r.sim().generals[3]!.here).toEqual(["a"]);
+    r.run(2);
+    const list = () => (r.to("b").filter((m) => m.m === "gens").pop() as Extract<ToPage, { m: "gens" }>).g;
+    expect(list().filter((g) => g.open).map((g) => g.slot)).toEqual([0, 1, 2, 4, 5, 6]);
+    expect(list()[3]!.pids).toEqual(["a"]);
+    // Another may not order its units, nor see them.
     const trooper = r.sim().addUnit("trooper", 3, STARTS[r.sim().generals[3]!.start]!.spawn[0], STARTS[r.sim().generals[3]!.start]!.spawn[1]);
-    // Either may order the army's units; what one spends is spent for both.
-    r.say("p7", { m: "order", ids: [trooper.id], k: "hold" });
-    expect(trooper.order.k).toBe("hold");
-    r.say("p0", { m: "dev", do: "rich" });
+    r.say("b", { m: "order", ids: [trooper.id], k: "hold" });
+    expect(trooper.order.k).not.toBe("hold");
+    // Its general goes to blue: green is kept for them alone.
+    r.say("a", { m: "serve", slot: 1 });
+    expect(r.sim().generalOf("a")!.slot).toBe(1);
     r.run(1);
-    const rich = (r.to("p7").filter((m) => m.m === "res").pop() as Extract<ToPage, { m: "res" }>).l;
-    expect(rich).toBeGreaterThan(10_000);
-    expect([...r.knows("p7").values()].filter((o) => o === 3).length).toBe(5);
-    const gens = r.to("p2").filter((m) => m.m === "gens").pop() as Extract<ToPage, { m: "gens" }>;
-    expect(gens.g.find((x) => x.slot === 3)!.pids).toHaveLength(11);
+    expect(list()[3]!.open).toBeUndefined();
+    expect(list()[3]!.held).toBeGreaterThan(55);
+    r.say("b", { m: "serve", slot: 3 });
+    expect(r.sim().generalOf("b")).toBeNull();
+    // Back in time: as it stood, and blue is kept for them now.
+    r.say("a", { m: "serve", slot: 3 });
+    expect(r.sim().generalOf("a")!.slot).toBe(3);
+    expect(r.sim().units).toContain(trooper);
+    // Away again, for over a minute: green is gone, open, and everyone is told so, as soon as it is.
+    r.say("a", { m: "serve", slot: 1 });
+    r.run(LEAVE_GRACE + 2);
+    expect(r.sim().generals[3]).toBeNull();
+    expect(list()[3]!.open).toBe(true);
+    expect(r.news.some((n) => n.text === "Green is open" && n.about === null)).toBe(true);
+    r.say("b", { m: "serve", slot: 3 });
+    expect(r.sim().generalOf("b")!.slot).toBe(3);
+    expect(r.sim().generalOf("b")!.lithium).toBe(START_LITHIUM);
+  });
+
+  it("one army at most is kept for a general, the last they left: nobody keeps every colour from everyone; and going back and forth is not told of for ever", () => {
+    const r = fakeRoom();
+    r.join("a", 0);
+    r.join("b");
+    r.run(1);
+    for (const slot of [1, 2, 3, 4, 5, 6]) r.say("a", { m: "serve", slot });
+    const list = (r.to("b").filter((m) => m.m === "gens").pop() as Extract<ToPage, { m: "gens" }>).g;
+    expect(list.filter((g) => g.open).map((g) => g.slot)).toEqual([0, 1, 2, 3, 4]);
+    expect(list[5]!.held).toBeGreaterThan(50);
+    expect(list[5]!.was).toBe("a");
+    expect(r.sim().units.filter((u) => !u.dead && u.owner < 5)).toHaveLength(0);
+    const said = () => r.news.filter((n) => n.about === "a").length;
+    for (let i = 0; i < 20; i++) r.say("a", { m: "serve", slot: i % 2 ? 6 : 5 });
+    expect(said()).toBe(4);
+    r.run(11);
+    r.say("a", { m: "watch" });
+    expect(said()).toBe(5);
+    // A bystander too: only the army just left is kept.
+    r.say("b", { m: "serve", slot: 0 });
+    expect(r.sim().generalOf("b")!.slot).toBe(0);
+  });
+
+  it("two reaching for one colour at once: the first has it", () => {
+    const r = fakeRoom();
+    r.join("a");
+    r.join("b");
+    r.say("a", { m: "serve", slot: 6 });
+    r.say("b", { m: "serve", slot: 6 });
+    expect(r.sim().generals[6]!.here).toEqual(["a"]);
+    expect(r.sim().generalOf("b")).toBeNull();
+  });
+
+  it("a bystander walks about and is sent what is near them, commands and builds nothing, and is in nobody's way; with no colour open, whoever plays is one", () => {
+    const r = fakeRoom({ visitors: ["v"] });
+    const g = r.join("a", 0)!;
+    const s = STARTS[g.start]!;
+    // Not before they play (the page is on its menu): nothing is said of them, and they are sent nothing of the war.
+    r.join("v");
+    r.run(2);
+    expect(r.to("v").some((m) => m.m === "tick")).toBe(false);
+    server.played!(r.room, "v", false);
+    expect((r.to("v").filter((m) => m.m === "you").pop() as Extract<ToPage, { m: "you" }>).why).toBe("bystander");
+    expect(r.news.at(-1)).toMatchObject({ about: "v", text: "is a bystander", except: "v" });
+    const gens = () => r.to("a").filter((m) => m.m === "gens").pop() as Extract<ToPage, { m: "gens" }>;
+    expect(gens().by).toEqual(["v"]);
+    expect(server.inNobodysWay!(r.room, "v")).toBe(true);
+    expect(server.inNobodysWay!(r.room, "a")).toBe(false);
+    // Far from the base: none of it. By it: its Haulers and its Core.
+    r.at.set("v", [0, 0.9, 0]);
+    r.run(2);
+    expect(r.knows("v").size).toBe(0);
+    r.at.set("v", [s.spawn[0], 0.9, s.spawn[1]]);
+    r.run(2);
+    expect([...r.knows("v").values()].filter((o) => o === 0).length).toBe(4);
+    expect([...r.buildings("v").values()]).toContain(0);
+    expect(r.to("v").some((m) => m.m === "res")).toBe(false);
+    r.at.set("v", [0, 0.9, 0]);
+    r.run(2);
+    expect(r.knows("v").size).toBe(0);
+    // No army is theirs to take without the Full Game, and nothing of anyone's is theirs to order or change.
+    r.say("v", { m: "serve", slot: 2 });
+    expect(r.sim().generalOf("v")).toBeNull();
+    const hauler = r.sim().units.find((u) => u.owner === 0)!;
+    r.say("v", { m: "order", ids: [hauler.id], k: "stop" });
+    r.say("v", { m: "build", kind: "relay", x: s.cx + 6, z: s.cz + 6 });
+    expect([...r.sim().buildings.values()].filter((b) => b.owner !== COMPUTER)).toHaveLength(1);
+    expect(server.mayPlace!(r.room, "v", { id: "v-1", type: "floor", x: 5, y: 0, z: 5, rot: 0, material: "wood", edit: 0 })).toBe(false);
+    // Every colour taken: an owner who plays is a bystander too, sees one open, and takes it.
+    for (let i = 1; i < COMPUTER; i++) r.join(`p${i}`, i);
+    r.join("late");
+    server.played!(r.room, "late", false);
+    expect((r.to("late").filter((m) => m.m === "you").pop() as Extract<ToPage, { m: "you" }>).why).toBe("bystander");
+    r.leave("p4");
+    r.run(LEAVE_GRACE + 2);
+    const last = r.to("late").filter((m) => m.m === "gens").pop() as Extract<ToPage, { m: "gens" }>;
+    expect(last.g.filter((x) => x.open).map((x) => x.slot)).toEqual([4]);
+    r.say("late", { m: "serve", slot: 4 });
+    expect(r.sim().generalOf("late")!.slot).toBe(4);
+    expect(r.news.at(-1)).toMatchObject({ about: "late", text: "commands Purple" });
+    expect(gens().by).toEqual(["v"]);
+  });
+
+  it("a general may become a bystander at any moment; their army is kept a minute, and goes before the eyes of whoever waits, though nobody plays", () => {
+    const r = fakeRoom();
+    const g = r.join("a", 2, "tab-quits-1")!;
+    r.join("w");
+    r.run(2);
+    r.say("a", { m: "watch" });
+    expect(r.sim().generalOf("a")).toBeNull();
+    expect(r.news.at(-1)).toMatchObject({ about: "a", text: "left Yellow and is a bystander" });
+    r.run(20);
+    expect(r.sim().generals[2]).toBe(g);
+    r.run(LEAVE_GRACE);
+    expect(r.sim().generals[2]).toBeNull();
+    const list = r.to("w").filter((m) => m.m === "gens").pop() as Extract<ToPage, { m: "gens" }>;
+    expect(list.g[2]!.open).toBe(true);
+    // The war has stopped: there is no army left to run it for.
+    const t = r.sim().t;
+    r.run(5);
+    expect(r.sim().t).toBe(t);
+    // Their tab, back again, is a bystander as it was, and told of only if it was away a while.
+    r.leave("a");
+    const said = r.news.length;
+    r.join("a2", -1, "tab-quits-1");
+    server.played!(r.room, "a2", true);
+    expect((r.to("a2").filter((m) => m.m === "you").pop() as Extract<ToPage, { m: "you" }>).why).toBe("bystander");
+    expect(r.news.length).toBe(said);
+  });
+
+  it("whoever loses the Full Game's seat leaves their army, kept for them, and takes it up again with a seat", () => {
+    const r = fakeRoom();
+    r.join("a", 5);
+    r.run(1);
+    r.visitors.add("a");
+    server.access!(r.room, "a");
+    expect(r.sim().generalOf("a")).toBeNull();
+    expect((r.to("a").filter((m) => m.m === "you").pop() as Extract<ToPage, { m: "you" }>).why).toBe("bystander");
+    r.visitors.delete("a");
+    server.access!(r.room, "a");
+    r.say("a", { m: "serve", slot: 5 });
+    expect(r.sim().generalOf("a")!.slot).toBe(5);
   });
 
   it("a general changes sides at any moment: they command the other army from then, and are sent what it sees and nothing of the one they left", () => {
     const r = fakeRoom();
     const a = r.join("a", 0)!;
-    r.join("b", 5);
     r.run(3);
     expect([...r.knows("a").values()].filter((o) => o === 0).length).toBe(4);
     const before = r.sent.length;
@@ -385,22 +528,20 @@ describe("orders from pages", () => {
     expect(live.sim().units.some((u) => u.kind === "titan")).toBe(false);
     const test = fakeRoom({ test: true });
     const t = test.join("a", 0)!;
-    test.join("b", 0);
     test.say("a", { m: "dev", do: "rich" });
     expect(t.lithium).toBeGreaterThan(10_000);
-    // An army begun afresh for a check: a Core, four Haulers, the first lithium, and the same generals serving it.
+    // An army begun afresh for a check: a Core, four Haulers, the first lithium, and the same general.
     test.sim().addUnit("tank", t.slot, 0, 0);
     test.say("a", { m: "dev", do: "fresh" });
     const again = test.sim().generalOf("a")!;
     expect(again.slot).toBe(t.slot);
-    expect(test.sim().generalOf("b")).toBe(again);
     expect(again.lithium).toBe(START_LITHIUM);
     expect(test.sim().units.filter((u) => u.owner === t.slot).map((u) => u.kind)).toEqual(["hauler", "hauler", "hauler", "hauler"]);
   });
 });
 
 describe("pieces", () => {
-  it("cost lithium, and are the army's they were built for: whoever serves it may change them", () => {
+  it("cost lithium, and are the army's they were built for: only its general may change them", () => {
     const r = fakeRoom();
     const g = r.join("a", 0)!;
     const s = STARTS[g.start]!;
@@ -413,9 +554,9 @@ describe("pieces", () => {
     expect(g.lithium).toBe(START_LITHIUM - PIECE_COST);
     expect(server.mayChange!(r.room, "a", wall, "remove")).toBe(true);
     r.join("b", 1);
-    r.join("c", 0);
+    r.join("c");
     expect(server.mayChange!(r.room, "b", wall, "remove")).toBe(false);
-    expect(server.mayChange!(r.room, "c", wall, "remove")).toBe(true);
+    expect(server.mayChange!(r.room, "c", wall, "remove")).toBe(false);
     expect(server.mayPlace!(r.room, "nobody", { ...wall, id: "nobody-1", x: 61 })).toBe(false);
     const core = [...r.sim().buildings.values()].find((b) => b.owner === g.slot)!;
     expect(server.blocks!(r.room, { ...wall, id: "a-2", type: "floor", x: core.cx + 1, z: core.cz + 1 })).toBe(true);
@@ -424,11 +565,11 @@ describe("pieces", () => {
     expect(server.mayPlace!(r.room, "a", { ...wall, id: "a-3", type: "trebuchet", x: 70 })).toBe(false);
     r.run(1);
     // The builder changes sides: the wall stays the army's they built it for, and is no longer theirs to change.
-    r.say("a", { m: "serve", slot: 1 });
+    r.say("a", { m: "serve", slot: 2 });
     expect(server.mayChange!(r.room, "a", wall, "remove")).toBe(false);
-    expect(server.mayChange!(r.room, "c", wall, "remove")).toBe(true);
-    r.leave("a");
-    r.run(120);
+    r.say("a", { m: "serve", slot: 0 });
+    expect(server.mayChange!(r.room, "a", wall, "remove")).toBe(true);
+    r.run(50);
     expect(r.removed).toHaveLength(0);
     expect(r.build.size).toBe(1);
   });
@@ -490,12 +631,14 @@ describe("leaving and sleeping", () => {
     const fresh = r.sim().generalOf("a2")!;
     expect(fresh).not.toBe(g);
     expect(fresh.lithium).toBe(START_LITHIUM);
-    // Someone else taking up an army whose general has just gone (inside the minute) begins it afresh too: nobody inherits one.
+    // Someone else may not take up an army whose general has just gone: nobody inherits one. The minute over, it is begun afresh for them.
     const before = r.sim().generals[0]!;
     before.lithium = 9999;
     r.leave("other");
     r.run(5);
-    r.join("newcomer", 0, "tab-newcomer");
+    expect(r.join("newcomer", 0, "tab-newcomer")).toBeNull();
+    r.run(LEAVE_GRACE);
+    r.say("newcomer", { m: "serve", slot: 0 });
     expect(r.sim().generalOf("newcomer")).not.toBe(before);
     expect(r.sim().generalOf("newcomer")!.lithium).toBe(START_LITHIUM);
   });
@@ -579,8 +722,9 @@ describe("leaving and sleeping", () => {
     expect(sim.generals[g.slot]!.color).not.toBe("#123456");
     expect(sim.generals[1]!.name).toMatch(/army$/);
     expect([...sim.buildings.values()].every((b) => b.doneAt === 0)).toBe(true);
-    // The one who was its general is asked to choose, like anyone (their tab was not saved then): their colour is begun afresh.
+    // The one who was its general is asked to choose, like anyone (their tab was not saved then): their colour is begun afresh, its minute over.
     expect(second.join("a2", -1, "tab-old-1")).toBeNull();
+    second.run(LEAVE_GRACE + 2);
     second.say("a2", { m: "serve", slot: g.slot });
     expect(sim.generalOf("a2")!.slot).toBe(g.slot);
     expect(sim.generalOf("a2")!.lithium).toBe(START_LITHIUM);
@@ -598,7 +742,7 @@ describe("a room that wakes with pages still connected", () => {
     second.at.set("v", [0, 0.9, 0]);
     second.say("a", { m: "order", ids: [1], k: "stop" });
     second.run(2);
-    expect(second.to("v").map((m) => m.m)).toEqual(["you"]);
+    expect(second.to("v").every((m) => m.m === "you" || m.m === "gens")).toBe(true);
     expect(second.sim().generalOf("a")).toBeNull();
   });
 });

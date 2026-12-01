@@ -4,8 +4,8 @@ import type { Environment } from "../../game/environments";
 export const HALF_CELLS = 96;
 
 /**
- * Mojave: Earth, about 2080, a proving ground on a dry lakebed. Every builder
- * here is a general: they mine, build an army and command it from the ground,
+ * Mojave: Earth, about 2080, a proving ground on a dry lakebed. Whoever takes up
+ * a colour here is its general (one to each; anyone else is a bystander): they mine, build an army and command it from the ground,
  * in the same view as everywhere else (see sim.ts for the rules of the war,
  * and PLAN.md for what was decided with the user).
  *
@@ -27,10 +27,9 @@ export const world: Environment = {
   room: "mojave",
   paid: true,
   card: {
-    blurb: "Be the general: mine, build an army and command it from the ground. Up to eight armies, one desert.",
+    blurb: "Be the general: mine, build an army and command it from the ground. Seven colours, one general each, one desert.",
     picture: "https://cdn.snapfort.io/worlds/mojave.jpg",
-    closed: "Commanding an army in Mojave comes with the Full Game.",
-    perks: ["Mine lithium and plasma, build an army", "Tanks, drones, artillery and Titans", "Up to eight generals: choose your colour, team up or go it alone"],
+    perks: ["Mine lithium and plasma, build an army", "Tanks, drones, artillery and Titans", "Every colour has one general: take one that is open"],
   },
 
   // No ship lands here and none leaves: what a general has, they made here.

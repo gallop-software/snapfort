@@ -178,10 +178,6 @@ const overlayFits = (p) => sf(p, () => { const o = document.getElementById("over
 {
   // Unlocking Mojave there and then, with nobody playing it: let in at once, with no reload.
   const p = await open(`/mojave`, { paid: false });
-  await p.click("#play-free"); await wait(400);
-  const offered = await p.isVisible("#view-unlock");
-  await p.mouse.click(8, 400); await wait(500);
-  check("the offer closed by a click beside it, on the menu: back to the menu, not into the game", offered && (await p.isVisible("#view-menu")) && !(await sf(p, () => window.snapfort.input.locked || document.body.classList.contains("away"))));
   await p.click("#offer-key"); await wait(300); await p.fill("#store-key-input", await paidKey(base, "/mojave")); await p.click("#store-enter button[type=submit]");
   await wait(2500); await p.click("#settings-back"); await wait(300); await p.click("#play-free"); await wait(1500);
   check("a key typed in on Mojave's menu: Play then goes straight to choosing a colour", (await p.locator('#hotbar .slot[data-id^="serve:"]').count()) === 7 && (await sf(p, () => window.snapfort.feature.why === "choose" && window.snapfort.input.locked)));

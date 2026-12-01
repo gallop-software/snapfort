@@ -208,6 +208,8 @@ export interface PageGame {
    * the offer of the Full Game.
    */
   shut(why: { text: string; unlock?: boolean } | null): void;
+  /** Offers the Full Game (or, owning it with no seat free, says how to take one). */
+  offer(): void;
   /** What is in the builder's hands: the tool picked on the row ("wall", "remove", or a world's own tool's id), or null. */
   hands(): string | null;
   /** Picks a piece to build with (never puts it away, as pressing its key again does). */
@@ -233,6 +235,8 @@ export interface WorldFeature {
   board?(): boolean;
   /** What to tell the player about getting on or off something, when anything: a line for the screen and a label for the button on phones. */
   prompt?(): { text: string; button: string } | null;
+  /** False: this player may not mark spots for others here. */
+  mayPing?(): boolean;
   /** True while the player's hands are busy with something of this world's (no building). */
   busy?(): boolean;
   /** While busy, the player clicked (or tapped the main button). */

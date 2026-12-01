@@ -4,7 +4,7 @@ import type { Room } from "../serverDoors";
 import { Computer } from "./ai";
 import { BUILDING_KINDS, BUILDINGS, COMPUTER, LEAVE_GRACE, MAX_UNITS, ROUTED_WAIT, UNIT_KINDS, UNITS, UPGRADES, type BuildingKind, type UnitKind } from "./kit";
 import { mid, STARTS } from "./map";
-import { ARMY_COLOR_NAMES, ARMY_COLORS, DT, NEUTRAL, emptyHappened, Sim, T_BUILDING, T_PIECE, T_UNIT, type Building, type General, type Order, type TargetKind, type Unit } from "./sim";
+import { ARMY_COLOR_NAMES, ARMY_COLORS, DT, NEUTRAL, emptyHappened, generalSight, Sim, T_BUILDING, T_PIECE, T_UNIT, type Building, type General, type Order, type TargetKind, type Unit } from "./sim";
 import { F_DEPLOYED, F_DIGGING, F_DOWN, F_FIRING, F_HIT, F_LOADED, F_MOVING, F_STUNNED, LOOKS, type ToPage, type ToServer, type WireBuilding } from "./wire";
 import { HALF_CELLS } from "./world";
 
@@ -30,8 +30,12 @@ import { HALF_CELLS } from "./world";
 /** A page connected to the room. */
 interface Viewer {
   pid: string;
-  /** The army they serve, or -1 (none yet: they have still to choose, or may not command; they are sent nothing of the war). */
+  /** The army they command, or -1 (none: they have still to choose, or are a bystander). */
   slot: number;
+  /** A bystander: no army; they walk about and talk, and see what is near them. */
+  watch: boolean;
+  /** When things were last told of them (ms). */
+  said: number[];
   /** What they were last told of who they are (so it is said once). */
   told: string;
   /** What was last sent of each unit they know of: two numbers that change when anything shown does. */
@@ -71,6 +75,8 @@ interface War {
   computer: Computer;
   /** How long steps have been taking (for the load test): how many, the milliseconds in all, the worst, and the characters sent. */
   perf: { steps: number; ms: number; worst: number; sent: number };
+  /** The tabs that chose to be bystanders: they are again when they come back. */
+  watchers: Set<string>;
 }
 
 const STEP_MS = DT * 1000;
@@ -89,7 +95,7 @@ export function openWar(room: Room): War {
     removePieces: (ids, by) => room.remove?.(ids, by),
     placePieces: (pieces, by) => room.place?.(pieces, by) ?? [],
   });
-  const w: War = { sim, viewers: new Map(), running: false, last: 0, savedAt: 0, dirty: false, gens: "", fieldSent: new Map(), speed: 1, swept: false, empty: 0, gone: new Map(), keep: false, computer: new Computer(sim), perf: { steps: 0, ms: 0, worst: 0, sent: 0 } };
+  const w: War = { sim, viewers: new Map(), running: false, last: 0, savedAt: 0, dirty: false, gens: "", fieldSent: new Map(), speed: 1, swept: false, empty: 0, gone: new Map(), keep: false, computer: new Computer(sim), perf: { steps: 0, ms: 0, worst: 0, sent: 0 }, watchers: new Set() };
   // (A test room, where the checks run, is quiet: no computer until a check asks for one.)
   sim.computerOn = room.test?.() !== true;
   // The war is taken up where it was left, however long ago: it has no end.
@@ -103,7 +109,7 @@ export function openWar(room: Room): War {
   return w;
 }
 
-const newViewer = (pid: string): Viewer => ({ pid, slot: -1, told: "", sentA: new Map(), sentB: new Map(), sentBuildings: new Map(), ghosts: new Map(), bank: "", all: false });
+const newViewer = (pid: string): Viewer => ({ pid, slot: -1, watch: false, said: [], told: "", sentA: new Map(), sentB: new Map(), sentBuildings: new Map(), ghosts: new Map(), bank: "", all: false });
 const fieldsFor = (w: War): ToPage => ({ m: "fields", f: w.sim.fields.map((f) => [f.id, f.kind === "crystal" ? 0 : 1, f.cx, f.cz, Math.round(f.amount), f.full]) });
 
 /**
@@ -123,17 +129,77 @@ function everyoneViews(room: Room): void {
   for (const pid of [...w.viewers.keys()]) if (!room.players().includes(pid)) w.viewers.delete(pid);
 }
 
-/**
- * A builder here already unlocked the Full Game (or no longer has it): let in
- * to choose an army at once. (The war looks again every second, but only while
- * somebody plays it: the first one in used to wait until they reloaded.)
- */
+/** A builder here already unlocked the Full Game, or no longer has it: an army is commanded only with it. */
 export function warAccess(room: Room, pid: string): void {
   const v = war(room).viewers.get(pid);
-  if (!v || v.slot >= 0) return;
-  enlist(room, v);
+  if (!v) return;
+  if (v.slot >= 0 && !room.mayBuild(pid)) return stand(room, v, true);
+  if (v.slot < 0) enlist(room, v);
   run(room);
 }
+
+/**
+ * A builder plays (not only looks at the menu). Without the Full Game, or with
+ * no colour open, they are a bystander; so is a tab that was one a moment ago.
+ * Anyone else has a colour to choose.
+ */
+export function warPlayed(room: Room, pid: string, back: boolean): void {
+  const w = war(room);
+  const v = w.viewers.get(pid);
+  if (!v || v.watch) return;
+  if (v.slot >= 0) return back ? undefined : room.news?.(pid, `commands ${nameOf(v.slot)}`, undefined, pid);
+  const tab = room.tabOf?.(pid) ?? null;
+  const open = room.mayBuild(pid) && w.sim.generals.some((_, slot) => w.sim.mayTake(slot, pid, tab));
+  if (!open || (tab !== null && w.watchers.has(tab))) stand(room, v, !back);
+}
+
+/** Is a bystander's body in nobody's way? It is: they can stop nothing being built. */
+export const warPasses = (room: Room, pid: string): boolean => war(room).viewers.get(pid)?.watch === true;
+
+/** A builder becomes a bystander, leaving whatever army they had (kept for them for a minute). */
+function stand(room: Room, v: Viewer, aloud: boolean): void {
+  const w = war(room);
+  if (v.watch) return;
+  const left = v.slot;
+  const tab = room.tabOf?.(v.pid) ?? null;
+  w.sim.leave(v.pid);
+  w.sim.forget(tab);
+  if (tab) w.watchers.add(tab);
+  if (w.watchers.size > 500) w.watchers.clear();
+  v.slot = -1;
+  v.watch = true;
+  v.told = "";
+  letGo(room, v.pid, left);
+  tell(room, v, "bystander");
+  if (aloud && room.isPlaying?.(v.pid) !== false) say(room, v, left >= 0 ? `left ${nameOf(left)} and is a bystander` : "is a bystander");
+  run(room);
+  tellGens(room);
+}
+
+/**
+ * One army at most is kept for a general: having left another since, they let
+ * the one before go (else one person could keep every colour from everyone).
+ */
+function letGo(room: Room, pid: string, kept: number): void {
+  const w = war(room);
+  for (const g of w.sim.generals) {
+    if (!g || g.ai || g.here.length > 0 || g.slot === kept || g.pids[g.pids.length - 1] !== pid) continue;
+    w.gone.set(g.slot, 0);
+  }
+  sweep(room);
+}
+
+/** Tells everyone of a builder's doings (not over and over: whoever goes back and forth is heard of a few times). */
+function say(room: Room, v: Viewer, text: string): void {
+  const now = Date.now();
+  v.said = v.said.filter((t) => now - t < 10_000);
+  if (v.said.length >= 4) return;
+  v.said.push(now);
+  room.news?.(v.pid, text, undefined, v.pid);
+}
+
+/** "Red". */
+const nameOf = (slot: number) => (ARMY_COLOR_NAMES[slot] ?? "grey").replace(/^./, (c) => c.toUpperCase());
 
 /** A builder has joined: straight back into the army their tab last served, or asked to choose one. */
 export function warJoined(room: Room, pid: string): void {
@@ -175,10 +241,12 @@ function sweep(room: Room): void {
     const since = w.gone.get(g.slot);
     if (since === undefined) w.gone.set(g.slot, now);
     else if (now - since >= LEAVE_GRACE * 1000) {
-      w.sim.wipe(g.slot);
-      w.gone.delete(g.slot);
+      const slot = g.slot;
+      w.sim.wipe(slot);
+      w.gone.delete(slot);
       w.gens = "";
       w.dirty = true;
+      if (slot !== COMPUTER) room.news?.(null, `${nameOf(slot)} is open`, ARMY_COLORS[slot]);
     }
   }
   // The computer is here while someone's army is (and pink is free of a person's from before).
@@ -203,44 +271,57 @@ function arrival(sim: Sim, g: General): [number, number] {
 
 /**
  * Tells someone who they are here (once: again only when that changes): a
- * general of an army, or not yet (they have still to choose one), or not at
- * all (commanding needs the Full Game). A tab that served an army a moment
- * ago is put straight back in it.
+ * general of an army, a bystander, or neither yet (they have still to choose).
+ * A tab that had an army a moment ago is put straight back in it.
  */
 function enlist(room: Room, viewer: Viewer): void {
   const w = war(room);
-  let why: "choose" | "visitor" | undefined;
-  if (viewer.slot < 0) {
-    if (!room.mayBuild(viewer.pid)) why = "visitor";
-    else {
-      const tab = room.tabOf?.(viewer.pid) ?? null;
-      const g = w.sim.serve(viewer.pid, w.sim.lastServed(tab), tab);
-      if (g) viewer.slot = g.slot;
-      else why = "choose";
-    }
+  if (viewer.slot < 0 && !viewer.watch && room.mayBuild(viewer.pid)) {
+    const tab = room.tabOf?.(viewer.pid) ?? null;
+    const last = w.sim.lastServed(tab);
+    // (Only back to what is kept for them: never an army begun afresh without their asking.)
+    const g = last >= 0 && w.sim.generals[last] ? w.sim.serve(viewer.pid, last, tab) : null;
+    if (g) viewer.slot = g.slot;
   }
-  tell(room, viewer, why);
+  tell(room, viewer, viewer.slot >= 0 ? undefined : viewer.watch ? "bystander" : "choose");
 }
 
-function tell(room: Room, viewer: Viewer, why?: "choose" | "visitor"): void {
+function tell(room: Room, viewer: Viewer, why?: "choose" | "bystander"): void {
   const w = war(room);
   const g = viewer.slot >= 0 ? w.sim.generals[viewer.slot] : null;
   const told = `${viewer.slot}|${why ?? ""}`;
   if (told === viewer.told) return;
   viewer.told = told;
-  room.send(viewer.pid, { m: "you", slot: viewer.slot, ...(why ? { why } : {}), ...(g ? { start: arrival(w.sim, g), pids: g.pids } : {}) } satisfies ToPage);
+  room.send(viewer.pid, { m: "you", slot: viewer.slot, ...(why ? { why } : {}), ...(g ? { start: arrival(w.sim, g), pids: g.pids } : why === "bystander" ? { start: beside(viewer.pid) } : {}) } satisfies ToPage);
   // A new side: everything it may see is sent afresh.
   viewer.sentA.clear();
   viewer.sentB.clear();
   viewer.sentBuildings.clear();
   viewer.ghosts.clear();
   viewer.bank = "";
-  // (The armies there are to choose from, and who serves each, are for anyone who may command.)
-  if (!why || why === "choose") {
-    room.send(viewer.pid, gensFor(w));
-    if (g) room.send(viewer.pid, fieldsFor(w));
-  }
+  // (The armies there are, and who has each: a general or a bystander may change at any moment, and sees at once what opens.)
+  room.send(viewer.pid, gensFor(w));
+  if (g || why === "bystander") room.send(viewer.pid, fieldsFor(w));
   w.gens = "";
+}
+
+/** Where a bystander starts: near the middle of the map, each somewhere of their own. */
+function beside(pid: string): [number, number] {
+  let h = 7;
+  for (const c of pid) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const a = (h % 628) / 100, d = 45 + (h % 50);
+  return [Math.sin(a) * d, Math.cos(a) * d];
+}
+
+/** Sends everyone the armies and who has each, when that has changed. */
+function tellGens(room: Room): void {
+  const w = war(room);
+  const gens = gensFor(w);
+  // (Not for the seconds a kept colour has left: each page counts those down.)
+  const text = JSON.stringify(gens, (key, value) => (key === "held" ? value > 0 : value));
+  if (text === w.gens) return;
+  w.gens = text;
+  for (const v of w.viewers.values()) room.send(v.pid, gens);
 }
 
 /** The eight colours, and who serves each now (a colour with no army is nobody's: taking it up begins one). */
@@ -248,20 +329,34 @@ const gensFor = (w: War): ToPage => ({
   m: "gens",
   g: w.sim.generals.map((g, slot) =>
     // (Pink is the computer's even before its army is begun. A person's army there from before is shown as theirs.)
-    g ? { slot, name: g.name, color: g.color, pids: [...g.here], ...(g.ai ? { ai: true } : {}) } : { slot, name: slot === COMPUTER ? "Computer" : `${ARMY_COLOR_NAMES[slot]!} army`, color: ARMY_COLORS[slot]!, pids: [], ...(slot === COMPUTER ? { ai: true } : {}) },
+    g ? { slot, name: g.name, color: g.color, pids: [...g.here], ...(g.ai ? { ai: true } : {}), ...(!g.ai && g.here.length === 0 ? { held: Math.max(1, Math.ceil(LEAVE_GRACE - (Date.now() - (w.gone.get(slot) ?? Date.now())) / 1000)), ...(g.pids.length ? { was: g.pids[g.pids.length - 1] } : {}) } : {}) } : { slot, name: slot === COMPUTER ? "Computer" : `${ARMY_COLOR_NAMES[slot]!} army`, color: ARMY_COLORS[slot]!, pids: [], ...(slot === COMPUTER ? { ai: true } : { open: true }) },
   ),
+  by: [...w.viewers.values()].filter((v) => v.watch).map((v) => v.pid),
 });
 
-/** A general chooses the army they serve (on arriving, or changing sides at any moment): they command all of it from now, and stand before its Core. */
+/** A builder takes up an army (on arriving, or changing at any moment): it is theirs alone from now, and they stand before its Core. */
 function serve(room: Room, viewer: Viewer, slot: number): void {
   const w = war(room);
   if (!room.mayBuild(viewer.pid) || viewer.slot === slot) return;
-  const g = w.sim.serve(viewer.pid, slot, room.tabOf?.(viewer.pid) ?? null);
-  if (!g) return;
+  const left = viewer.slot, tab = room.tabOf?.(viewer.pid) ?? null;
+  // (One whose minute is up, and not yet looked at, is open.)
+  sweep(room);
+  const g = w.sim.serve(viewer.pid, slot, tab);
+  if (!g) {
+    room.send(viewer.pid, { m: "no", text: `${nameOf(slot)} is taken` } satisfies ToPage);
+    w.gens = "";
+    return tellGens(room);
+  }
   viewer.slot = g.slot;
+  viewer.watch = false;
+  if (tab) w.watchers.delete(tab);
   viewer.told = "";
+  w.gone.delete(slot);
+  letGo(room, viewer.pid, left);
   tell(room, viewer);
+  say(room, viewer, left >= 0 ? `left ${nameOf(left)} for ${nameOf(slot)}` : `commands ${nameOf(slot)}`);
   run(room);
+  tellGens(room);
 }
 
 export function warLeft(room: Room, pid: string): void {
@@ -270,13 +365,24 @@ export function warLeft(room: Room, pid: string): void {
   w.sim.leave(pid);
   w.gens = "";
   sweep(room);
+  tellGens(room);
 }
 
-/** Runs the war while anyone serves an army. With nobody, it is paused: kept exactly as it stands. */
+/**
+ * Whether the war runs: while anyone commands an army; and, with someone here
+ * to see it, for the minute an army is kept for its general (so a colour opens
+ * before the eyes of whoever waits for it). Else it is paused, as it stands.
+ */
+function goesOn(room: Room): boolean {
+  const { sim } = war(room);
+  return sim.generals.some((g) => g && g.here.length > 0) || (room.players().length > 0 && sim.generals.some((g) => g && !g.ai));
+}
+
+/** Runs the war, if it goes on. */
 function run(room: Room): void {
   const w = war(room);
   if (w.running) return;
-  if (!w.sim.generals.some((g) => g && g.here.length > 0)) return;
+  if (!goesOn(room)) return;
   w.running = true;
   w.last = Date.now();
   w.empty = 0;
@@ -295,7 +401,7 @@ function run(room: Room): void {
       if (room.players().length > 0) w.empty = 0;
       else if (w.empty === 0) w.empty = now;
       else if (now - w.empty > (LEAVE_GRACE + 30) * 1000) for (const g of w.sim.generals) for (const pid of [...(g?.here ?? [])]) w.sim.leave(pid);
-      if (!w.sim.generals.some((g) => g && g.here.length > 0)) return stop();
+      if (!goesOn(room)) return stop();
       const due = Math.floor(((now - w.last) / STEP_MS) * w.speed);
       let steps = Math.min(4, due);
       // (Far behind, after a hiccup: the lost time is let go.)
@@ -368,12 +474,7 @@ function everySecond(room: Room): void {
     if (v.slot >= 0 && sim.generalOf(v.pid)?.slot !== v.slot) v.slot = -1;
     if (v.slot < 0) enlist(room, v);
   }
-  const gens = gensFor(w);
-  const text = JSON.stringify(gens);
-  if (text !== w.gens) {
-    w.gens = text;
-    for (const v of w.viewers.values()) if (room.mayBuild(v.pid)) room.send(v.pid, gens);
-  }
+  tellGens(room);
 }
 
 // ── What each page is told ────────────────────────────────────────────────
@@ -438,17 +539,20 @@ function sendAll(room: Room): void {
   }
   for (const v of w.viewers.values()) {
     const g = v.slot >= 0 ? sim.generals[v.slot] : null;
-    // (Someone who is not a general is sent nothing of the war.)
-    if (!g) continue;
-    const team = g.team;
-    const seesSpot = (x: number, z: number) => v.all || sim.sees(team, x, z);
-    const mine = (owner: number) => owner === g.slot;
+    // (Someone who is neither a general nor a bystander is sent nothing of the war.)
+    const eyes = !g && v.watch ? room.positionOf(v.pid) : null;
+    if (!g && !eyes) continue;
+    const team = g?.team ?? -1;
+    // A bystander sees what is near them, as a general's own eyes do, and nothing of any army's sight.
+    const far = eyes ? generalSight(eyes[1]) ** 2 : 0;
+    const seesSpot = g ? (x: number, z: number) => v.all || sim.sees(team, x, z) : (x: number, z: number) => (x - eyes![0]) ** 2 + (z - eyes![2]) ** 2 <= far;
+    const mine = (owner: number) => !!g && owner === g.slot;
     const out: Extract<ToPage, { m: "tick" }> = { m: "tick", t: sim.t };
 
     const u: number[] = [], x: number[] = [];
     for (const unit of sim.units) {
       if (unit.dead) continue;
-      const seen = !unit.inside && (v.all || mine(unit.owner) || sim.sees(team, unit.x, unit.z));
+      const seen = !unit.inside && (mine(unit.owner) || seesSpot(unit.x, unit.z));
       if (!seen) {
         if (v.sentA.delete(unit.id)) {
           v.sentB.delete(unit.id);
@@ -522,6 +626,7 @@ function sendAll(room: Room): void {
     room.send(v.pid, out satisfies ToPage);
     w.perf.sent += u.length * 5 + s.length * 4 + 40;
 
+    if (!g) continue;
     for (const note of h.notes) if (note.slot === g.slot) room.send(v.pid, { m: "note", text: note.text, kind: note.kind, ...(note.x === undefined ? {} : { x: Math.round(note.x), z: Math.round(note.z ?? 0) }) } satisfies ToPage);
     const routed = g.routedAt > 0 ? Math.max(0, Math.ceil(ROUTED_WAIT - (sim.t - g.routedAt))) : -1;
     const bank: Extract<ToPage, { m: "res" }> = { m: "res", l: Math.floor(g.lithium), p: Math.floor(g.plasma), used: sim.supplyUsed(g.slot), max: sim.supplyMax(g.slot), up: [g.upgrades.weapons, g.upgrades.armour], routed };
@@ -559,6 +664,11 @@ export function warMessage(room: Room, pid: string, data: unknown): void {
   if (msg.m === "serve") {
     const v = w.viewers.get(pid);
     if (v && isInt(msg.slot)) serve(room, v, msg.slot);
+    return;
+  }
+  if (msg.m === "watch") {
+    const v = w.viewers.get(pid);
+    if (v) stand(room, v, true);
     return;
   }
   const g = sim.generalOf(pid);

@@ -23,6 +23,9 @@ interface Marker {
 
 /** How long before it goes that a bubble, pin or line starts to fade, ms. */
 const FADE_MS = 800;
+/** What happened here (somebody joined, say) shows this long, and so many at once besides what is said. */
+const NEWS_SHOW_MS = 7_000;
+const NEWS_LINES = 2;
 /** Most bubbles, and most pins, on screen at once (the oldest go first). */
 const MOST_SHOWN = 8;
 /** A bubble sits this far above a builder's body centre, m. */
@@ -51,7 +54,7 @@ export class ChatView {
   private readonly note: HTMLElement;
   private readonly bubbles: Marker[] = [];
   private readonly pins: Marker[] = [];
-  private readonly lines: { el: HTMLElement; until: number; by: string; uid?: string }[] = [];
+  private readonly lines: { el: HTMLElement; until: number; by: string; uid?: string; news?: boolean }[] = [];
   /** Who the line talks to: everyone at first, then whichever was picked last, for the rest of the visit. */
   private to: ChatTo = "all";
   private draft = "";
@@ -296,6 +299,28 @@ export class ChatView {
     this.place(this.pins[this.pins.length - 1]!, this.mePosition);
   }
 
+  /** Something that happened here, as a quieter line among what is said to everyone. It never pushes out what somebody said. */
+  news(news: { text: string; who?: string; color?: string; uid?: string }, now: number): void {
+    const node = el("div", "");
+    node.className = "chat-line news";
+    node.innerHTML = `<b></b><span></span>`;
+    const who = node.firstChild as HTMLElement;
+    who.textContent = news.who ?? "";
+    who.hidden = !news.who;
+    if (news.color) (news.who ? who : (node.lastChild as HTMLElement)).style.color = readable(news.color);
+    node.lastChild!.textContent = news.text;
+    this.feed.appendChild(node);
+    this.lines.push({ el: node, until: now + NEWS_SHOW_MS, by: "", news: true, ...(news.uid ? { uid: news.uid } : {}) });
+    this.trim();
+  }
+
+  /** As many lines as there is room for, of each sort: the oldest goes. */
+  private trim(): void {
+    for (const [news, most] of [[true, NEWS_LINES], [false, FEED_LINES]] as const) {
+      while (this.lines.filter((l) => !!l.news === news).length > most) this.lines.splice(this.lines.findIndex((l) => !!l.news === news), 1)[0]!.el.remove();
+    }
+  }
+
   private line(said: WireSaid, now: number): void {
     const node = el("div", "");
     node.className = "chat-line";
@@ -305,7 +330,7 @@ export class ChatView {
     node.lastChild!.textContent = said.text;
     this.feed.appendChild(node);
     this.lines.push({ el: node, until: now + CHAT_SHOW_MS, by: said.by, ...(said.uid ? { uid: said.uid } : {}) });
-    while (this.lines.length > FEED_LINES) this.lines.shift()!.el.remove();
+    this.trim();
   }
 
   /** The viewer's own position, as last given to update(). */

@@ -67,6 +67,8 @@ interface Attachment extends WirePlayer {
   /** The page's build; when it is not this server's, the page is "outdated": it can watch, not move or build. */
   build?: string;
   outdated?: boolean;
+  /** Playing (not only on the menu): their coming was told, and their going will be. */
+  here?: boolean;
   /** When they joined (ms): until their first heartbeat, that counts as heard from. */
   joined?: number;
 }
@@ -308,6 +310,8 @@ export class World extends DurableObject<Env> {
         ws.serializeAttachment(player);
         return this.broadcast({ t: "join", player: publicPlayer(player) }, ws);
       }
+      case "here":
+        return this.begins(ws, player);
       case "sync":
         return send(ws, { t: "snap", pieces: this.allPieces() });
       case "board":
@@ -416,6 +420,39 @@ export class World extends DurableObject<Env> {
     serverOf(this.environment).joined?.(this.room(), player.id);
   }
 
+  /** A builder plays now: everyone is told they joined (not when they are only back after a moment). */
+  private begins(ws: WebSocket, player: Attachment): void {
+    if (player.here) return;
+    player.here = true;
+    ws.serializeAttachment(player);
+    const going = this.going.get(player.tab ?? player.id);
+    if (going !== undefined) {
+      clearTimeout(going);
+      this.going.delete(player.tab ?? player.id);
+    }
+    const own = serverOf(this.environment);
+    if (going === undefined && !own.ownNews) this.tell("joined", player, ws);
+    own.played?.(this.room(), player.id, going !== undefined);
+  }
+
+  /** Builders gone this very moment, by tab: told of only if they are not back soon (a dropped connection, a reload). */
+  private readonly going = new Map<string, ReturnType<typeof setTimeout>>();
+
+  /** Who joined and who left, gathered for a moment: told one by one, or, a crowd of them at once, as a number. */
+  private coming: { what: "joined" | "left"; name: string; color: string; uid?: string; except?: WebSocket }[] = [];
+  private tell(what: "joined" | "left", p: { name: string; color: string; uid?: string }, except?: WebSocket): void {
+    if (this.coming.push({ what, name: p.name, color: p.color, ...(p.uid ? { uid: p.uid } : {}), ...(except ? { except } : {}) }) > 1) return;
+    setTimeout(() => {
+      const all = this.coming;
+      this.coming = [];
+      for (const what of ["joined", "left"] as const) {
+        const some = all.filter((c) => c.what === what);
+        if (some.length > NEWS_EACH) this.broadcast({ t: "news", text: `${some.length} players ${what}` });
+        else for (const c of some) this.broadcast({ t: "news", text: what, who: c.name, color: c.color, ...(c.uid ? { uid: c.uid } : {}) }, c.except);
+      }
+    }, NEWS_MS);
+  }
+
   private drop(ws: WebSocket): void {
     const player = this.players.get(ws);
     this.players.delete(ws);
@@ -433,6 +470,14 @@ export class World extends DurableObject<Env> {
     this.release(player.id);
     serverOf(this.environment).left?.(this.room(), player.id);
     this.broadcast({ t: "leave", id: player.id });
+    if (player.here && this.players.size > 0) {
+      const key = player.tab ?? player.id;
+      clearTimeout(this.going.get(key) ?? null);
+      this.going.set(key, setTimeout(() => {
+        this.going.delete(key);
+        this.tell("left", player);
+      }, BACK_WITHIN_MS));
+    }
     this.tellCount();
     if (this.players.size === 0) this.flush();
   }
@@ -478,8 +523,10 @@ export class World extends DurableObject<Env> {
 
   /** True when a new piece would be built into somebody standing there (where they last said they were). */
   private onSomeone(piece: Piece): boolean {
+    const own = serverOf(this.environment);
     for (const player of this.players.values()) {
       const m = this.moves.get(player.id) ?? player.move;
+      if (m && own.inNobodysWay?.(this.room(), player.id)) continue;
       if (m && cutsIntoBody(piece, this.environment, [m[1] / 100, m[2] / 100, m[3] / 100])) return true;
     }
     return false;
@@ -1101,6 +1148,11 @@ export class World extends DurableObject<Env> {
         return p ? { name: p.name, color: p.color } : null;
       },
       tabOf: (id) => find(id)?.player.tab ?? null,
+      isPlaying: (id) => find(id)?.player.here === true,
+      news: (about, text, color, exceptId) => {
+        const p = about === null ? null : find(about)?.player;
+        this.broadcast({ t: "news", text, ...(p ? { who: p.name, color: p.color, ...(p.uid ? { uid: p.uid } : {}) } : color ? { color } : {}) }, exceptId === undefined ? undefined : find(exceptId)?.ws);
+      },
       remove: (ids, by) => this.takeOut(ids, by),
       place: (pieces, by) => this.putIn(pieces, by),
       wear: (point, hits, by) => this.wear(point, hits, by),
@@ -1303,6 +1355,11 @@ export class World extends DurableObject<Env> {
   private passing: ReturnType<typeof setTimeout> | null = null;
 }
 
+/** Builders who come (or go) at the same moment are told of one by one up to this many, gathered this long (ms). */
+const NEWS_EACH = 3;
+const NEWS_MS = 900;
+/** Back within this (ms), a builder never left: nothing is said. */
+const BACK_WITHIN_MS = 8_000;
 /** With more builders than this in a world, what happens is passed on several messages at a time, this often (ms). */
 const CROWD = 20;
 const PASS_MS = 50;

@@ -22,7 +22,7 @@ svg.mouse.look .l, svg.mouse.look .r { stroke: none; }
 
 /* Nothing of the game's over a menu, nor what cannot be used: riding, cutting a door, visiting. */
 body:not(.touch):not(.playing):not(.away) :is(#hotbar-wrap, #online, #world-panel, #crew, #hint, #edit-hint, #toast, #visit-bar, #keys-now, #chat-feed, #tip) { display: none; }
-body:not(.touch):is(.riding, .editing, .visiting) #hotbar-wrap { display: none; }
+body:not(.touch):is(.riding, .editing, .visiting:not(.row-menu)) #hotbar-wrap { display: none; }
 body:not(.touch).scoped :is(#hotbar, #material, #t-material) { display: none; }
 
 body:not(.touch) #hotbar { gap: 9px; padding: 9px; }
@@ -98,6 +98,7 @@ body:not(.touch) #chat-chip svg { width: 22px; height: 22px; }
 body:not(.touch) #chat-chip .label { display: none; }
 body:not(.touch) :is(#chat-chip, #visit-bar) kbd { font-size: 13px; }
 body:not(.touch) .chat-line, body:not(.touch) .chat-bubble { font-size: 16px; }
+body:not(.touch) .chat-line.news { font-size: 15px; }
 body:not(.touch) #chat-box { bottom: 124px; }
 body:not(.touch) #chat-input { height: 42px; font-size: 17px; }
 body:not(.touch) #chat-box button { height: 42px; font-size: 15px; }

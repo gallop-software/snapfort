@@ -32,6 +32,7 @@
     "qa:mojave-mobile": "node qa/mojave-mobile.mjs",
     "qa:mojave-load": "node qa/mojave-load.mjs",
     "qa:mojave-chaos": "node qa/mojave-chaos.mjs",
+    "qa:mojave-generals": "node qa/mojave-generals.mjs",
     "qa:mojave-keys": "node qa/mojave-keys.mjs",
     "qa:mojave-select": "node qa/mojave-select.mjs",
     "qa:look": "node qa/look.mjs",

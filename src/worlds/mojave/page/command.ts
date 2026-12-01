@@ -82,6 +82,8 @@ const TWICE_NEAR = 100;
 const SELECT_KEYS: Partial<Record<UnitKind, string>> = { trooper: "T", scout: "O", tank: "K", artillery: "Y", missile: "N", gunship: "G", transport: "U", emp: "L", titan: "I" };
 /** What a kind is called where there is little room (the row with all of them on it). */
 const SHORT: Partial<Record<UnitKind, string>> = { scout: "Scout", artillery: "Artillery", missile: "Missile", gunship: "Gunship", transport: "Transport", emp: "EMP", titan: "Titan" };
+/** What a bystander wears. */
+const BYSTANDER_GREY = "#9aa0a6";
 /** After an order's click, another this soon is the same click (ms): it neither selects nor lets go of anything. */
 const SAME_CLICK = 220;
 /** A report is as faint as it gets after this long, ms (it is never dropped for its age: only when the spot is seen again). */
@@ -108,7 +110,17 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
 
   /** Who this player is here: a general's slot, or -1 (there is no place for them: they are kept out), and why. */
   let slot = -1;
-  let why: "choose" | "visitor" | undefined;
+  let why: "choose" | "bystander" | undefined;
+  /** A bystander: no army, only looking round and talking. */
+  const watching = () => slot < 0 && why === "bystander";
+  /** The bystanders here. */
+  let bystanders: string[] = [];
+  /** When this player became one (the line that says so goes after a moment). */
+  let watchSince = 0;
+  /** When the list of armies came (what is kept for someone counts down from then). */
+  let gensAt = 0;
+  /** Whether a colour is kept for this player. */
+  const keptForMe = (g: WireGeneral) => !!g.held && g.was === game.myId();
   let start: [number, number] | null = null;
   let placed = false;
   const myPids = new Set<string>();
@@ -778,17 +790,30 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
         // Serve this army: on arriving, or changing sides.
         const to = Number(arg);
         if (to === slot) return setMode(null);
-        // (Not the computer's.)
-        if (Number.isInteger(to) && to >= 0 && to < 8 && !general(to)?.ai) send({ m: "serve", slot: to });
+        const g = general(to);
+        // (Not the computer's, and not somebody's.)
+        if (!g || g.ai) return;
+        if (!g.open && !keptForMe(g)) {
+          const who = g.pids[0] ? game.others().find((o) => o.id === g.pids[0])?.name : null;
+          game.play("deny");
+          return game.toast(who ? `${who} has it` : "Not open yet", 1800);
+        }
+        // An army comes with the Full Game.
+        if (!game.mayBuild()) return game.offer();
+        send({ m: "serve", slot: to });
         return;
       }
+      case "watch":
+        if (watching()) return setMode(null);
+        send({ m: "watch" });
+        return;
       case "back":
         // One level up, however the row was reached: from placing a building to its page of buildings, from the advanced
         // ones to the basic, from any other menu or an order waiting for its click to what is selected, and from a
         // selection to nothing selected.
         if (mapOn) return toggleMap();
         // (Someone who serves no army yet has only the armies to choose from: there is nothing to go back to.)
-        if (slot < 0) return;
+        if (slot < 0 && !watching()) return;
         // (A ring being drawn is let go of first.)
         if (ring) return void (ring = null);
         if (mode?.k === "place") return setMode({ k: "menu", page: BUILDINGS[mode.kind].advanced ? 1 : 0 });
@@ -840,22 +865,32 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
 
   function row(): { tiles: RowTile[] | null; status: string | null; html?: string } {
     const tile = (id: string, key: string, label: string, icon: string, more: Partial<RowTile> = {}): RowTile => ({ id, key, label, icon: ICONS[icon] ?? "", ...more });
-    /** The colours, each a tile, with how many generals serve its army now ("nobody": taking it up begins one afresh); the computer's (pink) shown, never to be chosen. */
-    const armies = (): RowTile[] =>
-      [...generals]
-        // (Only those there are to choose from.)
+    /** Who a builder is, by id. */
+    const nameOf = (pid: string) => (pid === game.myId() ? "you" : (game.others().find((o) => o.id === pid)?.name ?? "taken"));
+    /** Seconds a kept colour has left. */
+    const heldFor = (g: WireGeneral) => Math.max(1, Math.ceil((g.held ?? 0) - (performance.now() - gensAt) / 1000));
+    /** The colours, each a tile: open, or who has it, or how long it is kept for whoever left it; and, last, a bystander's grey. */
+    const armies = (): RowTile[] => [
+      ...[...generals]
+        // (Pink is the computer's, always.)
         .filter((g) => !g.ai)
         .sort((a, b) => a.slot - b.slot)
         .map((g) => {
-          const others = g.pids.filter((id) => id !== game.myId()).length;
-          const name = ARMY_COLOR_NAMES[g.slot] ?? "grey";
-          return tile(`serve:${g.slot}`, `${g.slot + 1}`, name[0]!.toUpperCase() + name.slice(1), "", { icon: flag(g.color), sub: g.slot === slot ? (others ? `you + ${others}` : "you") : others === 0 ? "nobody" : others === 1 ? "1 general" : `${others} generals`, on: g.slot === slot });
-        });
+          const name = ARMY_COLOR_NAMES[g.slot] ?? "grey", own = g.slot === slot, theirs = keptForMe(g);
+          const sub = own ? "you" : g.held ? (theirs ? `back in ${heldFor(g)} s` : `opens ${heldFor(g)} s`) : g.pids[0] ? nameOf(g.pids[0]) : "open";
+          return tile(`serve:${g.slot}`, `${g.slot + 1}`, name[0]!.toUpperCase() + name.slice(1), "", { icon: flag(g.color), sub, on: own, off: !own && !g.open && !theirs });
+        }),
+      tile("watch", "8", "Bystander", "", { icon: flag(BYSTANDER_GREY), sub: watching() ? "you" : "only look", on: watching() }),
+    ];
     // Not a general of any army yet: the armies, to choose from.
-    if (slot < 0) return why === "choose" ? { tiles: armies(), status: game.touch ? "Pick your colour!" : "Pick your colour! Press its number" } : { tiles: null, status: null };
+    const back = (label = "Back") => tile("back", "⌫", label, label === "Cancel" || label === "Deselect" ? "cancel" : "back");
+    const choosing = game.touch ? "Pick your colour!" : "Pick your colour! Press its number";
+    if (watching() && !(mode?.k === "menu" && mode.page === "army")) return { tiles: [tile("menu:army", "J", "Join an army", "army")], status: performance.now() - watchSince < 8000 ? "Bystander: look around and chat" : null };
+    if (slot < 0 && why === "choose") return { tiles: armies(), status: choosing };
+    if (watching()) return { tiles: [...armies(), back()], status: generals.some((g) => g.open) ? choosing : "All taken: wait here, one opens by itself" };
+    if (slot < 0) return { tiles: null, status: null };
     const cost = (lithium: number, plasma: number) => (plasma > 0 ? `${lithium} · ${plasma} pl` : `${lithium}`);
     const has = (kind: BuildingKind) => [...army.buildings.values()].some((b) => mine(b.o) && b.kind === kind && b.d === 0);
-    const back = (label = "Back") => tile("back", "⌫", label, label === "Cancel" || label === "Deselect" ? "cancel" : "back");
     const building = (k: BuildingKind, more: Partial<RowTile> = {}) => {
       const def = BUILDINGS[k];
       const free = k === "core" && bank.routed === 0;
@@ -883,7 +918,7 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
       };
     }
     if (mode?.k === "menu" && mode.page === "army") {
-      return { tiles: [...armies(), back()], status: game.touch ? "Tap a colour to switch" : "Press a number to switch. An army left empty is gone in a minute" };
+      return { tiles: [...armies(), back()], status: game.touch ? "Tap a colour to switch" : "Press a number to switch. Your army waits a minute for you, then is gone" };
     }
     if (mode?.k === "menu") {
       const page = mode.page as 0 | 1;
@@ -1034,27 +1069,28 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
       case "you": {
         const was = slot;
         slot = msg.slot;
+        const wasWatching = watching();
         why = msg.why;
         for (const pid of msg.pids ?? []) myPids.add(pid);
         start = msg.start ?? null;
-        // No place here for them now: kept out, with why on the menu. Let in the moment there is one.
-        // Without the Full Game there is no place here: kept out, with why on the menu.
-        game.shut(why === "visitor" ? { text: game.env.card.closed ?? "", unlock: true } : null);
         // After saying who this is, the server sends everything afresh. The same army as before (the connection was
         // lost and found): what is drawn stays until then, so nothing blinks. Another army: nothing of the old is kept.
-        if (was === slot && slot >= 0) army.refresh(now);
+        if (was === slot && (slot >= 0 || watching())) army.refresh(now);
         else {
           army.clear();
           reports.clear();
           deselect();
           setMode(null);
         }
+        if (watching() && !wasWatching) watchSince = performance.now();
+        // (A general who leaves their army for none stays where they stand.)
+        if (watching() && was >= 0) placed = true;
         if (was !== slot) {
           sight.clear();
-          placed = false;
+          if (!watching()) placed = false;
           if (slot >= 0) intro();
           // Whose all this is: said every time a place is taken, since it is never the general's own colour that marks it.
-          if (slot >= 0) panel.note(`You serve the ${ARMY_COLOR_NAMES[slot] ?? "grey"} army: this base and everything ${ARMY_COLOR_NAMES[slot] ?? "grey"} is yours to command, with whoever else serves it.`, "ready");
+          if (slot >= 0) panel.note(`You command the ${ARMY_COLOR_NAMES[slot] ?? "grey"} army: this base and everything ${ARMY_COLOR_NAMES[slot] ?? "grey"} is yours.`, "ready");
           // Playing already (they have just chosen an army, or changed sides): straight to its base.
           if (slot >= 0 && start && game.playing()) {
             placed = true;
@@ -1070,6 +1106,8 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
       case "gens":
         // (For a moment after a new version goes out, a world may still be running the one before, which named one builder to an army: read either.)
         generals = msg.g.map((g) => ({ ...g, pids: Array.isArray(g.pids) ? g.pids : typeof (g as { pid?: unknown }).pid === "string" && (g as { pid?: string }).pid ? [(g as { pid?: string }).pid!] : [] }));
+        bystanders = msg.by ?? [];
+        gensAt = now;
         cardDirty = true;
         return;
       case "fields":
@@ -1164,15 +1202,20 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
     const digit = code.startsWith("Digit") ? Number(code.slice(5)) : -1;
     // Choosing an army (on arriving, or changing sides): its number.
     if (why === "choose" && slot < 0) {
-      if (digit >= 1 && digit <= 8) act(`serve:${digit - 1}`);
+      if (digit >= 1 && digit <= 8) act(digit === 8 ? "watch" : `serve:${digit - 1}`);
       return /^(Key[A-Z]|Digit\d|F[1-4]|Backspace|Backquote)$/.test(code);
     }
-    if (slot < 0) return false;
     if (mode?.k === "menu" && mode.page === "army") {
-      if (digit >= 1 && digit <= 8) act(`serve:${digit - 1}`);
+      if (digit >= 1 && digit <= 8) act(digit === 8 ? "watch" : `serve:${digit - 1}`);
       else act("back");
       return true;
     }
+    // A bystander: J to join an army; nothing to build or command with. (Anything else of everyone's, the Full Game's U say, is theirs.)
+    if (watching()) {
+      if (code === "KeyJ") act("menu:army");
+      return code === "KeyJ" || digit >= 0 || /^(Key[ZFXCVBGTRQENH]|F[1-4]|Backspace|Backquote)$/.test(code);
+    }
+    if (slot < 0) return false;
     if (digit >= 0) {
       // (Ctrl, Alt or Shift saves: some browsers keep Ctrl + number for themselves.)
       // (Not Shift on the run: that is running, and the group is wanted, not overwritten.)
@@ -1292,7 +1335,7 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
       else if (slot >= 0 && selectedBuildings.size > 0) send({ m: "rally", ids: [...selectedBuildings], at: spot });
       return take();
     }
-    if (slot < 0) return why === "choose" ? take() : false;
+    if (slot < 0) return why === "choose" || watching() ? take() : false;
     // (A ring begun by a tap is finished by the next.)
     if (ring && button === 0) {
       finishRing();
@@ -1401,7 +1444,7 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
    */
   function tap(): boolean {
     if (mapOn) return toggleMap(), true;
-    if (slot < 0) return false;
+    if (slot < 0) return watching() && mode?.k === "menu" ? (setMode(null), true) : false;
     if (ring || mode?.k === "place" || mode?.k === "target") {
       onMouse(0, true, true);
       onMouse(0, false);
@@ -1431,6 +1474,11 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
 
   function update(): void {
     const now = performance.now();
+    if (watching() && !placed && start && game.playing()) {
+      placed = true;
+      const at = game.clearSpot(start[0], 0.95, start[1]) ?? [start[0], 0.95, start[1]];
+      game.player.teleport(at[0], at[1], at[2]);
+    }
     if (faceHome > 0 && start && game.playing()) {
       faceHome--;
       game.face(Math.atan2(start[0], start[1]));
@@ -1458,7 +1506,7 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
     if (now - lookAt > 250) {
       lookAt = now;
       // (Not before the general has arrived at their base: where they stood on the menu is not seen.)
-      if (slot >= 0 && placed) {
+      if ((slot >= 0 || watching()) && placed) {
         const sources: [number, number, number][] = [];
         for (const u of army.units.values()) {
           if (!mine(u.owner)) continue;
@@ -1484,16 +1532,25 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
           game.wear(pid, g.color);
         }
       }
-      if (slot >= 0 && game.myId()) {
+      for (const pid of bystanders) {
+        dressed.add(pid);
+        game.wear(pid, BYSTANDER_GREY);
+      }
+      if ((slot >= 0 || watching()) && game.myId()) {
         dressed.add(game.myId());
-        game.wear(game.myId(), ARMY_COLORS[slot] ?? null);
+        game.wear(game.myId(), slot >= 0 ? (ARMY_COLORS[slot] ?? null) : BYSTANDER_GREY);
+      }
+      // A bystander is in nobody's way: built round, they are put beside it.
+      if (watching() && placed && game.playing()) {
+        const p = game.player.position, at = game.clearSpot(p.x, p.y, p.z);
+        if (at && Math.hypot(at[0] - p.x, at[1] - p.y, at[2] - p.z) > 0.4) game.player.teleport(at[0], at[1], at[2]);
       }
       for (const id of wearing) if (!dressed.has(id)) game.wear(id, null);
       wearing = dressed;
-      // Only generals in sight are drawn: where the others are is not this general's to know (and whoever is not a general is not here at all).
+      // Only those in sight are drawn: where the others are is not this general's to know (and whoever is still choosing is not here at all).
       for (const o of game.others()) {
-        const g = generals.find((x) => x.pids.includes(o.id));
-        game.conceal(o.id, !g || slot < 0 || (!!o.position && !sight.sees(o.position[0], o.position[2])));
+        const g = generals.some((x) => x.pids.includes(o.id)) || bystanders.includes(o.id);
+        game.conceal(o.id, !g || (slot < 0 && !watching()) || (!!o.position && !sight.sees(o.position[0], o.position[2])));
       }
     }
 
@@ -1564,7 +1621,7 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
       while (pings.length > 0 && now - pings[0]!.at > 2500) pings.shift();
       const p = game.player.position;
       panel.drawMap({
-        visible: slot >= 0 ? sight.visible : null,
+        visible: slot >= 0 || watching() ? sight.visible : null,
         dots,
         me: { x: p.x, z: p.z, yaw: game.viewYaw() },
         pings: pings.map((q) => ({ x: q.x, z: q.z, age: ((now - q.at) % 1250) / 1250, color: q.color })),
@@ -1630,7 +1687,8 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
       cursor.z = Math.max(-HALF, Math.min(HALF, cursor.z - dy * k));
       return true;
     },
-    busy: () => slot >= 0 && (selected.size > 0 || selectedBuildings.size > 0 || mode !== null || mapOn),
+    mayPing: () => !watching(),
+    busy: () => watching() || slot >= 0 && (selected.size > 0 || selectedBuildings.size > 0 || mode !== null || mapOn),
     spawn() {
       if (slot >= 0 && start) {
         placed = true;
@@ -1638,7 +1696,11 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
         faceHome = 3;
         return game.clearSpot(start[0], 0.95, start[1]) ?? [start[0], 0.95, start[1]];
       }
-      // (Not a general: they are kept on the menu, and this is only where the menu looks from.)
+      if (watching() && start) {
+        placed = true;
+        return game.clearSpot(start[0], 0.95, start[1]) ?? [start[0], 0.95, start[1]];
+      }
+      // (Choosing still: this is only where they look from.)
       return [2.5, 0.95, -62.5];
     },
     useTool(id) {
@@ -1647,7 +1709,7 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
       else if (id === "works") worksKey();
       else if (id === "select") game.touch ? act("menu:sel") : armyKey();
     },
-    extras: () => (slot >= 0 ? [{ label: "Change army", key: "J", run: () => act("menu:army") }] : []),
+    extras: () => (slot >= 0 || watching() ? [{ label: slot >= 0 ? "Change army" : "Join an army", key: "J", run: () => act("menu:army") }] : []),
     blocks: (spec) => slot < 0 || cutsIn(spec) || bank.l < PIECE_COST || !!wallWhy(spec),
     whyBlocked(spec) {
       if (slot < 0) return "Choose an army first";
@@ -1680,7 +1742,7 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
     sight,
     // Units on the ground are solid to the general (thrown ones too: a tank coming down is not walked through).
     *bodies() {
-      if (slot < 0) return;
+      if (slot < 0 && !watching()) return;
       for (const u of army.units.values()) {
         const def = UNITS[u.kind];
         if (def.air || u.goneAt) continue;

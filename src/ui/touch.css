@@ -107,7 +107,9 @@ body.chatting #t-chat, body.chatting #t-ping, body.chatting #t-players { display
 body.touch #online { display: none; }
 
 /* ───────────── The row of pieces, along the top: pictures; the one in hand says its name ───────────── */
-body.touch:not(.playing) #hotbar-wrap, body.touch.visiting #hotbar-wrap, body.touch.chatting #hotbar-wrap { display: none; }
+/* (Visiting with a row of the world's own over there: the offer is at the foot, between the thumbs.) */
+body.touch.visiting.row-menu #visit-bar { top: auto; bottom: calc(max(var(--sab, 0px), 6px) + 4px * var(--u)); }
+body.touch:not(.playing) #hotbar-wrap, body.touch.visiting:not(.row-menu) #hotbar-wrap, body.touch.chatting #hotbar-wrap { display: none; }
 /* (Riding, or cutting a door: there is nothing to pick.) */
 body.touch:has(#touch[data-mode="ride"]) #hotbar-wrap, body.touch:has(#touch[data-mode="edit"]) #hotbar-wrap { display: none; }
 body.touch:has(#touch:is([data-mode="ride"], [data-mode="edit"], [data-mode="crew"])) { --under: var(--t); }
@@ -137,7 +139,8 @@ body.touch .slot.menu svg { width: calc(25px * var(--u)); height: calc(25px * va
 body.touch .slot.menu .label { display: flex; max-width: 100%; font-size: calc(10.5px * var(--u)); line-height: 1.02; letter-spacing: -0.01em; }
 body.touch .slot.menu .label small { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: calc(10.5px * var(--u)); line-height: 1.1; opacity: 0.75; }
 body.touch .slot.menu:has(small) svg { width: calc(20px * var(--u)); height: calc(20px * var(--u)); }
-body.touch .slot.menu { overflow: hidden; }
+body.touch .slot.menu { overflow: hidden; min-width: 0; }
+body.touch #hotbar:has(.slot.menu:nth-child(9)) .slot.menu .label { font-size: calc(9px * var(--u)); letter-spacing: -0.04em; }
 
 /* ───────────── Words on the screen: few, big enough to read, in one place under the row ───────────── */
 body.touch #world-panel, body.touch #edit-hint, body.touch #net { top: var(--under, calc(var(--t) + 62px * var(--u))); bottom: auto; max-width: min(56vw, 460px); white-space: normal; text-align: center; font-size: calc(13px * var(--u)); padding: 5px 14px; border-radius: 14px; line-height: 1.25; }

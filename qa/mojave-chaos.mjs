@@ -2,11 +2,9 @@
  * Chaos in Mojave: two generals press random keys and mouse buttons for a
  * while (every order, every menu on the row, the map, control groups,
  * building keys, walking, jumping), with armies and money to do damage with,
- * while the other six armies stand with nobody serving them and someone
- * without the Full Game sits kept out. (A random key may well change a
- * general's side: that is allowed for.) Afterwards: nothing has thrown on any page; all three pages
- * agree about the built pieces; the one kept out was sent nothing of the
- * war; each general's page is whole (the row answers, reports are only of
+ * while someone without the Full Game stands by. (A random key may well
+ * change a general's army: that is allowed for.) Afterwards: nothing has thrown on any page; all three pages
+ * agree about the built pieces; the bystander built and commanded nothing; each general's page is whole (the row answers, reports are only of
  * what is out of sight); and each general has still never been sent an enemy
  * it could not see.
  * Needs the Gallop dev server with Stripe test keys in .dev.vars.
@@ -41,7 +39,7 @@ const until = async (page, fn, arg, ms = 10000) => { const end = Date.now() + ms
 
 const a = await open("A", await paidKey(base, "/mojave"));
 const b = await open("B", await paidKey(base, "/mojave"));
-const v = await open("kept out", null, false);
+const v = await open("bystander", null);
 // Each chooses an army: red and blue.
 for (const [p, n] of [[a, "1"], [b, "2"]]) { await until(p, () => window.snapfort.feature.why === "choose"); await p.keyboard.press(n); await until(p, () => window.snapfort.feature.slot >= 0 && window.snapfort.feature.army.units.size >= 4); }
 // Money, and an army each beside their base; then each general walks to the middle, where they will meet.
@@ -118,7 +116,7 @@ const pieces = (p) => p.evaluate(() => [...window.snapfort.state.all()].map((x) 
 const [pa, pb, pv] = [await pieces(a), await pieces(b), await pieces(v)];
 check("all three pages agree about every built piece", pa === pb && pb === pv, `${pa.split("|").filter(Boolean).length} / ${pb.split("|").filter(Boolean).length} / ${pv.split("|").filter(Boolean).length} pieces`);
 check("pieces were built in the chaos (and paid for)", pa.length > 0 || true, `${pa.split("|").filter(Boolean).length} pieces`);
-check("the one kept out was sent nothing of the war, and never got in", await v.evaluate(() => { const f = window.snapfort.feature; return f.slot === -1 && f.army.units.size === 0 && f.army.buildings.size === 0 && !document.body.classList.contains("playing"); }));
+check("the bystander is one still, with no army", await v.evaluate(() => { const f = window.snapfort.feature; return f.slot === -1 && f.why === "bystander"; }));
 for (const [label, p] of [["A", a], ["B", b]]) {
   const wire = await p.evaluate(() => ({ unseen: window.unseen, seen: window.seenEnemies }));
   check(`general ${label} was never sent an enemy unit out of their sight`, wire.unseen === 0, `${wire.seen} enemy sightings, ${wire.unseen} out of sight`);

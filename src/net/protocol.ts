@@ -82,6 +82,8 @@ export type ClientMessage =
   /** Get on trebuchet `id`, standing at `at`. */
   | { t: "board"; id: string; at: WireVec }
   | { t: "leave" }
+  /** Playing now (not only looking at the menu): from here on, their coming and going is told. */
+  | { t: "here" }
   /** Throw from the trebuchet you are on at point `to`. */
   | { t: "fire"; id: string; to: WireVec }
   /** Joins the world; `key` (a SnapFort key) lets its owner build in a paid world. */
@@ -186,6 +188,8 @@ export type ServerMessage =
   | { t: "reported"; who: string; ok: boolean }
   | { t: "join"; player: WirePlayer }
   | { t: "leave"; id: string }
+  /** Something that happened here, said as a line of chat is: who (with their colour), and what ("joined"). No `who`: only what. */
+  | { t: "news"; text: string; who?: string; color?: string; uid?: string }
   | { t: "moves"; m: WireMove[] }
   /** `v`: the server's protocol version (with "version"); older servers did not send it. "banned": this device was removed by the owner. */
   | { t: "error"; reason: "full" | "version" | "bad" | "banned"; v?: number };

@@ -49,8 +49,14 @@ export interface WireGeneral {
   /** The army's name: its colour's ("blue army"). */
   name: string;
   color: string;
-  /** The builders serving it now. */
+  /** The builder commanding it now (none, or one). */
   pids: string[];
+  /** Nobody has it: anyone may take it up. */
+  open?: boolean;
+  /** Its general has gone: kept for them this many seconds more (as this was sent), then open. */
+  held?: number;
+  /** …and who that general is. */
+  was?: string;
   /** The computer's (pink): nobody may serve it. */
   ai?: boolean;
 }
@@ -60,13 +66,13 @@ export type WireField = [number, number, number, number, number, number];
 
 export type ToPage =
   /**
-   * Who you are here: a general of an army (`slot`), with where to stand on
+   * Who you are here: the general of an army (`slot`), with where to stand on
    * arriving; or of none (-1): you have still to choose one ("choose": the
-   * list of armies follows), or commanding here needs the Full Game
-   * ("visitor"), and then nothing more of the war is sent.
+   * list of armies follows), or are a bystander, who walks about, talks, and
+   * is sent what is near them.
    */
-  | { m: "you"; slot: number; why?: "choose" | "visitor"; start?: [number, number]; /** Every id this army has been built under (pieces carry the id of whoever built them). */ pids?: string[] }
-  | { m: "gens"; g: WireGeneral[] }
+  | { m: "you"; slot: number; why?: "choose" | "bystander"; start?: [number, number]; /** Every id this army has been built under (pieces carry the id of whoever built them). */ pids?: string[] }
+  | { m: "gens"; g: WireGeneral[]; /** The bystanders here. */ by?: string[] }
   | { m: "fields"; f: WireField[] }
   /** Your bank: lithium, plasma, supply in use and the limit, upgrade levels, and seconds until a routed general's free Core (-1: not routed). */
   | { m: "res"; l: number; p: number; used: number; max: number; up: [number, number]; routed: number }
@@ -120,8 +126,10 @@ export type ToServer =
   | { m: "research"; id: number; kind: UpgradeKind }
   | { m: "rally"; ids: number[]; at: WireSpot }
   | { m: "scrap"; id: number }
-  /** Serve this army: on arriving, or changing sides at any moment. */
+  /** Take up this army: on arriving, or changing at any moment (refused unless it is open, or kept for them). */
   | { m: "serve"; slot: number }
+  /** Be a bystander: no army, only looking round and talking. */
+  | { m: "watch" }
   /** For checks, on a developer's own computer only. */
   | { m: "dev"; do: "rich" | "spawn" | "stress" | "kill" | "speed" | "perf" | "fresh" | "quiet" | "all"; kind?: UnitKind; n?: number; at?: WireSpot; slot?: number; on?: boolean };
 

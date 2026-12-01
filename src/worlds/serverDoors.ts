@@ -29,6 +29,12 @@ export interface WorldServer {
   /** A builder has joined and been sent the shared world: send them this world's own things. */
   joined?(room: Room, playerId: string): void;
   left?(room: Room, playerId: string): void;
+  /** A builder began to play (they joined when the page opened, on its menu); `back`: they were here a moment ago (a reload, a dropped connection). */
+  played?(room: Room, playerId: string, back: boolean): void;
+  /** True: this world says itself who comes ("joined" is not said for it); `Room.news` is how. */
+  ownNews?: boolean;
+  /** Whether this builder's body is in nobody's way (pieces may be built where they stand). */
+  inNobodysWay?(room: Room, playerId: string): boolean;
   /** A builder who was here already may build now, or may no longer (a key typed in or taken away, a seat found or lost): `room.mayBuild` says which. */
   access?(room: Room, playerId: string): void;
   /** A world message from a builder's page (see WorldPage.start): anything at all, so check it. */
@@ -145,6 +151,10 @@ export interface Room {
    * hits breaks, and what that strands falls, as when a stone lands.
    */
   wear?(point: Vec, hits: readonly (readonly [string, number])[], by: string): void;
+  /** Tells everyone (but `exceptId`) something that happened, as a line of chat: who, and what. `about` null: only what, in that colour. */
+  news?(about: string | null, text: string, color?: string, exceptId?: string): void;
+  /** Whether that builder is playing (see `WorldServer.played`). */
+  isPlaying?(playerId: string): boolean;
   /** True in a test room on a developer's own computer (there are none on the live site): what is only for checks may be allowed there. */
   test?(): boolean;
   /**

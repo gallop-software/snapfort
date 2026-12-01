@@ -755,3 +755,14 @@ Checks: `sim.test.ts`: begins on its own start when open, else another, and with
 
 Checks: `ai.test.ts`: begun with someone's Foundry on its start, it begins elsewhere on open ground (the Foundry stands), behind its shield; with nowhere open, on its own start, the Foundry taken away; routed with someone's Sentry by its start, it begins again on open ground and the Sentry stands. Unit tests all pass; the 1,700-unit test 17.9 ms a step.
 
+
+## One general to a colour, bystanders, and who comes and goes (user, 2026-11-30: "only one general can command a color. but other players can still join and walk around and even chat. but they can't build anything or do anything in the world"; "yes, non paid accounts can be bystanders")
+
+This replaces "any number of generals serve an army" (the third pass, above) and "nobody enters only to watch".
+
+- **One general to a colour**, refused by the server (`Sim.mayTake`, `Sim.serve`). The row's tiles are the seven colours and, 8, Bystander, in grey; pink stays the computer's. Each tile says live: open, whose it is, or the seconds left for which it is kept. J opens them at any moment, for generals and bystanders.
+- **Leaving** (J, a bystander, a dropped connection, a closed page) keeps the army a minute for that general alone; then it is wiped and the colour open. One army at most is kept for a person, the last they left (`letGo`): else one person could keep all seven from everyone. The war's clock goes on through that minute while anyone is connected (`goesOn`), so whoever waits on J sees the colour open.
+- **Bystanders** wear grey (#9aa0a6), walk, look and talk. No pieces, orders or pings. They are sent what is near them only (their own `generalSight`), never an army's sight. Their bodies are in nobody's way (`WorldServer.inNobodysWay`); built round, they are put beside it. Without the Full Game, or with no colour open, whoever plays is one; a colour picked without the Full Game offers it (`PageGame.offer`). A tab that chose it is one again when it comes back. Losing a seat makes a general one.
+- **Who comes and goes**, in every world: `{t:"here"}` from a page as it begins to play, `{t:"news"}` to everyone, a quieter line among the chat's (two at most, 7 s, never in place of what somebody said). "left" waits 8 s and is not said of a tab that came back. More than three at once are one line ("5 players joined"). Nothing is shown of a blocked player. Mojave says its own (`ownNews`): commands Red, left Red for Green, is a bystander, Red is open.
+
+Checks: `world.test.ts`, `sim.test.ts`; `npm run qa:mojave-generals` (53).

@@ -35,7 +35,7 @@ const stand = async (page, x, z, yaw, pitch = 0.1) => {
 };
 const bubbles = (page) => sf(page, () => [...document.querySelectorAll(".chat-bubble")].map((b) => { const r = b.getBoundingClientRect(); return { name: b.querySelector("b").textContent, text: b.querySelector("span").textContent, edge: b.classList.contains("edge"), all: b.classList.contains("all"), mine: b.classList.contains("mine"), x: r.left + r.width / 2, y: r.top + r.height / 2, left: r.left, right: r.right, top: r.top, bottom: r.bottom, shown: getComputedStyle(b).visibility !== "hidden" }; }));
 const pins = (page) => sf(page, () => [...document.querySelectorAll(".chat-pin")].map((p) => { const r = p.getBoundingClientRect(); return { name: p.querySelector("b").textContent, dist: p.querySelector("em").textContent, edge: p.classList.contains("edge"), x: r.left + r.width / 2, bottom: r.bottom }; }));
-const lines = (page) => sf(page, () => [...document.querySelectorAll(".chat-line")].map((l) => l.textContent));
+const lines = (page) => sf(page, () => [...document.querySelectorAll(".chat-line:not(.news)")].map((l) => l.textContent));
 const toast = (page) => sf(page, () => document.getElementById("toast").textContent);
 /** Closes the chat line without sending: empty it, then Enter (there is no other way on a computer). */
 const closeLine = async (page) => { await sf(page, () => { document.getElementById("chat-input").value = ""; }); await page.keyboard.press("Enter"); await wait(300); };

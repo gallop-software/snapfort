@@ -318,7 +318,7 @@ await aim(a, spot9, [spot9[0] - inX * 14, spot9[2] - inZ * 14]);
 const ghost9 = () => sf(a, () => { const m = window.snapfort.scene.getMeshByName("mojave-ghost-foundry"); return { on: m?.isEnabled() ?? false, red: m?.material.name === "mojave-ghost-bad", line: document.getElementById("world-panel").textContent }; });
 let g9 = await ghost9();
 check("9. on clear ground, the Foundry's preview is green", g9.on && !g9.red, JSON.stringify(g9));
-// A second general of the same army stands right where it would go.
+// A second general, of another army, stands right where it would go.
 const b = await context.browser().newContext({ viewport: { width: 900, height: 600 } }).then(async (cb) => {
   await cb.addInitScript((k) => { localStorage.setItem("snapfort.key", k); localStorage.setItem("snapfort.tips", "done"); localStorage.setItem("snapfort.mojave.intro", "seen"); }, key2);
   return cb.newPage();
@@ -329,8 +329,8 @@ await b.click("#play-free");
 await until(b, () => window.snapfort.feature.why === "choose" || window.snapfort.feature.slot >= 0, null, 15000);
 // (The key counts only once the mouse is captured: a moment, on a slow page.)
 await until(b, () => window.snapfort.input.locked, null, 15000);
-for (let i = 0; i < 5 && (await sf(b, () => window.snapfort.feature.slot !== 0)); i++) { await b.keyboard.press("1"); await wait(600); }
-await until(b, () => window.snapfort.feature.slot === 0, null, 15000);
+for (let i = 0; i < 5 && (await sf(b, () => window.snapfort.feature.slot !== 1)); i++) { await b.keyboard.press("2"); await wait(600); }
+await until(b, () => window.snapfort.feature.slot === 1, null, 15000);
 // (Joining, a general is put by their base: the move there may come after this one, so they are put on the spot until A sees them on it.)
 for (let i = 0; i < 12; i++) {
   await sf(b, ([x, z]) => window.snapfort.player.teleport(x, 0.95, z), [spot9[0], spot9[2]]);

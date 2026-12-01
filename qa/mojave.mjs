@@ -1,15 +1,15 @@
 /**
  * Mojave: seven colours for people and the computer's (pink: off in this test
  * room until the check near the end turns it on). A general chooses a colour from tiles on the row (one nobody
- * serves begins a new army), commands all of it with whoever else serves it,
- * and may change sides at any moment; an army nobody serves for a minute is
+ * has begins a new army), commands all of it alone,
+ * and may change at any moment; an army left for a minute is
  * gone, everything of it. They
  * mine, build (the building shown before it is placed, standing at once),
  * make units (the queue shown as pictures, with a bar on the one being
  * made), select and order them with the keys and the mouse, and fight. The
  * land is never dark, but an enemy shows only while in sight, and the map
  * keeps what was last seen. Pieces cost lithium, of one material, and stay
- * with the army they were built for; nobody watches. Needs the Gallop dev
+ * with the army they were built for; bystanders see only what is near. Needs the Gallop dev
  * server with Stripe test keys in .dev.vars. Run: npm run qa:mojave
  */
 import { mkdirSync } from "node:fs";
@@ -74,15 +74,15 @@ const a = await open("A", keyA);
 await until(a, () => window.snapfort.feature.why === "choose" && window.snapfort.feature.generals.length === 8);
 await rowHas(a, ["Red", "Blue", "Teal"]);
 let tiles = await row(a);
-check("arriving, the row offers the seven armies to serve, each with its number (the computer's is not among them); nothing of the war is known yet", tiles.length === 7 && tiles.map((t) => t.key).join("") === "1234567" && tiles.slice(0, 7).every((t) => t.sub === "nobody") && await sf(a, () => window.snapfort.feature.slot === -1 && window.snapfort.feature.army.units.size === 0), tiles.map((t) => `${t.key}:${t.label} (${t.sub})`).join(" "));
-check("each tile is in its army's colour", await sf(a, () => { const fills = [...document.querySelectorAll("#hotbar .slot svg path[style]")].map((p) => p.style.fill); return fills.length === 7 && new Set(fills).size === 7; }));
+check("arriving, the row offers the seven colours, each with its number, and 8, a bystander (the computer's is not among them); nothing of the war is known yet", tiles.length === 8 && tiles.map((t) => t.key).join("") === "12345678" && tiles.slice(0, 7).every((t) => t.sub === "open") && await sf(a, () => window.snapfort.feature.slot === -1 && window.snapfort.feature.army.units.size === 0), tiles.map((t) => `${t.key}:${t.label} (${t.sub})`).join(" "));
+check("each tile is in its army's colour", await sf(a, () => { const fills = [...document.querySelectorAll("#hotbar .slot svg path[style]")].map((p) => p.style.fill); return fills.length === 8 && new Set(fills).size === 8; }));
 await a.screenshot({ path: "qa/shots/mojave-choose.png" });
 await a.keyboard.press("1");
 await until(a, () => window.snapfort.feature.slot >= 0 && window.snapfort.feature.army.units.size >= 4);
 let wa = await war(a);
 check("pressing its number, they serve that army at once, and command it as it stands: its Core and Haulers", wa.slot === 0 && wa.buildings.some((b) => b.kind === "core" && b.owner === 0) && wa.units.filter((u) => u.kind === "hauler" && u.owner === 0).length >= 4 && Math.hypot(wa.pos[0], wa.pos[2]) > 300, `slot ${wa.slot}, ${wa.buildings.length} buildings, ${wa.units.length} units, at ${wa.pos.map(Math.round)}`);
 check("there are eight armies, and this general is the only one serving any", (await until(a, () => { const g = window.snapfort.feature.generals; return g.length === 8 && g.reduce((n, x) => n + x.pids.length, 0) === 1 && g[0].pids.length === 1; })) === true);
-check("they are told whose all this is: the army's colour, by name", await sf(a, () => /You serve the red army/.test(document.getElementById("mj-notes").textContent)), await sf(a, () => document.getElementById("mj-notes").textContent.slice(0, 90)));
+check("they are told whose all this is: the army's colour, by name", await sf(a, () => /You command the red army/.test(document.getElementById("mj-notes").textContent)), await sf(a, () => document.getElementById("mj-notes").textContent.slice(0, 90)));
 check("messages wrap: none is wider than is easy to read", await sf(a, () => [...document.querySelectorAll("#mj-notes div")].every((d) => d.getBoundingClientRect().width <= 341) && parseFloat(getComputedStyle(document.querySelector("#mj-notes div")).maxWidth) === 340));
 const mine = await until(a, () => { const s = window.snapfort, f = s.feature; const g = f.generals.find((x) => x.slot === f.slot); const sw = document.querySelector("#material .sw"); if (!g || !sw) return null; const jacket = s.player.avatar.jacket.diffuseColor.toHexString().toLowerCase(); const css = getComputedStyle(sw).backgroundColor.match(/\d+/g).map((n) => Number(n).toString(16).padStart(2, "0")).join(""); return jacket === g.color.toLowerCase() ? { army: g.color, jacket, swatch: `#${css}` } : null; });
 check("the general wears their army's colour while they serve it, and it is shown beside the bank", !!mine && mine.swatch === mine.army.toLowerCase(), JSON.stringify(mine));
@@ -508,7 +508,7 @@ if (parked) {
 const b = await open("B", keyB);
 await until(b, () => window.snapfort.feature.why === "choose" && window.snapfort.feature.generals.length === 8);
 await rowHas(b, ["Red", "Blue"]);
-check("a second person is shown who serves which army already", (await row(b)).find((t) => t.label === "Red").sub === "1 general" && (await row(b)).find((t) => t.label === "Blue").sub === "nobody");
+check("a second person is shown who serves which army already", (await row(b)).find((t) => t.label === "Red").off && (await row(b)).find((t) => t.label === "Blue").sub === "open", JSON.stringify(await row(b)));
 await b.keyboard.press("2");
 await until(b, () => window.snapfort.feature.slot >= 0 && window.snapfort.feature.army.units.size >= 4);
 await fresh(b);
@@ -618,15 +618,14 @@ await a.keyboard.press("Tab");
 check("Tab closes it", await sf(a, () => !document.getElementById("mj").classList.contains("big")));
 check("the whole of the land is drawn on the map: none of it is black", await sf(a, () => { const c = document.getElementById("mj-map"); const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let black = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 40 && d[i + 1] < 40 && d[i + 2] < 40) black++; return black / (d.length / 4); }) < 0.02);
 
-// ── Nobody watches ───────────────────────────────────────────────────────
+// ── A bystander: no army, and only what is near ──────────────────────────
 const v = await open("visitor", null, false);
-await until(v, () => window.snapfort.feature.why === "visitor", null, 6000);
 await v.click("#play-free");
-await wait(900);
-const wv = await sf(v, () => { const s = window.snapfort, f = s.feature; return { slot: f.slot, why: f.why, units: f.army.units.size, buildings: f.army.buildings.size, playing: document.body.classList.contains("playing"), unlock: !document.getElementById("view-unlock").hidden, note: document.getElementById("touch-note").textContent }; });
-check("someone without the Full Game is not let in: the button to play opens the offer, and no game starts", wv.slot === -1 && wv.why === "visitor" && !wv.playing && wv.unlock && /Full Game/.test(wv.note), JSON.stringify(wv));
-check("and they are sent nothing of the war", wv.units === 0 && wv.buildings === 0);
-check("the generals do not see them standing about", await sf(a, () => { const s = window.snapfort; const gens = new Set(s.feature.generals.flatMap((g) => g.pids)); return s.remotes.list().filter((p) => !gens.has(p.id)).every((p) => s.remotes.concealed.has(p.id)); }));
+await until(v, () => window.snapfort.feature.why === "bystander", null, 6000);
+await wait(1500);
+const wv = await sf(v, () => { const s = window.snapfort, f = s.feature; return { slot: f.slot, why: f.why, units: f.army.units.size, buildings: f.army.buildings.size, playing: document.body.classList.contains("playing") }; });
+check("someone without the Full Game is a bystander", wv.slot === -1 && wv.why === "bystander" && wv.playing, JSON.stringify(wv));
+check("and is sent nothing of either base, far from where they stand", await sf(v, () => ![...window.snapfort.feature.army.buildings.values()].some((x) => x.kind === "core")));
 await v.close();
 
 // ── The same tab back is in its army again ───────────────────────────────
@@ -639,30 +638,23 @@ check("a reload comes back to the army it served, without being asked to choose 
 await a.click("#play-free").catch(() => {});
 await wait(1200);
 
-// ── Two generals, one army ───────────────────────────────────────────────
+// ── Changing army ────────────────────────────────────────────────────────
 const c2 = await open("C", await paidKey(base, "/mojave"));
 await until(c2, () => window.snapfort.feature.why === "choose");
 await c2.keyboard.press("1");
-await until(c2, () => window.snapfort.feature.slot === 0 && window.snapfort.feature.army.units.size >= 4);
-const shared = await until(c2, (n) => { const f = window.snapfort.feature; const mine = [...f.army.units.values()].filter((u) => u.owner === 0).length; return mine >= n - 2 && f.generals[0].pids.length === 2 ? { units: mine, bank: f.bank.l } : null; }, unitsBefore);
-check("a second general serving the same army commands all of it: the same units, the same bank", !!shared && Math.abs(shared.bank - (await war(a)).l) < 400, JSON.stringify(shared));
-const tankId = await sf(c2, () => [...window.snapfort.feature.army.units.values()].find((u) => u.owner === 0 && u.kind === "tank")?.id ?? 0);
-const tankAt = await sf(a, (id) => { const u = window.snapfort.feature.army.units.get(id); return u ? [u.x, u.z] : null; }, tankId);
-await sf(c2, ([id, x, z]) => window.snapfort.net.sendWorld({ m: "order", ids: [id], k: "move", at: [x + 30, 0, z] }), [tankId, tankAt[0], tankAt[1]]);
-check("what one orders, the other sees done", await until(a, ([id, x]) => { const u = window.snapfort.feature.army.units.get(id); return u && u.x > x + 12 ? true : null; }, [tankId, tankAt[0]], 10000) === true);
-check("they see each other, both in the army's colour", await until(a, () => { const s = window.snapfort, g = s.feature.generals[0]; const other = g.pids.find((id) => id !== s.myId); return other && s.remotes.worn.get(other) === g.color && !s.remotes.concealed.has(other) ? true : null; }) === true);
-
-// ── Changing sides ───────────────────────────────────────────────────────
+await wait(900);
+check("red is taken: 1 does not take it", (await war(c2)).slot === -1 && (await war(a)).slot === 0);
+await c2.keyboard.press("3");
+await until(c2, () => window.snapfort.feature.slot === 2 && window.snapfort.feature.army.units.size >= 4);
 await c2.keyboard.press("j");
 await rowHas(c2, ["Red", "Green", "Back"]);
 tiles = await row(c2);
-check("J, Change army: the eight armies again, the one served marked, and who serves each", tiles.find((t) => t.label === "Red").on && tiles.find((t) => t.label === "Red").sub === "you + 1" && tiles.find((t) => t.label === "Blue").sub === "1 general" && tiles.find((t) => t.label === "Green").sub === "nobody", tiles.map((t) => `${t.key}:${t.label} (${t.sub})`).join(" "));
+check("J, Change army: the colours again, their own marked, the rest open or not", tiles.find((t) => t.label === "Yellow").on && tiles.find((t) => t.label === "Yellow").sub === "you" && tiles.find((t) => t.label === "Blue").off && tiles.find((t) => t.label === "Green").sub === "open", tiles.map((t) => `${t.key}:${t.label} (${t.sub})`).join(" "));
 const posBefore = (await war(c2)).pos;
 await c2.keyboard.press("4");
-const sided = await until(c2, () => { const f = window.snapfort.feature; const p = window.snapfort.player.position; return f.slot === 3 && [...f.army.units.values()].filter((u) => u.owner === 3).length >= 4 && ![...f.army.units.values()].some((u) => u.owner === 0) ? [p.x, p.z] : null; });
-check("pressing 4, they serve green from that moment: stood before its Core, commanding its units, sent nothing more of red", !!sided && Math.hypot(sided[0] - posBefore[0], sided[1] - posBefore[2]) > 200, JSON.stringify(sided));
-check("they wear green now, and are told so", await until(c2, () => { const s = window.snapfort; return s.player.avatar.jacket.diffuseColor.toHexString().toLowerCase() === s.feature.generals[3].color.toLowerCase() && /You serve the green army/.test(document.getElementById("mj-notes").textContent) ? true : null; }) === true);
-check("red stands as it was, with the general who stayed", await until(a, () => { const g = window.snapfort.feature.generals; return g[0].pids.length === 1 && g[3].pids.length === 1 ? true : null; }) === true && (await war(a)).units.filter((u) => u.owner === 0).length >= unitsBefore - 2);
+const sided = await until(c2, () => { const f = window.snapfort.feature; const p = window.snapfort.player.position; return f.slot === 3 && [...f.army.units.values()].filter((u) => u.owner === 3).length >= 4 && ![...f.army.units.values()].some((u) => u.owner === 2) ? [p.x, p.z] : null; });
+check("pressing 4, green is theirs from that moment: stood before its Core, commanding its units, sent nothing more of yellow", !!sided && Math.hypot(sided[0] - posBefore[0], sided[1] - posBefore[2]) > 100, JSON.stringify(sided));
+check("they wear green now, and are told so", await until(c2, () => { const s = window.snapfort; return s.player.avatar.jacket.diffuseColor.toHexString().toLowerCase() === s.feature.generals[3].color.toLowerCase() && /You command the green army/.test(document.getElementById("mj-notes").textContent) ? true : null; }) === true);
 
 // ── Leaving: the army is kept a minute (a reload comes back to it), then everything of it is gone ───
 await b.close();
@@ -683,9 +675,8 @@ await c2.close();
   await a.keyboard.press("j");
   await rowHas(a, ["Teal", "Back"]);
   const pink = (await row(a)).find((t) => t.label === "Computer");
-  await a.keyboard.press("8");
   await wait(600);
-  check("in Change army it has no tile; 8 does not take it", !pink && (await war(a)).slot === 0, JSON.stringify(pink));
+  check("in Change army it has no tile", !pink && (await war(a)).slot === 0, JSON.stringify(pink));
   await sf(a, () => window.snapfort.feature.run("back"));
   // A scout to the west start, to see it: its Core, and Haulers at work.
   await dev(a, { do: "spawn", kind: "scout", n: 1, at: [-340, 0, 10] });

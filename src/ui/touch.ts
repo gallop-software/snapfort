@@ -35,6 +35,8 @@ export interface TouchState {
   turn: boolean;
   /** How many are here, this player included: with company there is someone to show a spot to, and who is here to look at. */
   here: number;
+  /** Whether this player may show others a spot. */
+  ping: boolean;
   /** Something to get on (or off), as its button says. */
   board: string | null;
   /** On a siege engine: whether it can fire now. */
@@ -172,7 +174,7 @@ export class TouchControls {
     layer.addEventListener("pointerup", end);
     layer.addEventListener("pointercancel", end);
     document.body.insertBefore(this.root, document.getElementById("hud"));
-    this.show({ mode: "build", action: null, cut: false, turn: false, here: 1, board: null, ready: false, thumbs: null });
+    this.show({ mode: "build", action: null, cut: false, turn: false, here: 1, ping: true, board: null, ready: false, thumbs: null });
     this.visible = false;
   }
 
@@ -206,7 +208,7 @@ export class TouchControls {
     this.on("t-down", ride && !!thumbs?.down);
     this.on("t-place", !!act);
     this.on("t-board", (build || ride) && s.board !== null);
-    this.on("t-ping", s.here > 1 && !edit);
+    this.on("t-ping", s.ping && s.here > 1 && !edit);
     this.on("t-players", s.here > 1);
     if (s.here > 1) {
       this.word("t-players", String(s.here));

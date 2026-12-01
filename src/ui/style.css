@@ -251,7 +251,7 @@ body.scoped #crosshair {
 .slot.menu.selected { transform: none; }
 /* (More than eight of them: a little narrower, so the row and what stands beside it still fit.) */
 #hotbar.menu:has(.slot:nth-child(9)) { gap: 7px; }
-#hotbar.menu:has(.slot:nth-child(9)) .slot { width: 62px; }
+:where(body:not(.touch)) #hotbar.menu:has(.slot:nth-child(9)) .slot { width: 62px; }
 
 /* Start and pause panel. */
 #overlay {
@@ -628,6 +628,9 @@ html, body { overscroll-behavior: none; }
 #chat-feed { position: absolute; top: 48px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
 .chat-line { display: flex; gap: 5px; max-width: min(640px, 90vw); padding: 4px 13px; border-radius: 999px; background: rgba(31, 42, 55, 0.74); color: var(--cream); font-size: 14px; font-weight: 600; white-space: nowrap; transition: opacity 0.8s; }
 .chat-line b { flex: none; font-weight: 800; }
+/* What happened here, quieter than what is said. */
+.chat-line.news { padding: 3px 12px; background: rgba(31, 42, 55, 0.5); font-size: 13px; }
+.chat-line b[hidden] { display: none; }
 .chat-line span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 #chat-box {
@@ -732,7 +735,7 @@ button.small.ghost { background: rgba(31, 42, 55, 0.08); color: var(--ink); }
 #thanks-go[hidden] { display: none; }
 
 /* Visiting a paid world without the Full Game: the hotbar is shown, but faded. */
-body.visiting #hotbar { opacity: 0.45; }
+body.visiting:not(.row-menu) #hotbar { opacity: 0.45; }
 
 
 /* ───────────── The menu: world cards, one button, links ───────────── */

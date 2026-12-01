@@ -343,6 +343,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     } else if (wasSolo) net.requestSnapshot();
     placedCount = 0;
     mode = next;
+    net.here();
     siege.reset(next === "siege");
     // Start on open ground, clear of anything built at ground level for 3 cells
     // around, so nobody begins boxed in inside a fort or its courtyard.
@@ -1227,7 +1228,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
 
   /** Marks the spot under the crosshair for builders nearby. */
   function ping(): void {
-    if (solo || !net.online) return;
+    if (solo || !net.online || feature?.mayPing?.() === false) return;
     const now = performance.now();
     if (flooding(sentTimes, now)) return hud.toast(SLOW_DOWN);
     const at = aimPoint(PIN_RANGE);
@@ -1272,6 +1273,8 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
         synced.again(lost, nextId);
       }
       hud.joinedLate();
+      // Playing already (joined again): still here.
+      if (mode !== "menu") net.here();
       remotes.clear();
       for (const p of players) remotes.join(p);
       const now = performance.now();
@@ -1450,6 +1453,10 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     },
     reported(who, ok) {
       playersView.reported(who, ok);
+    },
+    news(news) {
+      if (news.uid && isBlocked("", news.uid)) return;
+      chat.news(news, performance.now());
     },
     hush() {
       hud.toast(SLOW_DOWN);
@@ -1697,6 +1704,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       cut: tool !== "remove" && cuttable(),
       turn: tool === "ramp",
       here: remotes.list().length + 1,
+      ping: feature?.mayPing?.() !== false,
       board: boardable,
       ready: canFire,
       thumbs,
@@ -2011,6 +2019,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
         }
         hud.menuNote(why.text);
       },
+      offer: () => lockedNote(),
       hands: () => (toolIndex < 0 ? null : TOOLS[toolIndex]!),
       hold: (tool) => {
         const i = TOOLS.indexOf(tool);

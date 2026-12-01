@@ -60,6 +60,8 @@ export interface NetHandlers {
   said(said: WireSaid): void;
   /** Your message was not passed on. */
   hush(reason: "flood", wait: number): void;
+  /** Something happened here (somebody joined, left, took up an army). */
+  news(news: { text: string; who?: string; color?: string; uid?: string }): void;
   /** Your report of builder `who` was received (`ok` false: not taken, too many just now). */
   reported(who: string, ok: boolean): void;
   /** Whether you may build here, after sending a key ("elsewhere": your key is now played on another device). */
@@ -173,6 +175,11 @@ export class NetClient {
     this.raw({ t: "act", seq, ops: ops.map(encodeOp) });
   }
 
+  /** Playing now: tells the world (again, on joining again). */
+  here(): void {
+    this.raw({ t: "here" });
+  }
+
   /** Sends where this builder is, at most every 100 ms and only when it changed. */
   /** Sends a message of the world's own to its server half. */
   sendWorld(data: unknown): void {
@@ -272,6 +279,8 @@ export class NetClient {
         return h.ack(msg.seq, msg.rejected, decodeOps(msg.extra));
       case "join":
         return h.join(msg.player);
+      case "news":
+        return h.news(msg);
       case "leave":
         return h.leave(msg.id);
       case "moves":

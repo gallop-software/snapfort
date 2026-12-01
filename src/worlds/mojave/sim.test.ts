@@ -101,41 +101,41 @@ describe("a general arrives", () => {
     expect(g.lithium).toBeGreaterThan(waiting + 40);
   });
 
-  it("an army is begun only for someone who takes up its colour, at a start of its own; any number of generals serve one, and each may change sides at any moment", () => {
+  it("an army is begun only for someone who takes up its colour, at a start of its own; one general to a colour, and each may change at any moment", () => {
     const { sim } = setup();
     // Nobody here: no army at all (no computer plays one).
     expect(sim.generals.every((g) => g === null)).toBe(true);
-    const blue = sim.serve("p0", 1, "tabtab0")!;
+    const blue = sim.serve("p3", 1, "tabtab3")!;
     expect(blue.slot).toBe(1);
     expect(blue.lithium).toBe(START_LITHIUM);
     expect(sim.generals.filter((g) => g !== null)).toHaveLength(1);
-    // Joining an army someone serves begins nothing afresh, and takes nothing away.
+    // Nobody else takes it, and nothing of it changes for their asking.
     blue.lithium = 4321;
     const tank = sim.addUnit("tank", 1, STARTS[blue.start]!.spawn[0], STARTS[blue.start]!.spawn[1]);
     const buildings = sim.buildings.size, units = sim.units.length;
-    // Twelve people, all serving blue: more than there are armies.
-    for (let i = 1; i < 12; i++) expect(sim.serve(`p${i}`, 1, `tabtab${i}`)).toBe(blue);
-    expect(blue.here).toHaveLength(12);
-    expect(sim.generalOf("p7")).toBe(blue);
+    for (let i = 4; i < 12; i++) expect(sim.serve(`p${i}`, 1, `tabtab${i}`)).toBeNull();
+    expect(blue.here).toEqual(["p3"]);
+    expect(sim.generalOf("p7")).toBeNull();
+    expect(sim.mayTake(1, "p7")).toBe(false);
+    expect(sim.mayTake(2, "p7")).toBe(true);
     expect(blue.lithium).toBe(4321);
-    expect(tank.owner).toBe(1);
     expect(sim.buildings.size).toBe(buildings);
     expect(sim.units.length).toBe(units);
-    // Each commands all of it: any of them may order its units, and its bank is the one bank.
     expect(sim.command(1, [tank.id], { k: "hold" })).toBe("");
-    // One changes sides: red is begun for them, and blue stands as it was, with the other eleven.
+    // They change: red is begun for them, and blue stands as it was, with nobody, theirs alone to go back to.
     const red = sim.serve("p3", 0, "tabtab3")!;
     expect(red.slot).toBe(0);
     expect(red.start).not.toBe(blue.start);
     expect(red.color).not.toBe(blue.color);
     expect(sim.generalOf("p3")).toBe(red);
-    expect(blue.here).toHaveLength(11);
-    expect(blue.here).not.toContain("p3");
+    expect(blue.here).toEqual([]);
+    expect(sim.mayTake(1, "p3")).toBe(true);
+    expect(sim.serve("p7", 1, "tabtab7")).toBeNull();
     expect(red.here).toEqual(["p3"]);
     expect(sim.units.length).toBe(units + START_HAULERS);
     // Their tab is remembered: a reload comes back to the army they last served.
     expect(sim.lastServed("tabtab3")).toBe(0);
-    expect(sim.lastServed("tabtab5")).toBe(1);
+    expect(sim.lastServed("tabtab5")).toBe(-1);
     expect(sim.lastServed("never-seen")).toBe(-1);
     expect(sim.serve("px", 99)).toBeNull();
     expect(sim.serve("px", -1)).toBeNull();
@@ -1415,7 +1415,7 @@ describe("pieces", () => {
 });
 
 describe("leaving, and changing sides", () => {
-  it("an army whose general left is theirs to come back to; to anyone else it is begun afresh, and what was built for it goes", () => {
+  it("an army whose general left is theirs alone to come back to; once it is gone, what was built for it is too, and the colour is begun afresh", () => {
     const { sim, run, piece, host } = setup();
     const g = sim.serve("p1", 0, "tab-left-1")!;
     const wall = piece("p1", "wall", 10, 0, 10);
@@ -1436,8 +1436,11 @@ describe("leaving, and changing sides", () => {
     expect(sim.serve("p1b", 0, "tab-left-1")).toBe(g);
     expect(tank.dead).toBe(false);
     expect(sim.mayChange("p1b", wall)).toBe(true);
-    // They go again, and someone else takes up red: begun afresh, and nothing of the old is left, the wall neither.
+    // They go again: it is nobody else's to take; and when the room lets it go, nothing of it is left, the wall neither.
     sim.leave("p1b");
+    expect(sim.serve("p2", 0, "tab-someone-else")).toBeNull();
+    expect(tank.dead).toBe(false);
+    sim.wipe(0);
     const fresh = sim.serve("p2", 0, "tab-someone-else")!;
     expect(fresh).not.toBe(g);
     expect(fresh.lithium).toBe(START_LITHIUM);
@@ -1451,7 +1454,7 @@ describe("leaving, and changing sides", () => {
   it("what a general built stays with the army they built it for when they change sides", () => {
     const { sim, general, piece } = setup();
     general("p1", 0);
-    general("p9", 4);
+    general("p9", 5);
     const before = piece("p1", "wall", 10, 0, 10);
     sim.placed("p1", [before]);
     // The same builder, the same id: now serving the army at start 4.
@@ -1462,7 +1465,7 @@ describe("leaving, and changing sides", () => {
     expect(sim.ownerOfPiece(after.id)).toBe(4);
     expect(sim.mayChange("p1", before)).toBe(false);
     expect(sim.mayChange("p1", after)).toBe(true);
-    expect(sim.mayChange("p9", after)).toBe(true);
+    expect(sim.mayChange("p9", after)).toBe(false);
     // And it is so again after a sleep.
     const saved = JSON.parse(JSON.stringify(sim.snapshot()));
     const again = setup();

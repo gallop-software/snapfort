@@ -407,12 +407,12 @@ export class Sim {
   // ── Arriving and leaving ───────────────────────────────────────────────
 
   /**
-   * A builder serves an army: from now they command all of it, with everyone
-   * else who serves it. Whatever army they served before, they have left.
-   * An army is begun afresh for them on a colour nobody has, and on one whose
-   * army nobody serves now unless it is theirs (they served it a moment ago,
-   * or their tab did: a reload or a dropped connection, back within the
-   * minute it is kept for). Null when there is no such colour.
+   * A builder takes up an army: from now they command all of it, and nobody
+   * else does (one general to a colour). Whatever army they had before, they
+   * have left. An army is begun afresh for them on a colour nobody has. One
+   * whose general has just gone is kept for a minute for them alone (they, or
+   * their tab: a reload, a dropped connection, a change of mind). Null when
+   * the colour is not theirs to take.
    */
   serve(pid: string, slot: number, tab: string | null = null): General | null {
     if (!Number.isInteger(slot) || slot < 0 || slot >= MAX_GENERALS) return null;
@@ -420,10 +420,7 @@ export class Sim {
     // The computer's colour: nobody serves it. (A person's army already standing there from before the computer took
     // pink is still its own people's to come back to, until it is gone: nobody loses an army to the computer.)
     if (slot === COMPUTER && (!g || g.ai || !(g.pids.includes(pid) || (tab !== null && this.lastOfTab.get(tab) === slot)))) return null;
-    if (g && g.here.length === 0 && !g.pids.includes(pid) && !(tab !== null && this.lastOfTab.get(tab) === slot)) {
-      this.wipe(slot);
-      g = null;
-    }
+    if (g && !this.mayTake(slot, pid, tab)) return null;
     g ??= this.seat(slot);
     if (this.serving.get(pid) !== slot) {
       this.leave(pid);
@@ -435,6 +432,22 @@ export class Sim {
     if (tab) this.lastOfTab.set(tab, slot);
     this.keepComputer();
     return g;
+  }
+
+  /** Whether a builder may take this colour now: nobody has it, or it is kept for them. */
+  mayTake(slot: number, pid: string, tab: string | null = null): boolean {
+    if (slot < 0 || slot >= MAX_GENERALS) return false;
+    const g = this.generals[slot];
+    // (Pink is the computer's, but for a person's army there from before.)
+    if (slot === COMPUTER && (!g || g.ai)) return false;
+    if (!g) return true;
+    if (g.here.length > 0) return g.here.includes(pid);
+    return g.pids.includes(pid) || (tab !== null && this.lastOfTab.get(tab) === slot);
+  }
+
+  /** A builder wants no army: their tab is put back in none when it comes again. */
+  forget(tab: string | null): void {
+    if (tab) this.lastOfTab.delete(tab);
   }
 
   /** Whether the computer plays at all here: set by the room (on, but for test rooms, where checks want quiet until one turns it on). Off in a bare Sim. */

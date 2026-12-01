@@ -25,8 +25,9 @@ import { groundTexture, landTexture, skyTexture, sunTexture } from "./textures";
  * white, shadows crisp. The building area is 960 m square and dead flat, with
  * nothing on it but its texture (the war draws its own things on the ground).
  * Everything else stands outside it, on the horizon: low mountains all round,
- * fields of solar panels, wind turbines and two launch towers with their
- * rockets. All of that is one mesh that never moves.
+ * fields of solar panels, two launch towers with their rockets, a spaceport
+ * (towers, domes, landing decks with ships on them) and a launch track. All
+ * of that is one mesh that never moves.
  *
  * Copied from Earth (2026-11-25) and changed from there; the two share no code.
  */
@@ -168,22 +169,135 @@ function solarField(solid: Solid, x: number, z: number, yaw: number, rows: numbe
   solid.box(...at(length / 2 + 14, 0, 0), 10, 6, 16, [0.86, 0.87, 0.86], yaw);
 }
 
-/** A wind turbine: a white tapering mast, a nacelle, and three blades stopped where they were (they do not turn: nothing here costs a frame). */
-function turbine(solid: Solid, x: number, z: number, height: number, turn: number, facing: number): void {
-  const white: RGB = [0.93, 0.94, 0.95];
-  solid.tube(x, 0, z, height * 0.035, height * 0.018, height, 6, white);
-  const cos = Math.cos(facing), sin = Math.sin(facing);
-  solid.box(x, height - 1.6, z, 4.4, 3.6, 11, white, facing);
-  // The hub sits out in front of the mast, the blades in a plane across the wind.
-  const hx = x + sin * 6.5, hz = z + cos * 6.5, hy = height + 0.2;
-  const span = height * 0.62;
-  for (let k = 0; k < 3; k++) {
-    const a = turn + (k / 3) * Math.PI * 2;
-    // Along the blade and across it, in the rotor's plane.
-    const ax = Math.sin(a) * cos, ay = Math.cos(a), az = -Math.sin(a) * sin;
-    const cx = Math.cos(a) * cos, cy = -Math.sin(a), cz = -Math.cos(a) * sin;
-    const p = (along: number, across: number): [number, number, number] => [hx + ax * along + cx * across, hy + ay * along + cy * across, hz + az * along + cz * across];
-    solid.face([p(0, -1.5), p(span * 0.25, -2.4), p(span, -0.4), p(span, 0.4), p(0, 1.5)], white);
+/** Lights that are on by day: seen at their own colour, whichever way they face. */
+const GLOW: RGB = [0.42, 0.93, 1], AMBER: RGB = [1, 0.72, 0.3];
+const HULL: RGB = [0.9, 0.92, 0.95], STEEL: RGB = [0.8, 0.83, 0.87], PANEL: RGB = [0.6, 0.64, 0.69], DARK: RGB = [0.17, 0.19, 0.23];
+type Point = readonly [number, number, number];
+
+/** A place turned `yaw` about the vertical: its own sideways, height and forward, as the world's. */
+const placed = (x: number, z: number, yaw: number) => {
+  const cos = Math.cos(yaw), sin = Math.sin(yaw);
+  return (dx: number, y: number, dz: number): [number, number, number] => [x + dx * cos + dz * sin, y, z - dx * sin + dz * cos];
+};
+
+/** A tube of light round something upright. */
+function band(solid: Solid, x: number, y: number, z: number, radius: number, h: number, sides: number, color: RGB): void {
+  for (let i = 0; i < sides; i++) {
+    const a = (i / sides) * Math.PI * 2, b = ((i + 1) / sides) * Math.PI * 2;
+    const at = (t: number, up: number): Point => [x + Math.cos(t) * radius, y + up, z + Math.sin(t) * radius];
+    solid.face([at(a, 0), at(b, 0), at(b, h), at(a, h)], color, false);
+  }
+}
+
+/** A slim tower of the spaceport: a tall body drawn in and let out again, seams of light, a round deck near its top, and a mast. */
+function spire(solid: Solid, x: number, z: number, h: number, deck: number): void {
+  const w = h * 0.054;
+  solid.tube(x, 0, z, w * 1.9, w * 1.15, h * 0.12, 10, PANEL);
+  solid.tube(x, h * 0.12, z, w * 1.15, w * 0.72, h * 0.4, 10, HULL);
+  solid.tube(x, h * 0.52, z, w * 0.72, w * 0.95, h * 0.24, 10, HULL);
+  band(solid, x, h * 0.3, z, w * 0.99, 1.5, 10, GLOW);
+  band(solid, x, h * 0.52, z, w * 0.8, 1.5, 10, GLOW);
+  // The deck: a dish with a lit rim, and a glass crown over it.
+  const y = h * 0.76;
+  solid.tube(x, y, z, w * 0.95, deck, h * 0.035, 14, PANEL);
+  band(solid, x, y + h * 0.035, z, deck, 1.7, 14, GLOW);
+  solid.tube(x, y + h * 0.035 + 1.7, z, deck, w * 0.8, h * 0.03, 14, HULL);
+  solid.tube(x, y + h * 0.065 + 1.7, z, w * 0.8, w * 0.36, h * 0.13, 10, [0.34, 0.52, 0.64]);
+  solid.tube(x, h * 0.95, z, w * 0.16, 0.1, h * 0.16, 5, DARK);
+}
+
+/** A dome of glass in white ribs, on a collar with lights round it. */
+function dome(solid: Solid, x: number, z: number, radius: number): void {
+  const sides = 15, rings = 5, foot = radius * 0.16;
+  solid.tube(x, 0, z, radius * 1.1, radius * 1.04, foot, sides, PANEL);
+  band(solid, x, foot * 0.62, z, radius * 1.085, 1.2, sides, AMBER);
+  const at = (i: number, j: number): Point => {
+    const a = (i / sides) * Math.PI * 2, up = (j / rings) * Math.PI * 0.5;
+    return [x + Math.cos(a) * Math.cos(up) * radius, foot + Math.sin(up) * radius * 0.82, z + Math.sin(a) * Math.cos(up) * radius];
+  };
+  for (let j = 0; j < rings; j++) for (let i = 0; i < sides; i++) {
+    const color: RGB = j === rings - 1 || i % 3 === 0 ? HULL : [0.5, 0.68, 0.79];
+    solid.face(j === rings - 1 ? [at(i, j), at(i + 1, j), at(i, j + 1)] : [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)], color);
+  }
+}
+
+/** A steel ship standing on its tail: a round body, a black band, a pointed nose and four fins. */
+function ship(solid: Solid, x: number, y: number, z: number, yaw: number, size: number): void {
+  const r = 5.4 * size;
+  solid.tube(x, y, z, r * 1.04, r * 1.04, 3.4 * size, 10, DARK);
+  solid.tube(x, y + 3.4 * size, z, r, r, 30 * size, 10, STEEL);
+  solid.tube(x, y + 33.4 * size, z, r, r * 0.08, 19 * size, 10, STEEL);
+  const at = placed(x, z, yaw);
+  for (const side of [-1, 1]) {
+    const out = (d: number) => side * d * size;
+    for (const [low, high, w] of [[2, 15, 6.5], [32, 41, 3.8]] as const) {
+      solid.face([at(out(5), y + low * size, 0), at(out(5.3 + w), y + low * size, 0), at(out(5.3 + w * 0.45), y + high * size, 0), at(out(low > 10 ? 3.6 : 5), y + high * size, 0)], DARK);
+    }
+  }
+}
+
+/** A round landing deck up on legs, lights round its edge, and perhaps a ship on it. */
+function landingPad(solid: Solid, x: number, z: number, yaw: number, h: number, radius: number, standing: number): void {
+  const at = placed(x, z, yaw);
+  for (const [dx, dz] of [[-0.6, -0.6], [0.6, -0.6], [0.6, 0.6], [-0.6, 0.6]] as const) solid.box(...at(dx * radius, 0, dz * radius), 3.4, h, 3.4, DARK, yaw);
+  solid.tube(x, h - 5, z, radius * 0.72, radius, 5, 14, PANEL);
+  band(solid, x, h, z, radius, 1.8, 14, AMBER);
+  solid.face(Array.from({ length: 14 }, (_, i): Point => [x + Math.cos((i / 14) * Math.PI * 2) * radius, h + 1.8, z + Math.sin((i / 14) * Math.PI * 2) * radius]), [0.3, 0.33, 0.37]);
+  // The way up to it: a leaning gangway.
+  solid.face([at(-2.5, 0, radius * 2.3), at(2.5, 0, radius * 2.3), at(2.5, h, radius * 0.9), at(-2.5, h, radius * 0.9)], PANEL);
+  if (standing > 0) ship(solid, x, h + 1.8, z, yaw, standing);
+}
+
+/**
+ * A launch track: a long trough that rises in a curve from the ground and ends
+ * pointing at the sky, held up on leaning legs, with rings of light round it
+ * that would throw a ship along it. A ship waits at its foot.
+ */
+function launchTrack(solid: Solid, x: number, z: number, yaw: number, length: number, rise: number): void {
+  const at = placed(x, z, yaw);
+  // How far along (0 to 1), as a spot on the track's bed, and its slope there.
+  const high = (t: number) => 9 + rise * t * t * t;
+  const slope = (t: number) => Math.atan2(3 * rise * t * t, length);
+  const steps = 22;
+  for (let i = 0; i < steps; i++) {
+    const t = i / steps, u = (i + 1) / steps;
+    const spot = (v: number, side: number, up: number): Point => at(side, high(v) + up, (v - 0.5) * length);
+    solid.face([spot(t, -7, 0), spot(t, 7, 0), spot(u, 7, 0), spot(u, -7, 0)], DARK);
+    for (const side of [-1, 1]) {
+      solid.face([spot(t, side * 7, -3.4), spot(u, side * 7, -3.4), spot(u, side * 8.4, 4.4), spot(t, side * 8.4, 4.4)], HULL);
+      solid.face([spot(t, side * 8.4, 4.4), spot(u, side * 8.4, 4.4), spot(u, side * 8.4, 5.4), spot(t, side * 8.4, 5.4)], GLOW, false);
+    }
+  }
+  const rings = 8;
+  for (let k = 0; k < rings; k++) {
+    const t = 0.12 + (k / (rings - 1)) * 0.86, lean = slope(t), y = high(t) + 5;
+    // Round the track and square to it: leaning back as it climbs.
+    const on = (a: number, radius: number, along: number): Point => {
+      const up = Math.sin(a) * radius;
+      return at(Math.cos(a) * radius, y + up * Math.cos(lean) + along * Math.sin(lean), (t - 0.5) * length - up * Math.sin(lean) + along * Math.cos(lean));
+    };
+    const sides = 14;
+    for (let i = 0; i < sides; i++) {
+      const a = (i / sides) * Math.PI * 2, b = ((i + 1) / sides) * Math.PI * 2;
+      solid.face([on(a, 21, -3.2), on(b, 21, -3.2), on(b, 21, 3.2), on(a, 21, 3.2)], HULL);
+      solid.face([on(a, 16.5, -3.2), on(b, 16.5, -3.2), on(b, 21, -3.2), on(a, 21, -3.2)], PANEL);
+      solid.face([on(a, 16.5, 3.2), on(b, 16.5, 3.2), on(b, 21, 3.2), on(a, 21, 3.2)], PANEL);
+      solid.face([on(a, 16.5, -3.2), on(b, 16.5, -3.2), on(b, 16.5, 3.2), on(a, 16.5, 3.2)], GLOW, false);
+    }
+    // Its legs, spread to the ground.
+    for (const side of [-1, 1]) {
+      const top = on(side > 0 ? 0 : Math.PI, 20.5, 0), foot = at(side * (25 + y * 0.16), 0, (t - 0.5) * length);
+      for (const along of [0, 1]) {
+        const wide = 2.2, [ux, uz] = along ? [Math.sin(yaw), Math.cos(yaw)] : [Math.cos(yaw), -Math.sin(yaw)];
+        solid.face([[foot[0] - ux * wide, 0, foot[2] - uz * wide], [foot[0] + ux * wide, 0, foot[2] + uz * wide], [top[0] + ux * wide * 0.7, top[1], top[2] + uz * wide * 0.7], [top[0] - ux * wide * 0.7, top[1], top[2] - uz * wide * 0.7]], PANEL);
+      }
+    }
+  }
+  // The sheds its ships are readied in, at its foot.
+  for (const side of [-1, 1]) {
+    solid.box(...at(side * 46, 0, -length * 0.42), 34, 24, 58, HULL, yaw);
+    solid.box(...at(side * 46, 24, -length * 0.42), 24, 6, 46, PANEL, yaw);
+    solid.box(...at(side * 28.8, 5, -length * 0.42), 0.8, 3, 48, GLOW, yaw);
   }
 }
 
@@ -258,9 +372,17 @@ function horizon(scene: Scene): Mesh {
   solarField(solid, -150, -690, 3.2, 7, 340);
 
   const r = rng(733);
-  // Two wind farms, in loose rows along the foot of the mountains.
-  for (let i = 0; i < 9; i++) turbine(solid, -640 - (i % 3) * 40 + r() * 16, -330 + i * 78 + r() * 24, 88 + r() * 14, r() * 2, 1.2 + r() * 0.2);
-  for (let i = 0; i < 7; i++) turbine(solid, -60 + i * 70 + r() * 20, 680 + (i % 2) * 46 + r() * 16, 88 + r() * 14, r() * 2, 2.6 + r() * 0.2);
+  // The spaceport, to the west: towers close together in the middle and lower toward its ends, domes at their feet, and decks with ships standing.
+  for (const [x, z, h, deck] of [[-700, -60, 176, 25], [-668, 22, 128, 19], [-742, 40, 148, 21], [-690, -150, 116, 18], [-746, -128, 92, 15], [-676, 118, 98, 16], [-736, 176, 78, 13]] as const) spire(solid, x, z, h, deck);
+  for (const [x, z, radius] of [[-672, -104, 30], [-664, 76, 24], [-700, -226, 27], [-690, 200, 30], [-652, -22, 15]] as const) dome(solid, x, z, radius + r() * 2);
+  landingPad(solid, -622, -318, 1.57, 24, 27, 0.95);
+  landingPad(solid, -690, -380, 1.2, 34, 24, 0);
+  landingPad(solid, -634, 300, 1.57, 30, 27, 1.05);
+  for (let i = 0; i < 3; i++) ship(solid, -688 - i * 10, 0, 262 + i * 52, 1.57, 1.15);
+  // The launch track, to the north, climbing to the east.
+  launchTrack(solid, 150, 716, 1.45, 520, 168);
+  dome(solid, -190, 742, 30);
+  spire(solid, -232, 700, 104, 16);
 
   launchSite(solid, 560, 545, 0.8, true);
   launchSite(solid, -590, -515, 4.0, false);

@@ -57,10 +57,10 @@ function difference(a, b) {
 }
 
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--enable-unsafe-webgpu", "--use-angle=metal", "--ignore-gpu-blocklist"] });
-const key = await paidKey(base, "/moon");
+const key = await paidKey(base, "/moon"), key2 = await paidKey(base, "/moon");
 let failed = 0;
 
-async function open(path, world, name, color) {
+async function open(path, world, name, color, key) {
   const ctx = await browser.newContext({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 1 });
   await ctx.addInitScript(([k, name, color]) => {
     localStorage.setItem("snapfort.key", k);
@@ -79,7 +79,7 @@ async function open(path, world, name, color) {
 for (const [id, path, shift = [0, 0]] of WORLDS) {
   if (only && only !== id) continue;
   const world = `refs${Date.now().toString(36)}`;
-  const p = await open(path, world, "Ada", "#f07356");
+  const p = await open(path, world, "Ada", "#f07356", key);
   const [sx, sz] = shift;
   if (id === "snapwars") {
     // A general in a place begun afresh, the computers doing nothing new (so every picture is the same), with lithium to spare; then to where the pictures are taken, so it is in sight.
@@ -89,6 +89,14 @@ for (const [id, path, shift = [0, 0]] of WORLDS) {
     await p.evaluate(() => { const n = window.snapfort.net; n.sendWorld({ m: "dev", do: "fresh" }); n.sendWorld({ m: "dev", do: "rich" }); });
     await p.evaluate(([x, z]) => window.snapfort.player.teleport(12.5 + x * 5, 0.95, 9 + z * 5), shift);
     await p.waitForFunction(() => window.snapfort.feature.bank.l > 10000, null, { timeout: 15000 });
+    // (Walls go up only near a Command Core of one's own: one stands behind where the pictures are taken from.)
+    const cores = () => p.evaluate(() => [...window.snapfort.feature.army.buildings.values()].filter((b) => b.kind === "core").length);
+    for (const [dx, dz] of [[-4, -8], [-2, -8], [0, -8], [-4, -6], [-7, -6], [-7, -3], [2, -6]]) {
+      if ((await cores()) >= 2) break;
+      await p.evaluate(([x, z]) => window.snapfort.net.sendWorld({ m: "build", kind: "core", x, z }), [sx + dx, sz + dz]);
+      await p.waitForTimeout(1500);
+    }
+    if ((await cores()) < 2) throw new Error("no room for a Core by the pictures");
     await p.waitForTimeout(600);
   }
   // The same small build everywhere: every piece, every material, an edited wall, a siege engine.
@@ -118,7 +126,7 @@ for (const [id, path, shift = [0, 0]] of WORLDS) {
     put("trebuchet", 5, 0, 5, 0, "wood");
   }, shift);
   // A second builder, standing still in view.
-  const q = await open(path, world, "Bo", "#3f8fd6");
+  const q = await open(path, world, "Bo", "#3f8fd6", key2);
   // (In SnapWars the second builder serves the blue army.)
   if (id === "snapwars") { await q.waitForFunction(() => window.snapfort.feature.why === "choose", null, { timeout: 15000 }); await q.evaluate(() => window.snapfort.net.sendWorld({ m: "serve", slot: 1 })); await q.waitForFunction(() => window.snapfort.feature.slot >= 0, null, { timeout: 15000 }); }
   await q.evaluate(([x, z]) => { const s = window.snapfort; s.player.teleport(14.5 + x * 5, 0.95, 9 + z * 5); s.rig.yaw = Math.PI; s.rig.pitch = 0.1; }, shift);

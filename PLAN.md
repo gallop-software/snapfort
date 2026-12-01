@@ -774,3 +774,7 @@ Everything above that says Mojave means this world. Renamed inside and out: its 
 ## The Meadow is Earth (user, 2026-12-01: "Can you change Meadow name to Earth?")
 
 Everything above that says the Meadow means this world. Renamed inside and out (id, name, folder `src/worlds/earth/`), but for its room, which was always called `main`: everything built there stays. Its address is still `/`, and the card's picture is still `worlds/meadow.jpg` in the bucket. It is said without "the": "Going to Earth". SnapWars plays on Earth too, in 2080; only Earth is called so.
+
+## SnapWars: a spaceport where the windmills were (user, 2026-12-01: "change the windmills background to something more agreeable and high tech that spacex would make. or something futuristic")
+
+The two wind farms are gone. To the west, a spaceport: slim towers with lit decks, glass domes, landing decks and steel ships standing; to the north, a launch track that curves up through rings of light. (Two cargo ships standing in the air were tried and taken out: "it looks strange that it is just floating there".) The solar fields, launch towers and mountains are as they were. All designs are our own. Still one mesh that never moves (about 7,900 triangles), so it costs no frames, and all outside the building area.

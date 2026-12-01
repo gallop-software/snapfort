@@ -18,12 +18,13 @@ const only = process.argv[2];
 const sayAll = (p, more = []) => p.evaluate((more) => {
   const $ = (id) => document.getElementById(id), style = document.createElement("style");
   style.id = "say-all";
-  style.textContent = `#mj-said, #mj-notes div { animation: none !important; } #toast { opacity: 1 !important; }`;
+  style.textContent = `#mj-said, #mj-notes div { animation: none !important; } #toast.show { opacity: 1 !important; }`;
   // (Shown, whatever the game says of them every frame.)
   for (const id of more) { const e = $(id); if (!e) continue; e.removeAttribute("hidden"); Object.defineProperty(e, "hidden", { configurable: true, get: () => false, set: () => {} }); }
   document.head.append(style);
   const t = $("toast"); t.textContent = "Not enough lithium to make another of those"; t.classList.add("show");
-  const said = $("mj-said"); if (said) { said.textContent = "Hauler × 5"; said.className = "go"; said.dataset.on = ""; }
+  // (One message at a time: a long one, whichever box it is in.)
+  const said = $("mj-said"); if (said) delete said.dataset.on;
   const notes = $("mj-notes");
   if (notes) { const n = document.body.classList.contains("touch") ? 1 : 2; notes.innerHTML = ""; for (let i = 0; i < n; i++) { const d = document.createElement("div"); d.className = "attack"; d.textContent = "Your Command Core is being attacked"; notes.append(d); } }
   const feed = $("chat-feed"); feed.innerHTML = "";
@@ -34,7 +35,7 @@ const sayAll = (p, more = []) => p.evaluate((more) => {
   if (more.includes("crew")) $("crew").innerHTML = `<div class="status ok">46 m: the wall</div>`;
   if (more.includes("tip")) $("tip").innerHTML = `<kbd>W</kbd><span class="tip-text">Walk about</span>`;
   if (more.includes("world-panel")) $("world-panel").innerHTML = "<b>Rail gun</b> · charging 40 %<small>Space fires it</small>";
-  if (more.includes("mj-armed")) { delete said.dataset.on; $("mj-armed").textContent = "Attack: click where"; }
+  if (more.includes("mj-armed")) { t.classList.remove("show"); $("mj-armed").textContent = "Attack: click where"; }
 }, more);
 const laps = (p) => p.evaluate(() => {
   const ids = ["hotbar", "keys-now", "tip", "chat-chip", "online", "world-panel", "crew", "visit-bar", "edit-hint", "chat-box", "chat-feed", "mj-map", "mj-notes", "mj-bank", "mj-status", "mj-armed", "mj-said", "mj-maphint", "material", "hint", "toast", "net", "crosshair", "t-chat", "t-ping", "t-players", "t-settings", "t-jump", "t-place", "t-remove", "t-edit", "t-turn", "t-board", "joy-rest"];
@@ -49,7 +50,7 @@ const laps = (p) => p.evaluate(() => {
 });
 const until = async (p, fn, arg, ms = 12000) => { const end = Date.now() + ms; for (;;) { const v = await p.evaluate(fn, arg); if (v || Date.now() > end) return v; await wait(120); } };
 
-const DESK = [[1288, 657], [1440, 900], [1024, 620], [1280, 560], [1920, 1080]];
+const DESK = [[1288, 657], [1440, 900], [1024, 620], [1280, 560], [1280, 549], [1920, 1080]];
 const PHONES = ["iPhone SE landscape", "Galaxy S9+ landscape", "iPhone 13 landscape", "iPad Mini landscape"];
 const screens = [...DESK.map(([width, height]) => [`${width} × ${height}`, { viewport: { width, height } }, false]), ...PHONES.map((n) => [n, { ...devices[n] }, true])];
 
@@ -66,12 +67,16 @@ for (const [name, opts, touch] of screens) {
   };
   const look = async (p, what, more = []) => {
     await sayAll(p, more); await wait(250);
+    if (await p.isVisible("#overlay")) check(`${name}, ${what}: on the game, not its menu`, false);
     const bad = await laps(p);
     check(`${name}, ${what}: nothing on anything`, bad.length === 0, bad.join(", "));
     await p.screenshot({ path: `qa/shots/overlap-${name.replace(/\W+/g, "-")}-${what.replace(/\W+/g, "-")}.png` });
     await p.evaluate((more) => { document.getElementById("say-all").remove(); for (const id of more) { const e = document.getElementById(id); if (!e) continue; delete e.hidden; e.hidden = true; } document.getElementById("toast").classList.remove("show"); document.getElementById("net").hidden = true; }, more);
   };
-  const chat = async (p, on) => { if (on) await (touch ? p.tap("#t-chat") : p.keyboard.press("Enter")); else await (touch ? p.tap("#chat-close") : p.keyboard.press("Escape")); await wait(400); };
+  const chat = async (p, on) => { if (on) await (touch ? p.tap("#t-chat") : p.keyboard.press("Enter")); else await (touch ? p.tap("#chat-close") : p.keyboard.press("Escape")); await wait(400);
+    // (Escape may pause the game too: back to it.)
+    if (!on && (await p.isVisible("#resume"))) { await wait(1300); await (touch ? p.tap("#resume") : p.click("#resume")); await wait(700); }
+  };
 
   const v = await open("/snapwars", false); await until(v, () => window.snapfort.feature.why === "bystander"); await wait(700);
   await look(v, "visiting SnapWars"); await v.context().close();
@@ -85,6 +90,15 @@ for (const [name, opts, touch] of screens) {
   await g.evaluate(() => { const f = window.snapfort.feature, a = f.army; a.selectedBuildings.add([...a.buildings.values()].find((b) => b.o === f.slot && b.kind === "core").i); for (let i = 0; i < 5; i++) f.run("make:hauler"); });
   await until(g, () => document.querySelectorAll(".mjq .q i").length >= 4); await wait(200);
   await look(g, "a Core making Haulers"); await look(g, "a Core, connected", ["connected"]);
+  // One message at a time, the last thing said: an order, what there was to say of it, the next order.
+  const heard = () => g.evaluate(() => ["toast", "mj-said", "mj-armed", "hint"].map((id) => document.getElementById(id)).filter((e) => e && e.getClientRects().length && +getComputedStyle(e).opacity > 0 && e.textContent).map((e) => e.textContent));
+  if (!touch) {
+    await wait(1500); await g.evaluate(() => window.snapfort.feature.run("make:hauler")); await wait(150); const one = await heard();
+    await g.keyboard.press("Shift+5"); await wait(150); const two = await heard();
+    await g.evaluate(() => window.snapfort.feature.run("make:hauler")); await wait(150); const three = await heard();
+    check(`${name}: one message at a time, the last`, one.length === 1 && two.length === 1 && three.length === 1 && one[0] !== two[0] && two[0] !== three[0], JSON.stringify([one, two, three]));
+    await g.screenshot({ path: `qa/shots/overlap-${name.replace(/\W+/g, "-")}-one-message.png` });
+  }
   await g.evaluate(() => { const s = window.snapfort, q = s.player.position; for (const kind of ["trooper", "tank", "gunship"]) s.net.sendWorld({ m: "dev", do: "spawn", kind, n: 3, at: [q.x * 0.9, 0, q.z * 0.9] }); });
   await wait(1200); await g.evaluate(() => { window.snapfort.feature.run("desel"); window.snapfort.feature.run("army"); }); if (!touch) await g.keyboard.press("r"); await wait(500);
   await look(g, "the army"); await look(g, "the army, connected", ["connected"]);

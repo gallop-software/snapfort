@@ -22,8 +22,7 @@ body.scoped #mj-map { display: none; }
 #world-panel { max-width: min(92vw, 640px); white-space: normal; text-align: center; line-height: 1.35; }
 /* What a building is making: its name, a line of the units queued (the first with a bar that fills), and how long is left. */
 .mjq { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; }
-/* (A short window: in one line, so the crosshair stays clear.) */
-@media (max-height: 700px) { body:not(.touch) .mjq { flex-direction: row; gap: 14px; } body:not(.touch) .mjq small { margin: 0; } }
+@media (max-height: 640px) { body:not(.touch) .mjq { gap: 3px; } }
 @media (max-height: 480px) { body.touch .mjq { flex-direction: row; gap: 10px; } }
 .mjq .q { display: flex; gap: 5px; }
 .mjq .q i { position: relative; display: block; font-style: normal; width: 34px; height: 34px; border-radius: 8px; background: rgba(255, 248, 234, 0.14); }
@@ -70,17 +69,22 @@ body:not(.touch)[data-env="snapwars"] #online { right: 198px; top: 54px; }
 #mj.big #mj-map { right: auto; top: 50%; left: 50%; width: min(76vh, 76vw); height: min(76vh, 76vw); transform: translate(-50%, -50%); box-shadow: 0 0 0 3px #fff8ea, 0 0 0 100vmax rgba(0, 0, 0, 0.45); }
 #mj-maphint { position: absolute; left: 50%; bottom: calc(50% + min(38vh, 38vw) + 10px); transform: translateX(-50%); font-size: 13px; padding: 5px 12px; border-radius: 10px; background: rgba(24, 30, 38, 0.85); white-space: nowrap; }
 #mj:not(.big) #mj-maphint { display: none; }
+/* (Computers, the map up: the one message is under it, trouble with the connection over it, and what cannot be used meanwhile is away.) */
+body:not(.touch):has(#mj.big) :is(#words > .gap, #hotbar-wrap, #crosshair, #chat-feed, #siege, #hint, #tip, #world-panel) { display: none; }
+body:not(.touch):has(#mj.big) :is(#words, #words-top) { z-index: 1; }
+body:not(.touch):has(#mj.big) #words { bottom: 3vh; }
+body:not(.touch):has(#mj.big):has(#net:not([hidden])) #mj-maphint { display: none; }
+body:not(.touch):has(#mj.big) #mj-notes div { max-width: max(160px, min(340px, 50vw - 38vh - 24px)); }
 #mj-notes { position: absolute; left: 12px; top: 52px; display: grid; gap: 5px; justify-items: start; }
 #mj-notes div { max-width: 340px; line-height: 1.3; padding: 8px 14px; border-radius: 12px; background: rgba(24, 30, 38, 0.82); font-size: 15px; animation: mj-note 7s forwards; }
 #mj-notes div.attack { background: rgba(196, 52, 44, 0.9); }
 #mj-notes div.ready { background: rgba(34, 120, 84, 0.9); }
 /* Computers, by the crosshair: the order in hand, and what was just ordered (and to how many), or why not. */
-#mj-said, #mj-armed { padding: 5px 15px; border-radius: 999px; background: rgba(24, 33, 46, 0.78); color: #fff8ea; font-size: 16px; font-weight: 900; white-space: nowrap; pointer-events: none; }
-/* (One line: what was just said, then the order in hand again.) */
-#mj-said:not([data-on]), #mj-armed[hidden], body:not(.touch) #words:has(#mj-said[data-on]) #mj-armed, body.touch :is(#mj-said, #mj-armed) { display: none; }
-#mj-said.go { background: rgba(34, 120, 84, 0.92); }
-#mj-said.attack, #mj-armed.attack { background: rgba(196, 52, 44, 0.94); }
-#mj-said.no { background: rgba(31, 42, 55, 0.9); color: #ffb0a2; }
+#mj-said, #mj-armed { padding: 5px 15px; border-radius: 999px; background: rgba(24, 33, 46, 0.95); color: #fff8ea; font-size: 16px; font-weight: 900; white-space: nowrap; pointer-events: none; }
+#mj-said:not([data-on]), #mj-armed[hidden], body.touch :is(#mj-said, #mj-armed) { display: none; }
+#mj-said.go { background: rgb(34, 120, 84); }
+#mj-said.attack, #mj-armed.attack { background: rgb(196, 52, 44); }
+#mj-said.no { background: rgba(31, 42, 55, 0.95); color: #ffb0a2; }
 @keyframes mj-said { 0% { opacity: 0; scale: 0.8; } 12%, 70% { opacity: 1; scale: 1; } 100% { opacity: 0; } }
 @keyframes mj-note { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
 /* Phones: the bank under the row, what is selected under that, the map under the chat button, one big button by the right thumb. Units and ground are tapped. */
@@ -221,6 +225,8 @@ export class Panel {
 
   /** Computers: what was just ordered (or why not), by the crosshair for a moment. */
   said(text: string, kind: "go" | "attack" | "no"): void {
+    // (In place of whatever was being said.)
+    document.getElementById("toast")!.classList.remove("show");
     const el = this.saidEl;
     el.textContent = text;
     el.className = kind;

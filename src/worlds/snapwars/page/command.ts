@@ -991,6 +991,7 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
       if (next && (!kinds.has(next) || worksOf(next).length > selectedBuildings.size)) tiles.push(tile("works", "Q", plural(next), next, { sub: `${worksOf(next).length}` }));
       tiles.push(back(game.touch ? "Done" : "Deselect"));
       const title = list.length > 1 ? `${list.length} ${kinds.size === 1 ? plural(first.kind) : "buildings"}` : `${def.label} · ${first.h}%`;
+      // (One line of words under them: how long is left, or that the army is full.)
       // What it is doing, as a line of pictures: the first with a bar that fills as it nears being done (units being
       // made, an upgrade being worked on, the building itself being printed).
       const pictures = (items: readonly { icon: string; label: string }[], whole: number, leftS: number, words: string) => {
@@ -998,7 +999,7 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
         return (
           `<span class="mjq"><b>${escapeHtml(title)}</b><span class="q">` +
           items.map((it, i) => `<i class="${i === 0 ? "now" : ""}" title="${escapeHtml(it.label)}"><svg viewBox="0 0 40 40" aria-hidden="true">${ICONS[it.icon] ?? ""}</svg>${i === 0 ? `<em><u style="width:${Math.round(done * 100)}%"></u></em>` : ""}</i>`).join("") +
-          `</span><small>${escapeHtml(words)}</small>${full ? `<small class="bad">${escapeHtml(full.replace(/^ · /, ""))}</small>` : ""}</span>`
+          `</span>${full ? `<small class="bad">${escapeHtml(full.replace(/^ · /, ""))}</small>` : `<small>${escapeHtml(words)}</small>`}</span>`
         );
       };
       const since = (now - first.at) / 1000;

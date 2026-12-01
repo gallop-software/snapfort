@@ -15,20 +15,32 @@
 #words > #toast:not(.show) { display: none; }
 
 /* Computers: by the crosshair what was just done, over the row what is looked at. With no room between, it all goes up. */
-body:not(.touch) #words { top: calc(50% + 40px); bottom: 124px; justify-content: flex-end; }
+body:not(.touch) #words { top: calc(50% + 40px); bottom: var(--over-row, 124px); justify-content: flex-end; }
 body:not(.touch) #words > .gap { flex: 1 1 0; margin-top: -8px; }
 body:not(.touch) #words > :is(#tip, #world-panel, #crew, #edit-hint, #chat-box) { order: 2; }
 body:not(.touch) #words > #chat-box { order: 3; }
 body:not(.touch) #words > :is(#hint, #mj-armed, #mj-said) { order: -2; }
 body:not(.touch) #words > #toast { order: -1; }
-/* (A world's own tiles are taller: room for the tallest of them, and the keys on their corners.) */
-body:not(.touch).row-menu #words { bottom: 144px; }
 body:not(.touch):is(.riding, .scoped, .editing) #words { bottom: 26px; }
 /* (Typing: the line is in the panel's place.) */
 body:not(.touch).chatting #words > :is(#world-panel, #hint) { display: none; }
 
-/* (A short window has room for one line by the crosshair: the last thing said.) */
-@media (max-height: 700px) { body:not(.touch) #words:has(> #toast.show) > :is(#mj-armed, #mj-said) { display: none; } }
+/*
+ * One message at a time: what is said takes the place of what was being said
+ * (Hud.toast, and data-on), and what is lasting (an order in hand, what can be
+ * got on) waits for it to go. Nothing to be read shows through.
+ */
+body:not(.touch) #words > #toast:not(.show) { transition: none; }
+body:not(.touch) #words:has(> :is(#toast.show, [data-on])) > :is(#mj-armed, #hint), body:not(.touch) #words:has(> #mj-armed:not([hidden])) > #hint { display: none; }
+body:not(.touch) #words > :is(#toast, #hint:not(.go), #world-panel, #crew, #edit-hint) { background: rgba(31, 42, 55, 0.94); }
+/* (A short window: the same, a little smaller, and no lower than it must be.) */
+@media (max-height: 640px) {
+  body:not(.touch) #words { top: calc(50% + 26px); gap: 6px; }
+  body:not(.touch) #words > .gap { margin-top: -6px; }
+  body:not(.touch) #words > #world-panel { padding: 6px 16px 7px; font-size: 15px; line-height: 1.25; }
+  body:not(.touch) #words > #world-panel small { font-size: 13px; margin: 0; }
+  body:not(.touch) #words > :is(#toast, #mj-said, #mj-armed) { padding: 4px 15px; font-size: 15px; line-height: 1.4; }
+}
 
 /* Phones: under the row of pieces (and the name of the one in hand), and between the thumbs. */
 body.touch #words-top { top: var(--under, calc(var(--t) + 88px * var(--u))); gap: 4px; }

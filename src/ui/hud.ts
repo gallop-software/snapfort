@@ -108,6 +108,8 @@ export class Hud {
     // (Phones have what is looked at along the top, under the row.)
     if (document.body.classList.contains("touch")) el("words-top").append(el("world-panel"), el("edit-hint"));
     const bar = el("hotbar");
+    // (What is said over the row is just over it, however tall its tiles are.)
+    new ResizeObserver(() => bar.offsetHeight && document.body.style.setProperty("--over-row", `${bar.offsetHeight + 28}px`)).observe(bar);
     items.forEach((item, index) => {
       const slot = document.createElement("button");
       slot.className = "slot";
@@ -518,6 +520,8 @@ export class Hud {
   }
 
   toast(message: string, ms = 1100): void {
+    // (One message at a time: this one takes the place of a world's own.)
+    for (const said of el("words").querySelectorAll<HTMLElement>("[data-on]")) delete said.dataset.on;
     this.toastEl.textContent = message;
     this.toastEl.classList.add("show");
     clearTimeout(this.toastTimer);

@@ -23,6 +23,7 @@ export function paintWorlds(env: Environment, testWorld: string | null): void {
   const href = (w: Environment) => (testWorld ? `${w.path}?world=${encodeURIComponent(testWorld)}` : w.path);
   document.body.dataset.env = env.id;
   document.body.classList.toggle("paid-world", env.paid);
+  document.body.classList.add("painted");
 
   document.getElementById("worlds")!.innerHTML = WORLDS.map(
     (w) =>
@@ -64,8 +65,8 @@ export function paintWorlds(env: Environment, testWorld: string | null): void {
   }
   document.getElementById("paid-offer")!.hidden = !env.paid || !!key;
   const offer = document.getElementById("offer-buy") as HTMLButtonElement;
-  offer.textContent = inApp ? "Unlocks open soon" : `Unlock ${saidName(env)} · ${PRICE}`;
-  offer.disabled = inApp;
+  offer.textContent = `Unlock ${saidName(env)} · ${PRICE}`;
+  offer.disabled = offer.hidden = inApp;
   const note = document.getElementById("touch-note")!;
   note.hidden = !env.card.closed || !!key;
   if (env.card.closed) note.textContent = env.card.closed;

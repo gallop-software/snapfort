@@ -327,7 +327,9 @@ await b.goto(`${base}/mojave?world=${world}`);
 await b.waitForSelector("body.ready", { timeout: 30000 });
 await b.click("#play-free");
 await until(b, () => window.snapfort.feature.why === "choose" || window.snapfort.feature.slot >= 0, null, 15000);
-if (await sf(b, () => window.snapfort.feature.slot !== 0)) await b.keyboard.press("1");
+// (The key counts only once the mouse is captured: a moment, on a slow page.)
+await until(b, () => window.snapfort.input.locked, null, 15000);
+for (let i = 0; i < 5 && (await sf(b, () => window.snapfort.feature.slot !== 0)); i++) { await b.keyboard.press("1"); await wait(600); }
 await until(b, () => window.snapfort.feature.slot === 0, null, 15000);
 // (Joining, a general is put by their base: the move there may come after this one, so they are put on the spot until A sees them on it.)
 for (let i = 0; i < 12; i++) {

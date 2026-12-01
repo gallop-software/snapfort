@@ -186,6 +186,69 @@ describe("building together", () => {
     expect(b.state.size).toBe(0);
   });
 
+  it("a collapse too big for one message goes in several, and comes down once, for everyone", () => {
+    const server = new FakeServer();
+    const a = new FakeClient(server);
+    const b = new FakeClient(server);
+    a.history.do(place(piece(spec("wall", 0, 0, 0), "w")));
+    let n = 0;
+    for (let x = 0; x < 40; x++) for (let z = 0; z < 40; z++) expect(a.history.do(place(piece(spec("floor", x, 1, z), `f${n++}`)))).toBe(true);
+    const sendAll = () => { for (let i = 0; i < 20; i++) a.send(); };
+    sendAll();
+    for (let i = 0; i < 20; i++) { a.deliver(); b.deliver(); }
+    expect(server.state.size).toBe(1601);
+    expect(b.state.size).toBe(1601);
+    a.history.do({ kind: "remove", id: "w" });
+    for (const p of findUnsupported(a.state)) a.history.do({ kind: "remove", id: p.id });
+    let largest = 0;
+    const changes = { n: 0 };
+    a.state.subscribe(() => changes.n++);
+    for (let action = a.synced.takeAction(); action; action = a.synced.takeAction()) {
+      largest = Math.max(largest, JSON.stringify({ t: "act", seq: action.seq, ops: action.ops.map(encodeOp) }).length);
+      server.receive(a, action.seq, action.ops);
+    }
+    expect(largest).toBeLessThan(64 * 1024);
+    for (let i = 0; i < 20; i++) { a.deliver(); b.deliver(); }
+    expect(server.state.size).toBe(0);
+    expect(a.state.size).toBe(0);
+    expect(b.state.size).toBe(0);
+    // Nothing was put back and taken down again on the page that did it.
+    expect(changes.n).toBe(0);
+    expect(a.synced.inFlight).toBe(0);
+  });
+
+  it("what was built as the connection went is built again on joining, unless the world had taken it", () => {
+    const server = new FakeServer();
+    const a = new FakeClient(server);
+    const b = new FakeClient(server);
+    let n = 0;
+    const next = () => `a2-${n++}`;
+    // Taken by the world, but the answer was lost.
+    a.history.do(place(piece(spec("wall", 0, 0, 0), "a-0")));
+    a.send();
+    // Never sent; then something put on it, cut, and one taken away again.
+    a.history.do(place(piece(spec("wall", 3, 0, 0), "a-1")));
+    a.history.do(place(piece(spec("floor", 5, 0, 0), "a-2")));
+    a.history.do({ kind: "edit", id: "a-1", edit: 0b010 });
+    a.history.do({ kind: "remove", id: "a-0" });
+    // Somebody else has built where one of them was.
+    b.history.do(place(piece(spec("floor", 5, 0, 0), "b-0")));
+    b.send();
+    const lost = a.synced.unconfirmed();
+    a.inbox.length = 0;
+    a.synced.reset([...server.state.all()]);
+    a.synced.again(lost, next);
+    for (let i = 0; i < 4; i++) { a.send(); a.deliver(); b.deliver(); }
+    expect(dump(a.state)).toBe(dump(server.state));
+    expect(dump(b.state)).toBe(dump(server.state));
+    expect(server.state.get("a-0")).toBeUndefined();
+    expect(server.state.get("b-0")).toBeDefined();
+    const wall = [...server.state.all()].find((p) => p.type === "wall" && p.x === 3);
+    expect(wall?.edit).toBe(0b010);
+    expect(server.state.size).toBe(2);
+    expect(a.synced.inFlight).toBe(0);
+  });
+
   it("puts a refused piece back out and reports it", () => {
     const server = new FakeServer();
     const a = new FakeClient(server);

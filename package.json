@@ -13,6 +13,7 @@
     "app:sync": "npm run build && node tools/app-sync.mjs",
     "qa": "node qa/qa.mjs",
     "qa:multi": "node qa/multi.mjs",
+    "qa:net": "node qa/net.mjs",
     "qa:load": "node qa/load.mjs",
     "qa:trebuchet": "node qa/trebuchet.mjs",
     "qa:chaos": "node qa/chaos.mjs",

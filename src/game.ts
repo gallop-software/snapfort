@@ -439,7 +439,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       button.innerHTML = `Use it here<kbd class="desk">U</kbd>`;
     } else {
       what.innerHTML = "<b>Just visiting</b>";
-      button.innerHTML = inApp ? "Unlock" : `Unlock · ${PRICE}<kbd class="desk">U</kbd>`;
+      button.innerHTML = inApp ? "Have a key?" : `Unlock · ${PRICE}<kbd class="desk">U</kbd>`;
     }
   }
   /** Visiting (no building: nothing selected, the hotbar faded) or building. */
@@ -1265,7 +1265,13 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       myId = you;
       idSource = createIdSource(you);
       finishEdit(false);
-      if (!solo) synced.reset(pieces);
+      if (!solo) {
+        // (What was built as the connection went is not lost with it.)
+        const lost = extras.builder ? synced.unconfirmed() : [];
+        synced.reset(pieces);
+        synced.again(lost, nextId);
+      }
+      hud.joinedLate();
       remotes.clear();
       for (const p of players) remotes.join(p);
       const now = performance.now();
@@ -1866,8 +1872,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     // Send this frame's changes as one action, and where the builder is.
     const now = performance.now();
     if (!solo && net.online) {
-      const action = synced.takeAction();
-      if (action) net.sendAction(action.seq, action.ops);
+      for (let action = synced.takeAction(); action; action = synced.takeAction()) net.sendAction(action.seq, action.ops);
       net.sendMove(player.position.x, player.position.y, player.position.z, rig.yaw, player.onGround, now, player.tumbling, player.gliding || player.aloft);
     }
     remotes.update(dt, now, rig.camera.globalPosition, rig.camera.fov);
@@ -2071,7 +2076,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
   engine.runRenderLoop(() => scene.render());
   await scene.whenReadyAsync();
   // Wait a moment for the shared world, so the first pieces placed are not lost when it arrives.
-  for (let waited = 0; !joined && waited < 5000; waited += 100) await new Promise((r) => setTimeout(r, 100));
+  for (let waited = 0; !joined && waited < 10_000; waited += 100) await new Promise((r) => setTimeout(r, 100));
   hud.showIdentity(identity, COLORS);
   hud.ready(joined);
   // Back from a restart for a new version: in the same place, playing again.

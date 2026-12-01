@@ -246,12 +246,17 @@ export class NetClient {
   }
 
   private receive(text: string): void {
-    let msg: ServerMessage;
+    let said: ServerMessage | ServerMessage[];
     try {
-      msg = JSON.parse(text) as ServerMessage;
+      said = JSON.parse(text) as ServerMessage | ServerMessage[];
     } catch {
       return;
     }
+    // (In a crowd the world says several things at once, in order.)
+    for (const msg of Array.isArray(said) ? said : [said]) this.hear(msg);
+  }
+
+  private hear(msg: ServerMessage): void {
     const h = this.handlers;
     switch (msg.t) {
       case "welcome":

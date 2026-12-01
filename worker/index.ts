@@ -161,8 +161,8 @@ async function api(url: URL, request: Request, env: Env, ctx: ExecutionContext):
     case "/api/buy": {
       if (request.method !== "POST") return new Response("Use POST", { status: 405 });
       const body = (await request.json().catch(() => ({}))) as { path?: string; testpay?: boolean; seats?: unknown; key?: unknown };
-      if (!stripeReady(env)) return Response.json({ error: "Buying is not open yet." }, { status: 503 });
-      if (!live && !body.testpay) return Response.json({ error: "Buying opens soon." }, { status: 403 });
+      if (!stripeReady(env)) return Response.json({ error: "The Full Game is not for sale right now." }, { status: 503 });
+      if (!live && !body.testpay) return Response.json({ error: "The Full Game is not for sale right now." }, { status: 403 });
       // How many seats: a new key that many can build with at once, or (with a key) that many more on it.
       const seats = cleanSeats(body.seats ?? 1);
       if (!seats) return Response.json({ error: `Choose from 1 to ${MOST_SEATS} players.` }, { status: 400 });

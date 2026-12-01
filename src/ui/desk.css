@@ -41,6 +41,7 @@ body:not(.touch) .slot.menu { height: auto; min-height: 76px; }
 body:not(.touch) .slot.menu .label small { font-size: 11px; white-space: normal; line-height: 1.05; letter-spacing: -0.02em; opacity: 0.75; }
 body:not(.touch) #hotbar:has(.slot:nth-child(9)) { gap: 7px; }
 body:not(.touch) #hotbar:has(.slot:nth-child(9)) .slot { width: 66px; }
+body:not(.touch) #hotbar:has(.slot:nth-child(9)) .slot .label { font-size: 11.5px; letter-spacing: -0.035em; }
 body:not(.touch) #hotbar:has(.slot:nth-child(11)) .slot { width: 62px; }
 /* (More than that, as small as they must be to leave the corners clear.) */
 body:not(.touch) #hotbar:has(.slot:nth-child(12)) { gap: 5px; padding: 8px; }

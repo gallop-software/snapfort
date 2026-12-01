@@ -33,7 +33,10 @@ function bot(n) {
     ws.onclose = () => { closed++; timers.forEach(clearInterval); };
     ws.onmessage = (e) => {
       received++;
-      const msg = JSON.parse(e.data);
+      const said = JSON.parse(e.data);
+      for (const msg of Array.isArray(said) ? said : [said]) hear(msg);
+    };
+    const hear = (msg) => {
       if (msg.t === "welcome") {
         me = msg.you;
         timers.push(setInterval(() => {

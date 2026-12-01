@@ -123,7 +123,7 @@ check("finding keys by email is for the admin only", (await fetch(new URL(`/admi
 // ── Visiting and buying in the browser ───────────────────────────────────
 const plain = await open("/moon");
 check("on the Moon without the Full Game, you visit: no building", (await builder(plain)) === false && (await plain.textContent("#play-free")) === "Visit the Moon");
-check("…and while Stripe is in test mode the public sees 'Unlocks open soon', and cannot buy", await sf(plain, () => { const b = document.getElementById("offer-buy"); return b.disabled && b.textContent === "Unlocks open soon"; }));
+check("…and while Stripe is in test mode the public sees that it is not for sale, and cannot buy", await sf(plain, () => { const b = document.getElementById("offer-buy"); return b.disabled && b.textContent === "Not for sale right now"; }));
 await plain.context().close();
 
 const page = await open("/moon?testpay");

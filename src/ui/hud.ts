@@ -63,6 +63,9 @@ export const pictureOf = (item: HotbarItem): string => item.icon ?? ICONS[item.i
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
+/** What the button to play says while the shared world cannot be reached. */
+const OFFLINE = "Build offline for now";
+
 /** The frame-rate readout shows in development, or anywhere with ?stats in the address. */
 export function showStats(): boolean {
   return import.meta.env.DEV || new URLSearchParams(location.search).has("stats");
@@ -201,6 +204,7 @@ export class Hud {
   /** "Playing as Name ●" on the menu. */
   private paintMe(): void {
     el("me-name").textContent = this.identity.name;
+    el("playing-as").classList.toggle("named", this.identity.name !== "");
     el("me-dot").style.background = this.identity.color;
   }
 
@@ -315,7 +319,7 @@ export class Hud {
   setNetStatus(status: NetStatus): void {
     const node = el("net");
     const text: Partial<Record<NetStatus, string>> = {
-      offline: "Reconnecting… changes made now may be lost",
+      offline: "Reconnecting…",
       full: "The world is full. Waiting for a spot…",
       outdated: "SnapFort was updated. Reload the page to keep building.",
       banned: "You've been removed from SnapFort's shared worlds for breaking the rules.",
@@ -329,8 +333,14 @@ export class Hud {
     document.body.classList.add("ready");
     const free = el<HTMLButtonElement>("play-free");
     free.disabled = false;
-    free.textContent = online ? this.playWord : "Build offline for now";
+    free.textContent = online ? this.playWord : OFFLINE;
     el<HTMLButtonElement>("play-siege").disabled = false;
+  }
+
+  /** Joined the shared world after all (a slow connection): nothing is built offline now. */
+  joinedLate(): void {
+    const free = el<HTMLButtonElement>("play-free");
+    if (free.textContent === OFFLINE) free.textContent = this.playWord;
   }
 
   /** What the button to play says: the shortest word there is. */

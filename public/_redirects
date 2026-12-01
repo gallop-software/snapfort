@@ -1,2 +1,3 @@
 # Emails sent before the picture changed still ask for the old one.
 /og-flag.jpg https://cdn.snapfort.io/og.jpg 301
+/privacy /terms#privacy 302

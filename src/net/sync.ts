@@ -8,6 +8,11 @@ interface Entry {
   inverse: BuildOp | null;
 }
 
+/** Most operations sent in one action: a big collapse goes in several, each well within the largest message the server takes. */
+const MOST_OPS = 600;
+/** Most operations put in again after a lost connection. */
+const MOST_AGAIN = 500;
+
 interface Action {
   seq: number;
   entries: Entry[];
@@ -45,11 +50,11 @@ export class SyncedState implements OpTarget {
     return inverse;
   }
 
-  /** Bundles the operations applied since the last call into one action to send, or null when there are none. */
+  /** Bundles the operations applied since the last call into one action to send (as many as go in one: call it until there are none), or null when there are none. */
   takeAction(): { seq: number; ops: BuildOp[] } | null {
     if (this.outbox.length === 0) return null;
-    const action: Action = { seq: this.nextSeq++, entries: this.outbox };
-    this.outbox = [];
+    const action: Action = { seq: this.nextSeq++, entries: this.outbox.slice(0, MOST_OPS) };
+    this.outbox = this.outbox.slice(MOST_OPS);
     this.pending.push(action);
     return { seq: action.seq, ops: action.entries.map((e) => e.op) };
   }
@@ -80,6 +85,11 @@ export class SyncedState implements OpTarget {
       this.pending.splice(0, index + 1);
       return refused;
     }
+    // The rest of a collapse sent in several actions: the server let it all fall with the first. It is down here already.
+    if (refused.length === 0 && this.alreadyDown(index, extra)) {
+      this.pending.splice(0, index + 1);
+      return refused;
+    }
     this.rewind();
     this.pending.splice(0, index + 1);
     action.entries.forEach((entry, i) => {
@@ -88,6 +98,38 @@ export class SyncedState implements OpTarget {
     for (const op of extra) this.state.apply(op);
     this.replay();
     return refused;
+  }
+
+  /** Whether everything the server also took down is removed by operations in flight after `index`; those then have nothing left to undo. */
+  private alreadyDown(index: number, extra: readonly BuildOp[]): boolean {
+    const later = [...this.pending.slice(index + 1).flatMap((a) => a.entries), ...this.outbox];
+    if (later.length === 0) return false;
+    const removals = new Map(later.flatMap((e) => (e.op.kind === "remove" && e.inverse ? [[e.op.id, e] as const] : [])));
+    if (!extra.every((op) => op.kind === "remove" && removals.has(op.id))) return false;
+    for (const op of extra) if (op.kind === "remove") removals.get(op.id)!.inverse = null;
+    return true;
+  }
+
+  /** The operations not yet confirmed: what would be lost with the connection (see `again`). */
+  unconfirmed(): BuildOp[] {
+    return [...this.entries()].flatMap((e) => (e.inverse ? [e.op] : [])).slice(-MOST_AGAIN);
+  }
+
+  /**
+   * Joined again after the connection was lost (and `reset` to the world as it
+   * is now): what had not been confirmed is done again, where it still can be.
+   * What the server had taken after all is there already, and left alone.
+   */
+  again(ops: readonly BuildOp[], nextId: () => string): void {
+    const renamed = new Map<string, string>();
+    for (const op of ops) {
+      if (op.kind === "place") {
+        if (this.state.get(op.piece.id) || !this.state.canPlace(op.piece).ok) continue;
+        const id = nextId();
+        renamed.set(op.piece.id, id);
+        this.apply({ kind: "place", piece: { ...op.piece, id } });
+      } else this.apply({ ...op, id: renamed.get(op.id) ?? op.id });
+    }
   }
 
   /**

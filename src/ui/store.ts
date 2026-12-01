@@ -7,6 +7,8 @@ import { inApp, site } from "../net/site";
 /** Where the key is kept in this browser. */
 const KEY = "snapfort.key";
 /** Where this browser keeps its key. */
+/** On the website with payments switched off. */
+const NOT_FOR_SALE = "Not for sale right now";
 export const STORE_KEY = KEY;
 /** Set by visiting with ?testpay: shows the Unlock button while Stripe is still in test mode. */
 const TESTPAY = "snapfort.testpay";
@@ -433,13 +435,13 @@ export class Store {
     this.message.hidden = !text;
   }
 
-  /** Shows owned (with the key), Unlock, or "opens soon". */
+  /** Shows owned (with the key), Unlock, or (payments switched off) that it is not for sale. The app has nothing to buy here at all: only a key to use. */
   render(): void {
     const owned = this.owned || (!this.checked && !!this.key);
     const sells = this.canBuy || (!inApp && !this.asked);
     document.getElementById("store-owned")!.hidden = !owned;
     document.getElementById("store-buy")!.hidden = owned || !sells;
-    document.getElementById("store-soon")!.hidden = owned || sells;
+    document.getElementById("store-soon")!.hidden = owned || sells || inApp;
     for (const button of document.querySelectorAll<HTMLElement>(".store-own-buy, .store-add-seats")) button.hidden = !this.canBuy;
     document.getElementById("store-key")!.textContent = this.key ?? "";
     const has = this.owned && this.seats > 0 ? seatsText(this.seats) : "";
@@ -450,7 +452,7 @@ export class Store {
     // In a paid world, its offer on the menu; and the buttons that buy: ready, or not open yet.
     const here = worldAtPath(location.pathname);
     document.getElementById("paid-offer")!.hidden = owned || !here.paid;
-    const label = sells ? null : "Unlocks open soon";
+    const label = sells ? null : NOT_FOR_SALE;
     const adding = this.adding && this.owned;
     const n = this.pick;
     const cost = `$${EACH * n}`;
@@ -459,6 +461,7 @@ export class Store {
     for (const [id, text] of [["offer-buy", offer], ["unlock-buy", unlock]] as const) {
       const button = document.getElementById(id) as HTMLButtonElement;
       button.disabled = !sells;
+      button.hidden = inApp;
       button.textContent = label ?? text;
     }
     // The unlock panel: how many players; or, adding to a key, how many more seats.

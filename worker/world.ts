@@ -87,8 +87,7 @@ const MAX_MESSAGE = 64 * 1024;
 /** Most operations in one action (a big collapse is a single action). */
 const MAX_OPS = 5_000;
 /**
- * Pieces a builder may place or edit per second, with room for a burst (undoing
- * the collapse of a big building puts it all back at once). Removing costs
+ * Pieces a builder may place or edit per second, with room for a burst. Removing costs
  * little: knocking down a base brings the rest down anyway, and vandalism is
  * undone with the admin rollback.
  */
@@ -262,7 +261,7 @@ export class World extends DurableObject<Env> {
   override async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
     if (typeof raw !== "string" || raw.length > MAX_MESSAGE) return ws.close(1009, "Message too big");
     this.heard.set(ws, Date.now());
-    if (this.flooding(ws)) return;
+    if (this.flooding(ws)) return this.tooFast(ws, raw);
     let msg: { t?: unknown; [key: string]: unknown };
     try {
       msg = JSON.parse(raw);
@@ -502,6 +501,17 @@ export class World extends DurableObject<Env> {
     return ++entry.count > MESSAGES_PER_SECOND;
   }
 
+  /** A message over the limit is not acted on; but a change to the build is answered all the same (refused), or the page that made it would show it for good. */
+  private tooFast(ws: WebSocket, raw: string): void {
+    if (!raw.startsWith('{"t":"act"') || !this.players.has(ws)) return;
+    try {
+      const msg = JSON.parse(raw) as { seq?: unknown; ops?: unknown };
+      if (Number.isInteger(msg.seq) && Array.isArray(msg.ops)) send(ws, { t: "ack", seq: msg.seq as number, rejected: msg.ops.map((_, i) => i), extra: [] });
+    } catch {
+      // Nonsense: nothing to answer.
+    }
+  }
+
   /** True when the world, or the chunk the piece would go in, has no room for another piece. */
   private isFull(piece: Piece): boolean {
     return this.build.size >= MAX_PIECES || (this.chunks.get(chunkOf(piece.x, piece.z))?.size ?? 0) >= MAX_CHUNK_PIECES;
@@ -726,11 +736,7 @@ export class World extends DurableObject<Env> {
         const m = p.move;
         if (!from || !m || Math.hypot(m[1] / 100 - from[0], m[2] / 100 - from[1], m[3] / 100 - from[2]) > NEAR_RANGE) continue;
       }
-      try {
-        other.send(message);
-      } catch {
-        // Closing; webSocketClose tidies up.
-      }
+      this.pass(other, message);
     }
   }
 
@@ -1269,23 +1275,59 @@ export class World extends DurableObject<Env> {
 
   private broadcast(msg: ServerMessage, except?: WebSocket): void {
     const text = JSON.stringify(msg);
-    for (const ws of this.players.keys()) {
-      if (ws === except) continue;
-      try {
-        ws.send(text);
-      } catch {
-        // Closing; webSocketClose tidies up.
-      }
+    for (const ws of this.players.keys()) if (ws !== except) this.pass(ws, text);
+  }
+
+  /**
+   * Sends something that happened to someone here. In a crowd it waits a
+   * moment, to go with whatever else does, as one message (an array): a
+   * hundred builders each hearing of all the others is ten thousand messages
+   * a second one by one, more than a world can send. What is said to one
+   * builder alone (`send`) never overtakes what waits for them, so everyone
+   * still hears everything in the order it happened.
+   */
+  private pass(ws: WebSocket, text: string): void {
+    // (A page of an older version does not know of several at once.)
+    if (this.players.size <= CROWD || this.players.get(ws)?.outdated) {
+      flush(ws);
+      return put(ws, text);
     }
+    const list = waiting.get(ws);
+    if (list) list.push(text);
+    else waiting.set(ws, [text]);
+    this.passing ??= setTimeout(() => {
+      this.passing = null;
+      for (const to of this.players.keys()) flush(to);
+    }, PASS_MS);
+  }
+  private passing: ReturnType<typeof setTimeout> | null = null;
+}
+
+/** With more builders than this in a world, what happens is passed on several messages at a time, this often (ms). */
+const CROWD = 20;
+const PASS_MS = 50;
+/** What waits to go to each builder (see World.pass). */
+const waiting = new WeakMap<WebSocket, string[]>();
+
+/** Sends whatever waits for a builder. */
+function flush(ws: WebSocket): void {
+  const list = waiting.get(ws);
+  if (!list) return;
+  waiting.delete(ws);
+  put(ws, list.length === 1 ? list[0]! : `[${list.join(",")}]`);
+}
+
+function put(ws: WebSocket, text: string): void {
+  try {
+    ws.send(text);
+  } catch {
+    // Closing; webSocketClose tidies up.
   }
 }
 
 function send(ws: WebSocket, msg: ServerMessage): void {
-  try {
-    ws.send(JSON.stringify(msg));
-  } catch {
-    // Closing; webSocketClose tidies up.
-  }
+  flush(ws);
+  put(ws, JSON.stringify(msg));
 }
 
 const publicPlayer = (p: Attachment): WirePlayer => ({ id: p.id, name: p.name, color: p.color, ...(p.uid ? { uid: p.uid } : {}) });

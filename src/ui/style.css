@@ -279,8 +279,10 @@ html.arriving #overlay { display: none; }
 }
 
 /* Not before the world cards are on it: the menu comes up whole, at its own size. */
-.panel:has(#view-menu:not([hidden]) #worlds:empty), html.opening .panel { visibility: hidden; }
-#playing-as:has(#me-name:empty) { visibility: hidden; }
+/* (A class, not :has(:empty): Safari does not always notice the cards coming.) */
+body:not(.painted) .panel, html.opening .panel { visibility: hidden; }
+/* (A class, not :has(:empty): Safari does not always notice the name being filled in.) */
+#playing-as:not(.named) { visibility: hidden; }
 /* The menu is wider, for the two world cards side by side; Controls too, for the key list. */
 .panel:has(#view-menu:not([hidden])), .panel:has(#view-controls:not([hidden])) { width: min(720px, calc(100vw - 32px)); }
 /* Wider again once there are three worlds or more, so their cards stay a good size in one row. */
@@ -863,7 +865,7 @@ body.paid-world:not(.owned) #view-menu .buttons .primary:not(:disabled) { backgr
 /* Adding seats to a key already owned: no list of what the Full Game is, just how many more. */
 #view-unlock.adding .perks { display: none; }
 /* In the app nothing is bought through the website: no prices, no seats to choose. */
-body.app .price, body.app .seats-pick { display: none; }
+body.app .price, body.app .seats-pick, body.app #offer-more { display: none; }
 #unlock-add { max-width: 440px; margin: 0 0 14px !important; font-size: 14px !important; font-weight: 700; }
 #unlock-add[hidden] { display: none; }
 #store-seats { font-size: 12px; font-weight: 800; }

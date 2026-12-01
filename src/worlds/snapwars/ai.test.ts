@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { BuildState } from "../../game/buildState";
-import { Computer } from "./ai";
+import { Computer, REBUILD_CLEAR, REBUILD_WAIT } from "./ai";
 import { BUILDINGS, COMPUTER, GUARD_RADIUS, MAX_SUPPLY, OPEN_SITE, ROUTED_WAIT, START_HAULERS, START_LITHIUM, UNITS, UPGRADE_LEVELS } from "./kit";
 import { SITES, STARTS } from "./map";
-import { DT, emptyHappened, Sim, type Host } from "./sim";
+import { DT, emptyHappened, Sim, type Building, type Host } from "./sim";
 import { HALF_CELLS, world } from "./world";
 
 /** A war with the computer on, and a person serving the army at `start`, standing by its Core. */
@@ -180,6 +180,59 @@ describe("the computer", () => {
     expect(titans).toBeGreaterThan(0);
     expect(sim.generals[COMPUTER]!.upgrades.weapons).toBe(UPGRADE_LEVELS);
     expect(sim.generals[COMPUTER]!.upgrades.armour).toBe(UPGRADE_LEVELS);
+  }, 60_000);
+
+  it("what is destroyed is not put up again at once: none of that kind for a minute, nothing by where it stood, then again; units made meanwhile", () => {
+    const { sim, run, theirs } = setup(0);
+    const g = sim.generals[COMPUTER]!;
+    const rich = () => void ((g.lithium = 50_000), (g.plasma = 50_000));
+    run(420, rich);
+    const raze = (b: Building) => (sim as unknown as { raze(b: Building, left: boolean): void }).raze(b, false);
+    for (const kind of ["foundry", "titanbay", "relay", "armory", "sentry"] as const) {
+      run(REBUILD_WAIT + 30, rich);
+      const all = () => theirs(COMPUTER).buildings;
+      const lost = all().filter((b) => b.kind === kind);
+      expect(lost.length, kind).toBeGreaterThan(0);
+      // (A turret: all of those by one Core.)
+      const at = sim.centreOf(lost[0]!);
+      const gone = BUILDINGS[kind].nearCore ? lost.filter((b) => Math.hypot(sim.centreOf(b)[0] - at[0], sim.centreOf(b)[2] - at[2]) < 40) : lost;
+      for (const b of gone) raze(b);
+      const before = new Set(all().map((b) => b.id));
+      const spots = gone.map((b) => sim.centreOf(b));
+      let made = 0;
+      run(REBUILD_WAIT - 2, () => {
+        rich();
+        for (const b of all()) {
+          if (before.has(b.id)) continue;
+          if (!BUILDINGS[kind].nearCore) expect(b.kind, `${kind}, ${sim.t}`).not.toBe(kind);
+          const c = sim.centreOf(b);
+          for (const s of spots) expect(Math.hypot(c[0] - s[0], c[2] - s[2]), `${b.kind} after ${kind}`).toBeGreaterThanOrEqual(REBUILD_CLEAR);
+        }
+        made = Math.max(made, all().reduce((n, b) => n + b.queue.length, 0) + theirs(COMPUTER).units.length);
+      });
+      expect(made).toBeGreaterThan(0);
+      run(60, rich);
+      // (Relay masts only when there is more to be had by them.)
+      if (kind !== "relay") expect(all().filter((b) => b.kind === kind && !before.has(b.id)).length, `${kind} again`).toBeGreaterThan(0);
+    }
+  }, 120_000);
+
+  it("a turret lost at one base does not hold up another's", () => {
+    const { sim, ai, run, theirs } = setup(0);
+    const g = sim.generals[COMPUTER]!;
+    run(300, () => void ((g.lithium = 50_000), (g.plasma = 50_000)));
+    const cores = theirs(COMPUTER).buildings.filter((b) => b.kind === "core");
+    expect(cores.length).toBeGreaterThan(1);
+    const raze = (b: Building) => (sim as unknown as { raze(b: Building, left: boolean): void }).raze(b, false);
+    const near = (c: Building) => theirs(COMPUTER).buildings.filter((b) => b.kind === "sentry" && Math.hypot(sim.centreOf(b)[0] - sim.centreOf(c)[0], sim.centreOf(b)[2] - sim.centreOf(c)[2]) <= GUARD_RADIUS);
+    const far = cores.map((c) => Math.hypot(sim.centreOf(c)[0] - sim.centreOf(cores[0]!)[0], sim.centreOf(c)[2] - sim.centreOf(cores[0]!)[2]));
+    const other = cores[far.indexOf(Math.max(...far))]!;
+    raze(near(cores[0]!)[0]!);
+    ai.think();
+    const asks = ai as unknown as { breached(c: Building): boolean; waits(k: string): boolean };
+    expect(asks.breached(cores[0]!)).toBe(true);
+    expect(asks.breached(other)).toBe(false);
+    expect(asks.waits("sentry")).toBe(false);
   }, 60_000);
 
   it("walls: every turret up on a tower of its own (four walls and a floor), every guarded base ringed with walls and its gates open; Haulers still mine, and the enemy has to shoot through", () => {

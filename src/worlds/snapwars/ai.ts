@@ -80,6 +80,12 @@ const TOP_UPGRADE = UPGRADE_LEVELS;
 const KEEP_BACK = 50;
 /** With everything in ADVANCED up, this much lithium in the bank is spent on another Foundry, up to the most. */
 const SPARE = 500, MOST_FOUNDRIES = 6;
+/**
+ * What is destroyed is not put up again at once (user, 2026-12-01: "pink computer can't instantly rebuild when a
+ * structure is destroyed"): for this long after a loss, s, it builds nothing this near it, m, and, for all but turrets,
+ * none of that kind anywhere.
+ */
+export const REBUILD_WAIT = 60, REBUILD_CLEAR = 60;
 /** The most of each kind it keeps. */
 const MOST: Partial<Record<UnitKind, number>> = { scout: 2, missile: 8, artillery: 4, gunship: 8, titan: 8 };
 
@@ -117,6 +123,19 @@ interface Mind {
   /** Its Cores with no room left round them for more turrets, and those whose ring of walls is up. */
   cramped: Set<number>;
   ringed: Set<number>;
+  /** The walls of its rings it has put up: one shot down is not put up again. */
+  walls: Set<string>;
+  /** Its buildings as they last stood, by id, and those lost in the last REBUILD_WAIT seconds. */
+  had: Map<number, Lost>;
+  lost: Lost[];
+}
+
+/** A building of its own: which kind, where, and when it was last there (game seconds). */
+interface Lost {
+  kind: BuildingKind;
+  x: number;
+  z: number;
+  t: number;
 }
 
 export class Computer {
@@ -133,7 +152,7 @@ export class Computer {
       return;
     }
     if (!this.mind || this.mind.bornAt !== g.bornAt) {
-      this.mind = { bornAt: g.bornAt, wave: FIRST_WAVE, sentAt: -1e9, out: new Set(), outSupply: 0, target: -1, at: [0, 0], sawAir: false, sawForts: false, relayAt: -1e9, foe: null, phase: "gather", stage: [0, 0], stageAt: 0, reserve: new Set(), strength: new Map(), cramped: new Set(), ringed: new Set() };
+      this.mind = { bornAt: g.bornAt, wave: FIRST_WAVE, sentAt: -1e9, out: new Set(), outSupply: 0, target: -1, at: [0, 0], sawAir: false, sawForts: false, relayAt: -1e9, foe: null, phase: "gather", stage: [0, 0], stageAt: 0, reserve: new Set(), strength: new Map(), cramped: new Set(), ringed: new Set(), walls: new Set(), had: new Map(), lost: [] };
     }
     const mind = this.mind;
     const slot = g.slot;
@@ -152,6 +171,8 @@ export class Computer {
     const built = (kind: BuildingKind) => mine.filter((b) => b.kind === kind && b.doneAt === 0);
     const cores = built("core").sort((a, b) => a.id - b.id);
     const home = cores[0];
+
+    this.mourn(mind, mine);
 
     // Routed: a new Core where it began (or the nearest clear ground) as soon as one is free.
     if (!home) {
@@ -181,7 +202,7 @@ export class Computer {
     }
     // Supply before it runs out (more ahead the more it makes at once).
     const makers = built("foundry").length + built("skyport").length + built("titanbay").length;
-    if (max < MAX_SUPPLY && max - used < 6 + makers * 4 && sim.t - mind.relayAt > 5 && g.lithium >= BUILDINGS.relay.lithium) {
+    if (!this.waits("relay") && max < MAX_SUPPLY && max - used < 6 + makers * 4 && sim.t - mind.relayAt > 5 && g.lithium >= BUILDINGS.relay.lithium) {
       if (this.placeNear(g, "relay", home)) mind.relayAt = sim.t;
     }
 
@@ -204,6 +225,8 @@ export class Computer {
     const build = (kind: BuildingKind, place: () => boolean, extra = 0): boolean => {
       const def = BUILDINGS[kind];
       if ((def.needs ?? []).some((need) => !has(need))) return true;
+      // (One of them was destroyed a moment ago: on to the next, meanwhile.)
+      if (this.waits(kind)) return true;
       if (g.lithium >= def.lithium + extra && g.plasma >= def.plasma) {
         // (Nowhere to put it: on to the next, rather than waiting for ever.)
         place();
@@ -224,21 +247,21 @@ export class Computer {
       if (!has("foundry") && !build("foundry", () => this.placeNear(g, "foundry", home))) return;
       if (this.freeVent(g, cores) && !build("tap", () => this.placeTap(g, cores))) return;
       // Every Core its first turrets, before anything else.
-      for (const c of cores) if (!basic(c) && !build("sentry", turret(c, "sentry"), TOWER_COST)) return;
+      for (const c of cores) if (!basic(c) && !this.breached(c) && !build("sentry", turret(c, "sentry"), TOWER_COST)) return;
       // The next base.
       if (site && !build("core", () => this.settle(g, site))) return;
       // Every Core its full defence.
       for (const c of cores) {
-        if (full(c)) continue;
+        if (full(c) || this.breached(c)) continue;
         const t = guard.get(c.id)!;
         const kind: BuildingKind = t.sentry < FULL_SENTRIES ? "sentry" : t.flak < FULL_FLAK ? "flak" : "laser";
         if (!build(kind, turret(c, kind), TOWER_COST)) return;
       }
       // Every fully guarded base its ring of walls, a batch at a time (they cost only lithium: nothing waits for them).
       for (const c of cores) {
-        if (mind.ringed.has(c.id) || !full(c)) continue;
+        if (mind.ringed.has(c.id) || !full(c) || this.breached(c)) continue;
         if (g.lithium < RING_BATCH * PIECE_COST) break;
-        if (this.ring(g, c) === 0) mind.ringed.add(c.id);
+        if (this.ring(g, c, mind.walls) === 0) mind.ringed.add(c.id);
       }
       if (mine.filter((b) => b.kind === "foundry").length < 2 && !build("foundry", () => this.placeNear(g, "foundry", home))) return;
       if (!booming) return;
@@ -249,8 +272,8 @@ export class Computer {
       }
       // All of that up, and lithium piling up all the same (plasma is what holds the army back): another Foundry, and
       // more Sentries at every base.
-      if (g.lithium >= SPARE && mine.filter((b) => b.kind === "foundry").length < MOST_FOUNDRIES) this.placeNear(g, "foundry", home);
-      for (const c of cores) if (g.lithium >= SPARE && !mind.cramped.has(c.id) && guard.get(c.id)!.sentry < MOST_SENTRIES) turret(c, "sentry")();
+      if (g.lithium >= SPARE && !this.waits("foundry") && mine.filter((b) => b.kind === "foundry").length < MOST_FOUNDRIES) this.placeNear(g, "foundry", home);
+      for (const c of cores) if (g.lithium >= SPARE && !mind.cramped.has(c.id) && !this.breached(c) && guard.get(c.id)!.sentry < MOST_SENTRIES) turret(c, "sentry")();
     })();
     const afford = (kind: UnitKind) => g.lithium - reserveL >= UNITS[kind].lithium && g.plasma - reserveP >= UNITS[kind].plasma;
     const room = (kind: UnitKind) => sim.supplyUsed(slot) + UNITS[kind].supply <= sim.supplyMax(slot);
@@ -438,6 +461,35 @@ export class Computer {
     sim.command(slot, ids(atHome), { k: "amove", x: mind.stage[0], z: mind.stage[1], l: 0 });
   }
 
+  /** What it has lost since it last looked, and forgets what it lost long enough ago. */
+  private mourn(mind: Mind, mine: readonly Building[]): void {
+    const t = this.sim.t;
+    const now = new Map<number, Lost>();
+    for (const b of mine) {
+      const c = this.sim.centreOf(b);
+      now.set(b.id, { kind: b.kind, x: c[0], z: c[2], t });
+    }
+    for (const [id, was] of mind.had) if (!now.has(id)) mind.lost.push({ ...was, t });
+    mind.had = now;
+    mind.lost = mind.lost.filter((l) => t - l.t < REBUILD_WAIT);
+  }
+
+  /** Whether it may not build one of these yet, anywhere: one was destroyed a moment ago (a turret is waited for only where it stood). */
+  private waits(kind: BuildingKind): boolean {
+    return !BUILDINGS[kind].nearCore && !!this.mind?.lost.some((l) => l.kind === kind);
+  }
+
+  /** Whether something of its own was destroyed near here a moment ago: nothing goes up there yet. */
+  private lostNear(x: number, z: number): boolean {
+    return !!this.mind?.lost.some((l) => Math.hypot(l.x - x, l.z - z) < REBUILD_CLEAR);
+  }
+
+  /** Whether a base lost something a moment ago: its turrets and walls wait. */
+  private breached(core: Building): boolean {
+    const c = this.sim.centreOf(core);
+    return this.lostNear(c[0], c[2]);
+  }
+
   /** Where a wave gathers before going in: STAGE short of (tx, tz) on the way from (x, z) (or where it is, already nearer). */
   private stageFor(tx: number, tz: number, x: number, z: number): [number, number] {
     const d = Math.hypot(x - tx, z - tz);
@@ -588,7 +640,7 @@ export class Computer {
     for (const site of SITES) {
       if (site.start >= 0 && held.has(site.start)) continue;
       const x = mid(site.cx), z = mid(site.cz);
-      let near = Infinity, taken = false;
+      let near = Infinity, taken = this.lostNear(x, z);
       for (const b of sim.buildings.values()) {
         if (b.dead || b.kind !== "core") continue;
         const c = sim.centreOf(b), dd = Math.hypot(c[0] - x, c[2] - z);
@@ -607,7 +659,7 @@ export class Computer {
   /** A Core on a site (on the nearest clear ground to its middle). */
   private settle(g: General, site: { cx: number; cz: number }): boolean {
     const spot = this.sim.clearSpot(g.slot, "core", site.cx - 1, site.cz - 1, 6);
-    return !!spot && this.sim.orderBuilding(g.slot, "core", spot[0], spot[1]) === "";
+    return !!spot && !this.lostNear(mid(spot[0] + 1), mid(spot[1] + 1)) && this.sim.orderBuilding(g.slot, "core", spot[0], spot[1]) === "";
   }
 
   /** Crystal patches with crystals left within 60 m of a Core. */
@@ -651,14 +703,16 @@ export class Computer {
 
   /**
    * A turret by a Core, on the side trouble comes from, spread across it and TURRET_GAP from its others, up on a tower
-   * (see TOWER_COST). "placed"; "money" (not enough for it and its tower yet); "none" (no room left there).
+   * (see TOWER_COST). "placed"; "money" (not enough for it and its tower yet); "wait" (only where something was just
+   * destroyed); "none" (no room left there).
    */
-  private placeGuard(g: General, core: Building, kind: BuildingKind): "placed" | "money" | "none" {
+  private placeGuard(g: General, core: Building, kind: BuildingKind): "placed" | "money" | "wait" | "none" {
     const sim = this.sim;
     if (g.lithium - g.pending < BUILDINGS[kind].lithium + TOWER_COST || g.plasma < BUILDINGS[kind].plasma) return "money";
     const c = sim.centreOf(core);
     const [ux, uz] = this.danger(g, core);
     const towards = Math.atan2(ux, uz);
+    let waiting = false;
     const others: [number, number][] = [];
     for (const b of sim.buildings.values()) {
       if (!b.dead && b.owner === g.slot && BUILDINGS[b.kind].nearCore) others.push([sim.centreOf(b)[0], sim.centreOf(b)[2]]);
@@ -670,6 +724,10 @@ export class Computer {
         const x = mid(cx), z = mid(cz);
         if (others.some(([ox, oz]) => Math.hypot(ox - x, oz - z) < TURRET_GAP)) continue;
         if (sim.cannotBuild(g.slot, kind, cx, cz) !== "") continue;
+        if (this.lostNear(x, z)) {
+          waiting = true;
+          continue;
+        }
         // The tower: its four walls, then the floor on them; the turret up on the floor.
         const tower = [
           { type: "wall", x: cx, y: 0, z: cz, rot: 0 }, { type: "wall", x: cx, y: 0, z: cz + 1, rot: 0 },
@@ -680,14 +738,14 @@ export class Computer {
         if (sim.orderBuilding(g.slot, kind, cx, cz, null, 1) === "") return "placed";
       }
     }
-    return "none";
+    return waiting ? "wait" : "none";
   }
 
   /**
    * Puts up the next batch of a base's ring of walls (see RING), and says how many pieces of it were still to go
    * up before (0: it is done, as far as it can be: an edge a building or a field takes, or past where walls may go, is left).
    */
-  private ring(g: General, core: Building): number {
+  private ring(g: General, core: Building, up: Set<string>): number {
     const sim = this.sim;
     const mx = core.cx + 1, mz = core.cz + 1;
     const edges: { type: "wall"; x: number; y: number; z: number; rot: 0 | 1 }[] = [];
@@ -697,12 +755,20 @@ export class Computer {
       edges.push({ type: "wall", x: mx + d, y: 0, z: mz - RING, rot: 0 }, { type: "wall", x: mx + d, y: 0, z: mz + RING + 1, rot: 0 });
       edges.push({ type: "wall", x: mx - RING, y: 0, z: mz + d, rot: 1 }, { type: "wall", x: mx + RING + 1, y: 0, z: mz + d, rot: 1 });
     }
+    const key = (e: (typeof edges)[number]) => `${e.x},${e.z},${e.rot}`;
     const todo = edges.filter((e) => {
-      if (sim.build.occupant(e)) return false;
+      if (sim.build.occupant(e)) {
+        up.add(key(e));
+        return false;
+      }
+      // (Shot down: not again.)
+      if (up.has(key(e))) return false;
       if (sim.guardWhy(g.slot, (e.x + (e.rot === 1 ? 0 : 0.5)) * CELL, (e.z + (e.rot === 0 ? 0 : 0.5)) * CELL, "wall")) return false;
       return !sim.blocks({ ...e, id: "", material: "brick", edit: 0 });
     });
-    sim.placeFor(g.slot, todo.slice(0, RING_BATCH));
+    const batch = todo.slice(0, RING_BATCH);
+    sim.placeFor(g.slot, batch);
+    for (const e of batch) if (sim.build.occupant(e)) up.add(key(e));
     return todo.length;
   }
 
@@ -719,6 +785,7 @@ export class Computer {
           const cx = hx + inX * dx - (inX < 0 ? size - 1 : 0), cz = hz + inZ * dz - (inZ < 0 ? size - 1 : 0);
           let clear = true;
           for (let x = cx - 1; x <= cx + size && clear; x++) for (let z = cz - 1; z <= cz + size && clear; z++) if (!sim.nav.clearGround(x, z)) clear = false;
+          if (clear && this.lostNear((cx + size / 2) * CELL, (cz + size / 2) * CELL)) clear = false;
           if (clear && sim.cannotBuild(g.slot, kind, cx, cz) === "" && sim.orderBuilding(g.slot, kind, cx, cz) === "") return true;
         }
       }
@@ -731,7 +798,7 @@ export class Computer {
     const sim = this.sim;
     let best: [number, number] | null = null, bestD = 70;
     for (const f of sim.fields) {
-      if (f.kind !== "vent" || f.amount <= 0 || sim.cannotBuild(g.slot, "tap", f.cx, f.cz, true) !== "") continue;
+      if (f.kind !== "vent" || f.amount <= 0 || this.waits("tap") || this.lostNear(mid(f.cx), mid(f.cz)) || sim.cannotBuild(g.slot, "tap", f.cx, f.cz, true) !== "") continue;
       for (const core of cores) {
         const c = sim.centreOf(core);
         const dd = Math.hypot(mid(f.cx) - c[0], mid(f.cz) - c[2]);

@@ -70,6 +70,14 @@ const overlayFits = (p) => sf(p, () => { const o = document.getElementById("over
   check("Enter plays", await sf(p, () => window.snapfort.input.locked && document.body.classList.contains("playing")));
   await sf(p, () => document.exitPointerLock()); await wait(600);
   check("Esc: Keep playing, the worlds and the settings, all in sight", (await p.isVisible("#resume")) && (await p.isVisible("#settings")) && (await p.isVisible("#view-paused .version")) && (await overlayFits(p)));
+  // Players: twenty of them scroll with the whole panel, no box of their own, Back at the very bottom.
+  await p.click("#paused-players"); await wait(400);
+  await sf(p, () => { document.getElementById("players-list").innerHTML = Array.from({ length: 20 }, (_, i) => `<div class="player"><div class="who"><b>Player ${i}</b></div><div class="acts"><button type="button" class="small ghost">Report</button><button type="button" class="small ghost">Block</button></div></div>`).join(""); });
+  await p.mouse.move(p.viewportSize().width / 2, p.viewportSize().height / 2); await p.mouse.wheel(0, 4000); await wait(400);
+  const list = await sf(p, () => { const l = document.getElementById("players-list"), o = document.getElementById("overlay"), b = document.getElementById("players-back").getBoundingClientRect(), n = document.querySelector(".panel").getBoundingClientRect(); return { own: getComputedStyle(l).overflowY !== "visible" || l.scrollHeight > l.clientHeight + 1, top: o.scrollTop, last: l.getBoundingClientRect().bottom < b.top && n.bottom - b.bottom < 60, seen: b.bottom <= innerHeight }; });
+  check("twenty players: the whole panel scrolls, no box inside it, Back at the very bottom", !list.own && list.top > 50 && list.last && list.seen, JSON.stringify(list));
+  await p.screenshot({ path: "qa/shots/desk-players-many.png" });
+  await p.click("#players-back"); await wait(400);
   await wait(1300);
   await p.keyboard.press("Enter"); await wait(700);
   check("…Enter goes back to playing", await sf(p, () => window.snapfort.input.locked));

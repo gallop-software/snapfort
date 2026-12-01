@@ -28,7 +28,10 @@ const sayAll = (p, more = []) => p.evaluate((more) => {
   const notes = $("mj-notes");
   if (notes) { const n = document.body.classList.contains("touch") ? 1 : 2; notes.innerHTML = ""; for (let i = 0; i < n; i++) { const d = document.createElement("div"); d.className = "attack"; d.textContent = "Your Command Core is being attacked"; notes.append(d); } }
   const feed = $("chat-feed"); feed.innerHTML = "";
-  for (const [c, s] of [["", "Come and see my castle"], ["", "On my way over there now"], ["news", "Sunny Fox commands Red"], ["news", "Blue Bear joined"]]) { const d = document.createElement("div"); d.className = `chat-line ${c}`; d.innerHTML = `<b>Sunny Fox</b><span>${s}</span>`; feed.append(d); }
+  for (const [c, s] of [["news", "Sunny Fox commands Red"], ["news", "Blue Bear joined"], ...Array.from({ length: 12 }, (_, i) => ["", i % 3 ? "On my way over there now" : "This is a message of exactly eighty characters, to see the whole of it on screen"])]) { const d = document.createElement("div"); d.className = `chat-line ${c}`; d.innerHTML = `<b>Sunny Fox</b><span>${s}</span>`; feed.append(d); }
+  // (A flood of it, as the page itself would show it.)
+  const chat = window.snapfort.chat, lines = [...feed.children].map((e) => ({ el: e, until: performance.now() + 1e6, by: "x", news: e.classList.contains("news") }));
+  chat.lines.splice(0, chat.lines.length, ...lines); chat.fit();
   const online = $("online"); online.hidden = false; online.classList.remove("alone"); online.querySelector("b").textContent = "12";
   const net = $("net"); net.hidden = more.includes("world-panel") || more.includes("connected"); net.textContent = "Reconnecting…";
   if (more.includes("hint")) { $("hint").innerHTML = "<kbd>H</kbd><span class=say>get on the trebuchet</span>"; $("hint").classList.add("go"); }
@@ -44,8 +47,13 @@ const laps = (p) => p.evaluate(() => {
   const bad = [];
   boxes.forEach(([id, r], i) => {
     if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) bad.push(`${id} off the screen`);
-    for (const [other, q] of boxes.slice(i + 1)) if (r.left < q.right - 1 && q.left < r.right - 1 && r.top < q.bottom - 1 && q.top < r.bottom - 1) bad.push(`${id} on ${other} (${Math.round(Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top))} px)`);
+    for (const [other, q] of boxes.slice(i + 1)) if (!(id === "chat-feed" && other === "joy-rest") && r.left < q.right - 1 && q.left < r.right - 1 && r.top < q.bottom - 1 && q.top < r.bottom - 1) bad.push(`${id} on ${other} (${Math.round(Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top))} px)`);
   });
+  // (What is said is whole: none of it cut off, and the newest of it there.)
+  const lines = [...document.querySelectorAll(".chat-line")].filter((l) => l.getClientRects().length);
+  for (const l of lines) if (l.scrollWidth > l.clientWidth + 1 || l.scrollHeight > l.clientHeight + 1) bad.push("a line of chat cut off");
+  const feed = document.getElementById("chat-feed");
+  if (feed.getClientRects().length && feed.lastElementChild.hidden) bad.push("the newest line hidden");
   return bad;
 });
 const until = async (p, fn, arg, ms = 12000) => { const end = Date.now() + ms; for (;;) { const v = await p.evaluate(fn, arg); if (v || Date.now() > end) return v; await wait(120); } };

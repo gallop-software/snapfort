@@ -986,8 +986,8 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
         if (!game.touch || list.some((b) => b.q.length > 0)) tiles.push(tile("cancel", "X", game.touch ? "Cancel" : "Cancel last", "cancel"));
       }
       else if (first.r > 0) tiles.push(tile("cancel", "X", "Cancel", "cancel"));
-      // The next kind of building that makes things, on the key that got here.
-      const next = game.touch ? null : nextWorks();
+      // The next kind of building that makes things, on the key (or the tap) that got here.
+      const next = nextWorks();
       if (next && (!kinds.has(next) || worksOf(next).length > selectedBuildings.size)) tiles.push(tile("works", "Q", plural(next), next, { sub: `${worksOf(next).length}` }));
       tiles.push(back(game.touch ? "Done" : "Deselect"));
       const title = list.length > 1 ? `${list.length} ${kinds.size === 1 ? plural(first.kind) : "buildings"}` : `${def.label} · ${first.h}%`;

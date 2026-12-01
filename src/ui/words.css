@@ -58,10 +58,8 @@ body.touch #words-top > :is(#mj-status, #world-panel, #edit-hint) { order: 1; }
 /* (These stay by what they are about.) */
 body.touch :is(#hint, #tip, #crew, #chat-box, #visit-bar) { position: fixed; }
 body.touch :is(#hint, #tip, #chat-box, #visit-bar) { transform: translateX(-50%); }
-/* As much of what is said as a small screen has room for, the crosshair clear. */
+/* (A small screen.) */
 @media (max-height: 480px) {
-  body.touch #chat-feed .chat-line:nth-last-child(n + 3),
-  body.touch #words-top:has(> :is(#net, #mj-bank, #mj-status, #world-panel):not([hidden])) #chat-feed .chat-line:nth-last-child(n + 2) { display: none; }
   body.touch #words-top { gap: 2px; }
   body.touch .chat-line { padding: 2px 12px; }
   /* (No connection, or typing: what is looked at can wait.) */

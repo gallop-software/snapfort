@@ -33,7 +33,7 @@ const stand = async (page, x, z, yaw, pitch = 0.1) => {
   await sf(page, ([x, z, yaw, pitch]) => { const s = window.snapfort; s.player.teleport(x, 0.95, z); s.rig.yaw = yaw; s.rig.pitch = pitch; }, [x, z, yaw, pitch]);
   await frames(page, 6);
 };
-const bubbles = (page) => sf(page, () => [...document.querySelectorAll(".chat-bubble")].map((b) => { const r = b.getBoundingClientRect(); return { name: b.querySelector("b").textContent, text: b.querySelector("span").textContent, edge: b.classList.contains("edge"), all: b.classList.contains("all"), mine: b.classList.contains("mine"), x: r.left + r.width / 2, y: r.top + r.height / 2, left: r.left, right: r.right, top: r.top, bottom: r.bottom, shown: getComputedStyle(b).visibility !== "hidden" }; }));
+const bubbles = (page) => sf(page, () => [...document.querySelectorAll(".chat-bubble")].map((b) => { const r = b.getBoundingClientRect(); return { name: b.querySelector("b").textContent, text: [...b.querySelectorAll("span")].at(-1).textContent, texts: [...b.querySelectorAll("span")].map((s) => s.textContent), edge: b.classList.contains("edge"), all: b.classList.contains("all"), mine: b.classList.contains("mine"), x: r.left + r.width / 2, y: r.top + r.height / 2, left: r.left, right: r.right, top: r.top, bottom: r.bottom, shown: getComputedStyle(b).visibility !== "hidden" }; }));
 const pins = (page) => sf(page, () => [...document.querySelectorAll(".chat-pin")].map((p) => { const r = p.getBoundingClientRect(); return { name: p.querySelector("b").textContent, dist: p.querySelector("em").textContent, edge: p.classList.contains("edge"), x: r.left + r.width / 2, bottom: r.bottom }; }));
 const lines = (page) => sf(page, () => [...document.querySelectorAll(".chat-line:not(.news)")].map((l) => l.textContent));
 const toast = (page) => sf(page, () => document.getElementById("toast").textContent);
@@ -229,9 +229,17 @@ await a.keyboard.press("KeyH");
 await wait(300);
 
 // ── Coming and going ─────────────────────────────────────────────────────
-// At most three lines at once, newest last.
+// All of them at once, newest last, as many as there is room for; what was said to builders nearby, in one bubble.
 await sf(b, () => { const s = window.snapfort; const now = performance.now(); for (let i = 1; i <= 5; i++) s.chat.show({ by: "x" + i, name: "Bot " + i, color: "#55aaff", text: "line " + i, to: "all" }, s.myId, now); });
-check("at most three lines for everyone at once, the newest kept", JSON.stringify((await lines(b)).map((l) => l.split(" ").pop())) === JSON.stringify(["3", "4", "5"]), JSON.stringify(await lines(b)));
+const onShow = (page) => sf(page, () => [...document.querySelectorAll(".chat-line:not(.news)")].filter((l) => l.getClientRects().length).map((l) => l.textContent.split(" ").pop()));
+check("five lines back to back: all of them shown, newest last", JSON.stringify((await onShow(b)).slice(-5)) === JSON.stringify(["1", "2", "3", "4", "5"]), JSON.stringify(await onShow(b)));
+await sf(b, () => { const s = window.snapfort; const now = performance.now(); for (let i = 6; i <= 25; i++) s.chat.show({ by: "x" + i, name: "Bot " + i, color: "#55aaff", text: "line " + i, to: "all" }, s.myId, now); });
+{ const seen = await onShow(b), at = await sf(b, () => document.getElementById("chat-feed").getBoundingClientRect().bottom);
+  check("a flood: the newest of them, as many as there is room for above the crosshair", seen.at(-1) === "25" && seen.length >= 6 && at <= 350 - 30, `${seen.join(" ")} down to ${Math.round(at)}`); }
+await sf(b, () => { const s = window.snapfort, now = performance.now(); for (const t of ["one", "two"]) s.chat.show({ by: s.myId, name: "Me", color: "#55aaff", text: t, to: "near" }, s.myId, now); });
+check("two things said nearby, back to back: both in the bubble", (await bubbles(b)).find((x) => x.mine)?.texts.slice(-2).join() === "one,two", JSON.stringify((await bubbles(b)).find((x) => x.mine)?.texts));
+await sf(b, () => { const s = window.snapfort; s.chat.show({ by: "long", name: "Long Talker", color: "#55aaff", text: "This is a message of exactly eighty characters, to see the whole of it on screen", to: "all" }, s.myId, performance.now()); });
+check("a long message is shown whole", await sf(b, () => { const l = [...document.querySelectorAll(".chat-line")].at(-1), r = l.getBoundingClientRect(); return l.textContent.endsWith("on screen") && l.scrollWidth <= l.clientWidth + 1 && l.scrollHeight <= l.clientHeight + 1 && getComputedStyle(l.querySelector("span")).textOverflow !== "ellipsis" && r.left >= 0 && r.right <= innerWidth; }));
 // A builder who arrives now sees the recent line to everyone.
 await wait(1100);
 await sf(c, () => window.snapfort.net.say("welcome, newcomers", "all", null));
@@ -240,8 +248,10 @@ const d = await open("D");
 await wait(500);
 check("a builder who just arrived sees the last few seconds of lines for everyone", (await lines(d)).some((l) => l.includes("welcome, newcomers")), JSON.stringify(await lines(d)));
 // Everything fades.
-await wait(8800);
-check("bubbles, pins and lines are gone after about 8 seconds", (await bubbles(b)).length === 0 && (await pins(b)).length === 0 && (await lines(b)).length === 0 && (await lines(d)).length === 0, `${(await bubbles(b)).length} bubbles, ${(await pins(b)).length} pins, ${(await lines(b)).length} lines`);
+await wait(10500);
+check("twelve seconds on, what was said is still there", (await lines(b)).length >= 5 && (await bubbles(b)).some((x) => x.mine), `${(await lines(b)).length} lines`);
+await wait(6000);
+check("bubbles, pins and lines are gone after about 15 seconds", (await bubbles(b)).length === 0 && (await pins(b)).length === 0 && (await lines(b)).length === 0 && (await lines(d)).length === 0, `${(await bubbles(b)).length} bubbles, ${(await pins(b)).length} pins, ${(await lines(b)).length} lines`);
 
 check("no errors", errors.length === 0, errors.slice(0, 4).join(" | "));
 const failed = results.filter((r) => !r.ok);

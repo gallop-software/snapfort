@@ -30,11 +30,12 @@ export function flooding(times: number[], now: number): boolean {
   while (times.length > 0 && now - times[0]! >= FLOOD_MS) times.shift();
   return times.length >= FLOOD_COUNT;
 }
-/** How long bubbles, pins and world-wide lines stay on screen, ms. */
-export const CHAT_SHOW_MS = 8_000;
+/** How long bubbles and world-wide lines stay on screen, and pins, ms. */
+export const CHAT_SHOW_MS = 15_000;
+export const PIN_SHOW_MS = 8_000;
 /** World-wide lines this recent are shown to a builder who just arrived, ms. */
 export const RECENT_MS = 30_000;
-/** At most this many world-wide lines on screen (and kept for newcomers). */
+/** At most this many world-wide lines are kept for newcomers. */
 export const FEED_LINES = 3;
 
 /** What replaces a filtered word, link, address or phone number. */

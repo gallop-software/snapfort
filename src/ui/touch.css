@@ -155,7 +155,7 @@ body.touch #crew .controls { display: none; }
 
 /* Visiting a paid world: one bar, where the row would be. */
 body.touch #visit-bar { top: var(--t); gap: 12px; height: calc(48px * var(--u)); padding: 0 5px 0 18px; font-size: calc(15px * var(--u)); }
-body.touch #visit-bar .what { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; }
+body.touch #visit-bar .what { max-width: 34vw; white-space: normal; font-size: calc(13px * var(--u)); line-height: 1.15; }
 body.touch #visit-bar.elsewhere .what { display: none; }
 body.touch #visit-bar.elsewhere { padding-left: 5px; }
 body.touch #visit-buy, body.touch #visit-own { height: calc(38px * var(--u)); padding: 0 18px; font-size: calc(15px * var(--u)); }
@@ -180,7 +180,11 @@ body.touch[data-tip="look"] #touch::after { content: ""; position: fixed; left: 
 body.chatting #tip, body.touch:has(#t-board:not([hidden])) #tip { display: none; }
 
 /* ───────────── Chat ───────────── */
-body.touch .chat-line { max-width: 50vw; font-size: calc(13px * var(--u)); padding: 4px 12px; }
+/* A list at the left, beside the crosshair, under what is at the top (clear of Turn). Thumbs go through it. */
+body.touch #chat-feed { --from: calc(var(--l) + 56px * var(--u)); align-self: flex-start; align-items: flex-start; margin-left: var(--from); max-width: calc(50vw - 24px - var(--from)); }
+body.touch:has(#t-turn.on:not([hidden])) #chat-feed { --from: calc(var(--l) + 104px * var(--u)); }
+body.touch:not(.playing):not(.away) #chat-feed { display: none; }
+body.touch .chat-line { max-width: 100%; font-size: calc(13px * var(--u)); padding: 4px 12px; }
 body.touch .chat-bubble { max-width: 200px; font-size: 14px; }
 /* The line at the top (the keyboard takes the bottom), text big enough that iPhones do not zoom. */
 body.touch #chat-box { top: var(--t); bottom: auto; width: min(620px, calc(100vw - 2 * (max(var(--sal), var(--sar)) + 70px * var(--u)))); padding: 6px; }
@@ -323,8 +327,8 @@ body.touch #full-game.entering, body.touch #full-game.losing, body.touch #full-g
 body.touch #store-remove .note { white-space: normal; }
 body.touch #store-enter input, body.touch #store-lost input { min-width: 0; height: 42px; font-size: 16px; }
 
-/* Who is here: block and report. */
-body.touch #players-list { max-height: 48vh; }
+/* Who is here: block and report. (A finger on a button scrolls the panel too.) */
+body.touch #view-players button { touch-action: pan-y; }
 body.touch #view-players .players-intro { margin: 0 0 8px; }
 body.touch #view-players .buttons { margin-top: 10px; }
 

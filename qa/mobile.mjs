@@ -351,6 +351,16 @@ await tap("#t-players"); await wait(500);
 check("a tap on the count shows who is here, with Block and Report", (await p.isVisible("#view-players")) && (await p.locator("#players-list .player").count()) >= 1 && /Block/.test(await p.textContent("#players-list")) && /Report/.test(await p.textContent("#players-list")), await p.textContent("#players-list"));
 await p.screenshot({ path: "qa/shots/mobile-players.png" });
 check("…and it stays open (the finger lifting is not a tap beside it)", !(await sf(() => window.snapfort.input.locked)));
+// Twenty of them: the whole panel scrolls (no box inside it), and Back is at the very bottom.
+await sf(() => { const list = document.getElementById("players-list"), row = list.querySelector(".player"); for (let i = 0; i < 20; i++) list.append(row.cloneNode(true)); });
+const tall = () => sf(() => { const list = document.getElementById("players-list"), o = document.getElementById("overlay"), b = document.getElementById("players-back").getBoundingClientRect(), p = document.querySelector(".panel").getBoundingClientRect(); return { inner: list.scrollHeight > list.clientHeight + 1 || getComputedStyle(list).overflowY !== "visible", outer: o.scrollHeight > o.clientHeight + 40, top: o.scrollTop, last: list.getBoundingClientRect().bottom < b.top && p.bottom - b.bottom < 40, seen: b.bottom <= innerHeight }; });
+{ const before = await tall();
+  const cdp = await p.context().newCDPSession(p), x = Math.round(p.viewportSize().width / 2), y = p.viewportSize().height - 60;
+  await cdp.send("Input.synthesizeScrollGesture", { x, y, yDistance: -3000, gestureSourceType: "touch", speed: 6000 }); await wait(500);
+  const after = await tall();
+  check("twenty players: the list has no scrolling of its own, a finger scrolls the whole panel, Back is at the very bottom", !before.inner && before.outer && !before.seen && after.top > 100 && after.last && after.seen, JSON.stringify([before, after])); }
+await p.screenshot({ path: "qa/shots/mobile-players-many.png" });
+check("…nothing said shows round it", !(await p.isVisible("#chat-feed")));
 if (await p.isVisible("#players-back")) await tap("#players-back");
 await wait(500);
 check("…and Back goes back to playing", await sf(() => window.snapfort.input.locked));

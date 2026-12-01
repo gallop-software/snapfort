@@ -187,6 +187,32 @@ check("the walking joystick still works", await (async () => {
   const p1 = await p.evaluate(() => [window.snapfort.player.position.x, window.snapfort.player.position.z]);
   return Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 2;
 })());
+
+// ── Make: round every kind of building that makes things, by the tile on the row ──
+await p.evaluate(() => window.snapfort.feature.run("desel"));
+await p.evaluate(() => window.snapfort.net.sendWorld({ m: "dev", do: "rich" }));
+const countOf = (k) => p.evaluate((k) => { const f = window.snapfort.feature; return [...f.army.buildings.values()].filter((b) => b.o === f.slot && b.kind === k).length; }, k);
+let spot = 0;
+for (const [kind, want] of [["foundry", 2], ["relay", 4], ["armory", 1], ["skyport", 2], ["titanbay", 2]]) {
+  for (let tries = 0; tries < 90 && (await countOf(kind)) < want; tries++) {
+    const turn = spot * 0.7, r = 30 + (spot % 6) * 6; spot++;
+    await p.evaluate(([x, z]) => window.snapfort.player.teleport(x, 0.95, z), [core.x + Math.sin(turn) * (r - 14), core.z + Math.cos(turn) * (r - 14)]); await wait(220);
+    await p.evaluate(([kind, x, z]) => window.snapfort.net.sendWorld({ m: "build", kind, x, z }), [kind, Math.round((core.x + Math.sin(turn) * r) / 5), Math.round((core.z + Math.cos(turn) * r) / 5)]);
+    await wait(320);
+  }
+}
+await p.evaluate(() => window.snapfort.net.sendWorld({ m: "dev", do: "rich" })); await wait(700);
+const picked = () => p.evaluate(() => { const f = window.snapfort.feature, n = {}; for (const id of f.selectedBuildings) { const k = f.army.buildings.get(id)?.kind ?? "?"; n[k] = (n[k] ?? 0) + 1; } return JSON.stringify(n); });
+const rowFits = () => p.evaluate(() => { const r = [...document.querySelectorAll("#hotbar .slot")].map((x) => x.getBoundingClientRect()); return r.every((b, i) => b.left >= 0 && b.right <= innerWidth && b.width >= 34 && r.every((c, j) => i === j || c.right <= b.left + 1 || b.right <= c.left + 1)); });
+await p.tap('#hotbar .slot[data-tool="works"]'); await wait(700);
+check("Make, on a phone: every Foundry, and the next kind on the row", (await picked()) === '{"foundry":2}' && (await p.textContent('#hotbar .slot[data-id="works"]')).includes("Skyports"), `${await picked()} ${await p.textContent("#hotbar")}`);
+check("…all of the row fits", await rowFits());
+const round = [];
+for (let i = 0; i < 5; i++) { await p.tap('#hotbar .slot[data-id="works"]'); await wait(700); round.push(await picked()); if (round.at(-1).includes("titanbay")) { check("…every Titan bay: a Titan walker to make", !!(await p.$('#hotbar .slot[data-id="make:titan"]')) && (await rowFits())); await p.screenshot({ path: "qa/shots/snapwars-phone-titans.png" }); } }
+check("…the tile goes on to every Skyport, every Titan bay, the Core, the Armory, and round", round.join(" ") === '{"skyport":2} {"titanbay":2} {"core":1} {"armory":1} {"foundry":2}', round.join(" "));
+for (let i = 0; i < 2; i++) { await p.tap('#hotbar .slot[data-id="works"]'); await wait(700); }
+await p.tap('#hotbar .slot[data-id="make:titan"]'); await wait(700);
+check("a tap makes a Titan walker from there", await until(p, () => { const f = window.snapfort.feature; return [...f.army.buildings.values()].some((b) => b.o === f.slot && b.kind === "titanbay" && b.q.length > 0); }));
 await ctx.close();
 
 check("no errors on any page", errors.length === 0, errors.slice(0, 4).join(" | "));

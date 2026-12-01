@@ -137,7 +137,7 @@ const makes = () => sf(() => window.snapfort.sent.splice(0).filter((m) => m.m ==
 await dev({ do: "rich" }); await clear();
 let spot = 0;
 const count = (k) => sf((k) => { const f = window.snapfort.feature; return [...f.army.buildings.values()].filter((b) => b.o === f.slot && b.kind === k).length; }, k);
-for (const [kind, want] of [["foundry", 3], ["relay", 5], ["skyport", 2]]) {
+for (const [kind, want] of [["foundry", 3], ["relay", 5], ["skyport", 2], ["armory", 1], ["titanbay", 2]]) {
   for (let tries = 0; tries < 90 && (await count(kind)) < want; tries++) {
     const turn = spot * 0.7, r = 30 + (spot % 6) * 6; spot++;
     await sf(([x, z]) => window.snapfort.player.teleport(x, 0.95, z), [me[0] + Math.sin(turn) * (r - 14), me[1] + Math.cos(turn) * (r - 14)]); await wait(220);
@@ -145,7 +145,7 @@ for (const [kind, want] of [["foundry", 3], ["relay", 5], ["skyport", 2]]) {
     await wait(320);
   }
 }
-check("(three Foundries, masts for supply and two Skyports stand)", (await count("foundry")) === 3 && (await count("skyport")) === 2, `${await count("foundry")} ${await count("relay")} ${await count("skyport")}`);
+check("(three Foundries, masts for supply, two Skyports and two Titan bays stand)", (await count("foundry")) === 3 && (await count("skyport")) === 2 && (await count("titanbay")) === 2, `${await count("foundry")} ${await count("relay")} ${await count("skyport")}`);
 await dev({ do: "rich" }); await wait(300); await clear(); await press("q", 150);
 check("Q, nothing in hand: every Foundry", J(await works()) === J({ foundry: 3 }), J(await works()));
 check("…what they make is on the row, and the next kind on Q", (await row()).some((t) => t === "T:Trooper") && (await row()).some((t) => t === "Q:Skyports"), (await row()).join(" "));
@@ -160,7 +160,9 @@ await p.keyboard.down("Shift"); await press("t", 300); await p.keyboard.up("Shif
 check("Shift + T: five more, shared out", q.reduce((a, b) => a + b, 0) === 10 && Math.max(...q) - Math.min(...q) <= 1, q.join());
 await press("q", 120);
 check("Q again: every Skyport", J(await works()) === J({ skyport: 2 }), J(await works())); await press("q", 120);
+check("…then every Titan bay", J(await works()) === J({ titanbay: 2 }) && (await row()).some((t) => /Titan walker/.test(t)), J(await works())); await press("q", 120);
 check("…then the Cores", J(await works()) === J({ core: 1 }), J(await works())); await press("q", 120);
+check("…the Armory", J(await works()) === J({ armory: 1 }), J(await works())); await press("q", 120);
 check("…and round to the Foundries", J(await works()) === J({ foundry: 3 }), J(await works()));
 await press("r", 120);
 check("R from there: the army", (await total()) >= 15 && Object.keys(await works()).length === 0); await press("q", 120);

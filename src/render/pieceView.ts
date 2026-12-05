@@ -48,6 +48,8 @@ function pieceColor(piece: Piece, env: Environment, damage = 0): [number, number
 }
 
 const poolKey = (type: PieceType, material: MaterialId) => `${type}|${material}`;
+/** The pool a piece is drawn in: whole pieces by type and material; edited ones by their cut-outs too. */
+const drawKey = (piece: Pick<Piece, "type" | "material" | "edit">) => (piece.edit === 0 ? poolKey(piece.type, piece.material) : `${piece.type}|${piece.material}|${piece.edit}`);
 
 /** All whole pieces of one type and material, drawn in a single call with thin instances. */
 class InstancePool {
@@ -174,8 +176,13 @@ function paintMesh(mesh: Mesh, [r, g, b]: [number, number, number]): void {
 
 /**
  * Draws the build and keeps its collision in step. It only listens to the
- * BuildState; it never changes it. Whole pieces are thin instances; edited
- * pieces (with tiles cut out) each get their own mesh and mesh collider.
+ * BuildState; it never changes it. Every piece is a thin instance: whole
+ * pieces in a pool for their type and material, edited ones (tiles cut out) in
+ * a pool for their type, material and cut-outs, made the first time one is
+ * needed. So a build with thousands of windows still draws, and casts its
+ * shadows, in a few calls (each its own mesh, it took five thousand: a
+ * downtown full of windows ran at 17 fps). Pieces with the same cut-outs share
+ * one mesh collider.
  */
 export class PieceView {
   private readonly pools = new Map<string, InstancePool>();
@@ -185,7 +192,10 @@ export class PieceView {
   /** Trebuchet frames: hit by the crosshair, not by builders (see FRAME_GROUP). */
   private readonly frames = new Map<string, PhysicsBody>();
   private frameShape!: PhysicsShape;
-  private readonly edited = new Map<string, { mesh: Mesh; shape: PhysicsShape }>();
+  /** The pool each piece is drawn in, by id: an edit swaps the piece for one with other cut-outs, so the old pool can't be worked out from the new piece. */
+  private readonly drawnIn = new Map<string, InstancePool>();
+  /** Colliders of edited pieces, one for each type and set of cut-outs. */
+  private readonly editedShapes = new Map<string, PhysicsShape>();
 
   constructor(
     private readonly scene: Scene,
@@ -262,9 +272,7 @@ export class PieceView {
   /** Darkens a piece as it is battered. `damage` runs from 0 (new) to 1 (about to break). */
   setDamage(piece: Piece, damage: number): void {
     const color = pieceColor(piece, this.env, damage);
-    const edited = this.edited.get(piece.id);
-    if (edited) paintMesh(edited.mesh, color);
-    else this.pools.get(poolKey(piece.type, piece.material))?.setColor(piece.id, color);
+    this.drawnIn.get(piece.id)?.setColor(piece.id, color);
   }
 
   flush(): void {
@@ -278,7 +286,6 @@ export class PieceView {
    */
   audit(state: BuildState): string[] {
     const problems: string[] = [];
-    let editedCount = 0;
     for (const piece of state.all()) {
       const t = pieceTransform(piece);
       const body = this.bodies.get(piece.id);
@@ -287,48 +294,28 @@ export class PieceView {
         const p = body.transformNode.position;
         if (Math.abs(p.x - t.px) + Math.abs(p.y - t.py) + Math.abs(p.z - t.pz) > 1e-4) problems.push(`${piece.id} collider is misplaced`);
       }
-      const key = poolKey(piece.type, piece.material);
-      if (piece.edit === 0) {
-        if (!this.pools.get(key)?.has(piece.id)) problems.push(`${piece.type} ${piece.id} is not drawn`);
-        else if (!this.pools.get(key)!.matches(piece.id, composeTransform(piece))) problems.push(`${piece.id} is drawn in the wrong place`);
-        if (this.edited.has(piece.id)) problems.push(`${piece.id} is drawn twice`);
-      } else {
-        editedCount++;
-        const mesh = this.edited.get(piece.id)?.mesh;
-        if (!mesh) problems.push(`edited ${piece.id} is not drawn`);
-        else if (mesh.isDisposed() || !mesh.isEnabled()) problems.push(`edited ${piece.id} mesh is gone`);
-        for (const [k, pool] of this.pools) if (pool.has(piece.id)) problems.push(`edited ${piece.id} still in pool ${k}`);
-      }
+      const key = drawKey(piece);
+      if (!this.pools.get(key)?.has(piece.id)) problems.push(`${piece.type} ${piece.id} is not drawn`);
+      else if (!this.pools.get(key)!.matches(piece.id, composeTransform(piece))) problems.push(`${piece.id} is drawn in the wrong place`);
+      for (const [k, pool] of this.pools) if (k !== key && pool.has(piece.id)) problems.push(`${piece.id} is drawn twice (also in ${k})`);
     }
     if (this.bodies.size !== state.size) problems.push(`${this.bodies.size} colliders for ${state.size} pieces`);
-    if (this.edited.size !== editedCount) problems.push(`${this.edited.size} edited meshes for ${editedCount} edited pieces`);
     let pooled = 0;
     for (const [key, pool] of this.pools) {
       problems.push(...pool.check(key));
       pooled += pool.size;
     }
-    if (pooled !== state.size - editedCount) problems.push(`${pooled} pooled instances for ${state.size - editedCount} whole pieces`);
+    if (pooled !== state.size) problems.push(`${pooled} pooled instances for ${state.size} pieces`);
     return problems;
   }
 
   private add(piece: Piece): void {
     const t = pieceTransform(piece);
-    let node: TransformNode;
-    let shape: PhysicsShape;
-    if (piece.edit === 0) {
-      this.pools.get(poolKey(piece.type, piece.material))!.add(piece.id, composeTransform(piece), pieceColor(piece, this.env));
-      node = new TransformNode(`p-${piece.id}`, this.scene);
-      shape = this.shapes[piece.type];
-    } else {
-      const mesh = makeMesh(editedGeometry(piece.type, piece.edit), this.scene, `p-${piece.id}`);
-      mesh.material = this.materials.get(poolKey(piece.type, piece.material))!;
-      paintMesh(mesh, pieceColor(piece, this.env));
-      mesh.receiveShadows = true;
-      this.shadows.addShadowCaster(mesh);
-      shape = new PhysicsShapeMesh(mesh, this.scene);
-      this.edited.set(piece.id, { mesh, shape });
-      node = mesh;
-    }
+    const pool = this.poolFor(piece);
+    pool.add(piece.id, composeTransform(piece), pieceColor(piece, this.env));
+    this.drawnIn.set(piece.id, pool);
+    const node = new TransformNode(`p-${piece.id}`, this.scene);
+    const shape = piece.edit === 0 ? this.shapes[piece.type] : this.editedShape(piece.type, piece.edit);
     node.position.set(t.px, t.py, t.pz);
     node.rotationQuaternion = Quaternion.RotationAxis(UP, t.yaw);
     node.metadata = { pieceId: piece.id };
@@ -356,20 +343,44 @@ export class PieceView {
       node.dispose();
       this.frames.delete(piece.id);
     }
-    this.pools.get(poolKey(piece.type, piece.material))?.remove(piece.id);
+    this.drawnIn.get(piece.id)?.remove(piece.id);
+    this.drawnIn.delete(piece.id);
     const body = this.bodies.get(piece.id);
     if (body) {
       const node = body.transformNode;
       body.dispose();
       this.bodies.delete(piece.id);
-      const edited = this.edited.get(piece.id);
-      if (edited) {
-        this.shadows.removeShadowCaster(edited.mesh);
-        edited.shape.dispose();
-        this.edited.delete(piece.id);
-      }
       node.dispose();
     }
+  }
+
+  /** The pool a piece is drawn in; for an edited one, made the first time one with its cut-outs is needed. */
+  private poolFor(piece: Piece): InstancePool {
+    const key = drawKey(piece);
+    let pool = this.pools.get(key);
+    if (!pool) {
+      const mesh = makeMesh(editedGeometry(piece.type, piece.edit), this.scene, `pieces-${key}`);
+      mesh.material = this.materials.get(poolKey(piece.type, piece.material))!;
+      mesh.receiveShadows = true;
+      mesh.alwaysSelectAsActiveMesh = true;
+      this.shadows.addShadowCaster(mesh);
+      pool = new InstancePool(mesh);
+      this.pools.set(key, pool);
+    }
+    return pool;
+  }
+
+  /** The collider for pieces of this type with these cut-outs, shared by them all. */
+  private editedShape(type: PieceType, edit: number): PhysicsShape {
+    const key = `${type}|${edit}`;
+    let shape = this.editedShapes.get(key);
+    if (!shape) {
+      const mesh = makeMesh(editedGeometry(type, edit), this.scene, `hull-${key}`);
+      shape = new PhysicsShapeMesh(mesh, this.scene);
+      mesh.dispose();
+      this.editedShapes.set(key, shape);
+    }
+    return shape;
   }
 }
 

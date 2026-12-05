@@ -126,6 +126,8 @@ export default {
         return Response.json({ keys: keys.length, moved: await book.ownerSeats(seats), left: keys.filter((k) => !seats[k]).length });
       }
       if (url.pathname === "/admin/places") return Response.json(await atlas(env).all(Number(url.searchParams.get("limit") ?? 200)));
+      // One private world's record, with who may build there (keys and seats): GET /admin/place?id=…
+      if (url.pathname === "/admin/place") return Response.json(await atlas(env).place(url.searchParams.get("id") ?? ""));
       if (url.pathname === "/admin/place-unpicture") {
         if (request.method !== "POST") return new Response("Use POST", { status: 405 });
         const id = cleanPlaceId(url.searchParams.get("id"));

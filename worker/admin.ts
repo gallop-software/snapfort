@@ -36,6 +36,8 @@ export interface AdminPlayer {
 export interface AdminWorld {
   /** The room's name (what the Ledger and the Worker call it). */
   room: string;
+  /** The build of the code the world is running (missing: code from before worlds said, so not restarted since). */
+  code?: string;
   /** Which world it is (its id and its name on the menu), and whether building there needs the Full Game. */
   id: string;
   name: string;
@@ -128,6 +130,7 @@ export async function overview(env: Env): Promise<AdminOverview> {
       paid: known?.paid ?? false,
       pieces: r.pieces,
       joins: r.joins,
+      ...(r.code ? { code: r.code } : {}),
       players: r.players.map((p): AdminPlayer => {
         const key = p.key ?? p.spare;
         const owner = key ? owners[key] : undefined;

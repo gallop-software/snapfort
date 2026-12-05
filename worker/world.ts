@@ -145,6 +145,8 @@ export interface Roster {
   pieces: number;
   /** How many times anyone has ever joined. */
   joins: number;
+  /** The build of the code this world is running (an old one: it has not restarted since a deploy). */
+  code?: string;
   players: { id: string; name: string; color: string; uid: string | null; joined: number | null; builder: boolean; key: string | null; spare: string | null; outdated: boolean }[];
 }
 
@@ -772,6 +774,7 @@ export class World extends DurableObject<Env> {
       env: this.environment.id,
       pieces: this.build.size,
       joins,
+      code: BUILD_ID,
       players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, uid: p.uid ?? null, joined: p.joined ?? null, builder: p.builder === true, key: p.key ?? null, spare: p.spare ?? null, outdated: p.outdated === true })),
     };
   }

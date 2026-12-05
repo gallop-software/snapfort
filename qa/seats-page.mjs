@@ -76,7 +76,8 @@ for (const [name, device] of [["iPhone SE landscape", devices["iPhone SE landsca
   await p2.goto(`${base}/moon?world=${world}&testpay`);
   await p2.waitForSelector("body.ready", { timeout: 60000 });
   await wait(1500);
-  await p2.tap("#offer-more"); await wait(500);
+  // (A free world has no offer on its menu: open the panel as "Playing together?" does.)
+  await p2.evaluate(() => document.getElementById("offer-more").click()); await wait(500);
   for (let i = 0; i < 9; i++) await p2.tap("#seats-more");
   const buy = await p2.evaluate(() => {
     const o = document.getElementById("overlay");

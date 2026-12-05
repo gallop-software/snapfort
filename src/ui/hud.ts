@@ -249,10 +249,25 @@ export class Hud {
     note.hidden = !text;
   }
 
+  /** Settings, with the name chosen to type over and why. */
+  askName(why: string): void {
+    this.show("settings");
+    this.nameNote(why);
+    const input = el<HTMLInputElement>("player-name");
+    // (Phones: no keyboard springing up by itself; the note says what to do.)
+    if (!document.body.classList.contains("touch")) {
+      input.focus();
+      input.select();
+    }
+  }
+
   private changeIdentity(): void {
     const input = el<HTMLInputElement>("player-name");
     const name = input.value.trim();
-    if (name) this.identity.name = name;
+    if (name) {
+      this.identity.name = name;
+      this.identity.chosen = true;
+    }
     input.value = this.identity.name;
     this.paintMe();
     this.actions.setIdentity({ ...this.identity });

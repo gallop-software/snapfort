@@ -818,3 +818,9 @@ The two wind farms are gone. To the west, a spaceport: slim towers with lit deck
 - A friend is let in as a player (their seat), and the owner's list shows their name as it is now. Support's `/admin/place-let` still lets in a whole key.
 - `/api/places`, `/places/new`, `/places/mine` and the picture upload say which player is asking (the device's seat, or the key's first player when it has none yet).
 - Worlds made before this belong to their key until `POST /admin/migrate-seats` (run once after the deploy) gives them to the key's first player.
+
+## Usernames, stage 3: guests' names are unique too (user, 2026-12-05: "Guest players who don't have a key still need a unique username. So if they try to enter the game with a duplicate username, they should be blocked and forced to type in a new username.")
+- A guest's name is held for them while they're online: Ledger `guest_names`, held by browser tab and kept by the world's half-minute alarm. It expires 2 minutes after they leave, and a reload keeps it. A name a key's player has, or another guest online now, is taken. Capitals and spaces don't make another name.
+- Joining with a taken name, a guest gets a fresh one held for them (others see that one) and Settings opens: "Someone is already called X. Type a new name to play." Play asks again until the server accepts a name they typed.
+- A device with a key waiting for a free player isn't blocked: it just gets a free name until it's on.
+- A player of a key can't rename to a guest's name while that guest is online.

@@ -36,6 +36,10 @@ export interface WelcomeExtras {
   seats: number | undefined;
   /** The key's player this page plays as: their username and colour. */
   seat: WireSeat | undefined;
+  /** A guest's name, as the server holds it. */
+  name: string | undefined;
+  /** The name a guest asked for, when someone else has it. */
+  taken: string | undefined;
 }
 
 /** "banned": the owner removed this device; it does not try again. "closed": this private world is not there (deleted, or its owner was banned). */
@@ -130,7 +134,7 @@ export class NetClient {
     this.ws = ws;
     ws.onopen = () => {
       this.heardAt = performance.now();
-      this.raw({ t: "hello", v: PROTOCOL_VERSION, name: this.identity.name, color: this.identity.color, build: pageBuild(), tab: tabId(), device: deviceId(), ...(this.key ? { key: this.key } : {}), ...(this.key && loadSeat() ? { seat: loadSeat()! } : {}) });
+      this.raw({ t: "hello", v: PROTOCOL_VERSION, name: this.identity.name, ...(this.identity.chosen ? { chosen: true } : {}), color: this.identity.color, build: pageBuild(), tab: tabId(), device: deviceId(), ...(this.key ? { key: this.key } : {}), ...(this.key && loadSeat() ? { seat: loadSeat()! } : {}) });
     };
     ws.onmessage = (event) => {
       this.heardAt = performance.now();
@@ -305,7 +309,7 @@ export class NetClient {
         this.retry = 500;
         this.lastMove = "";
         this.setStatus("online");
-        return h.welcome(msg.you, decodePieces(msg.pieces), msg.players, msg.moves, { crews: msg.crews ?? [], damage: msg.damage ?? [], chat: msg.chat ?? [], builder: msg.builder ?? true, full: msg.full === true, seats: msg.seats, seat: this.seated(msg.seat) });
+        return h.welcome(msg.you, decodePieces(msg.pieces), msg.players, msg.moves, { crews: msg.crews ?? [], damage: msg.damage ?? [], chat: msg.chat ?? [], builder: msg.builder ?? true, full: msg.full === true, seats: msg.seats, seat: this.seated(msg.seat), name: msg.name, taken: msg.taken });
       case "snap":
         return h.snapshot(decodePieces(msg.pieces));
       case "ops":

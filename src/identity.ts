@@ -7,6 +7,8 @@ export { COLORS, randomName };
 export interface Identity {
   name: string;
   color: string;
+  /** The player typed this name themselves (not one made up for them): a guest whose typed name is someone else's must type another. */
+  chosen?: boolean;
 }
 
 const KEY = "snapfort.identity";
@@ -15,7 +17,7 @@ export function loadIdentity(): Identity {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<Identity> | null;
     const name = cleanName(raw?.name);
-    if (name) return { name, color: cleanColor(raw?.color) };
+    if (name) return { name, color: cleanColor(raw?.color), ...(raw?.chosen === true ? { chosen: true } : {}) };
   } catch {
     // Unreadable or blocked storage: make a new one.
   }

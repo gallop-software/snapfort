@@ -280,6 +280,11 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     selectTool: (i) => toggleTool(i),
     play(next) {
       sfx.unlock();
+      // A guest whose name was someone else's picks another first.
+      if (nameTaken) {
+        sfx.deny();
+        return hud.askName(takenNote(nameTaken));
+      }
       // No place for them in this world now: the button says why (or offers the Full Game), and no game starts.
       if (shutOut) {
         if (shutOut.unlock) {
@@ -329,6 +334,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     setIdentity(next) {
       identity.name = next.name;
       identity.color = next.color;
+      if (next.chosen) identity.chosen = true;
       saveIdentity(identity);
       net.setIdentity(identity);
       player.avatar.setColor(wornColor ?? identity.color);
@@ -1263,6 +1269,10 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
   /** The name the server last agreed to (a refused one goes back to it). */
   let named = { ...identity };
   /** Playing as one of the key's players: their username and colour are this page's. */
+  /** The name a guest asked for when it is someone else's: they must type another before they play. */
+  let nameTaken: string | null = null;
+  const takenNote = (name: string) => `Someone is already called ${name}. Type a new name to play.`;
+
   function playAs(seat: WireSeat): void {
     identity.name = seat.name;
     identity.color = seat.color;
@@ -1317,6 +1327,16 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       }
       if (extras.seats) store.learnSeats(extras.seats);
       if (extras.seat) playAs(extras.seat);
+      else if (extras.name && extras.name !== identity.name) {
+        // A guest: the name the server holds for them is theirs (one made up for them, unless theirs was someone else's and they must type one).
+        identity.name = extras.name;
+        if (!extras.taken) delete identity.chosen;
+        named = { ...identity };
+        saveIdentity(identity);
+        hud.showIdentity(identity, COLORS);
+      }
+      nameTaken = extras.taken ?? null;
+      if (nameTaken) hud.askName(takenNote(nameTaken));
       const waited = waiting;
       waiting = extras.full ? "full" : null;
       setBuilder(extras.builder);
@@ -1509,6 +1529,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     },
     named(name, error) {
       if (name) {
+        nameTaken = null;
         // (The server may have tidied it: what it says is the name.)
         named = { ...identity, name };
         identity.name = name;

@@ -356,11 +356,20 @@ export class World extends DurableObject<Env> {
           // (Wherever they were let build, the owner's list says the new name.)
           this.atlas().builderRenamed(player.seat, named.name).catch(() => {});
         } else {
-          // (A name the chat filter would mask is not taken: they keep the one they had.)
-          const name = cleanEnoughName(cleanName(msg.name));
-          if (!name) send(ws, { t: "named", error: "bad" });
-          player.name = name || player.name;
+          // A guest's name is theirs while they are online: only one nobody else has (a seat's, or another guest's).
+          let named: Awaited<ReturnType<Ledger["holdGuest"]>>;
+          try {
+            named = await this.ledger().holdGuest(msg.name, this.holderOf(player));
+          } catch {
+            named = { error: "bad" };
+          }
           player.color = cleanColor(msg.color);
+          if ("error" in named) {
+            ws.serializeAttachment(player);
+            this.broadcast({ t: "join", player: publicPlayer(player) }, ws);
+            return send(ws, { t: "named", error: named.error });
+          }
+          player.name = named.name;
         }
         ws.serializeAttachment(player);
         send(ws, { t: "named", name: player.name });
@@ -432,6 +441,10 @@ export class World extends DurableObject<Env> {
     }
     if (this.place) this.placeAccess(null, access);
     const builder = access.builder;
+    // A guest (no player of a key): a name nobody else has, held while they are online. Asked for one that is
+    // someone's: they get a new one, and (with no key at all, and a name they typed themselves) must pick another before they play.
+    const guest = access.seat ? { name: access.seat.name, taken: false } : await this.guestName(msg.name, this.holderOf({ tab, uid, id }));
+    const taken = guest.taken && !access.key && msg.chosen === true ? cleanName(msg.name) : "";
     if (this.players.has(ws) || ws.readyState !== WebSocket.OPEN) {
       if (access.key) this.ledger().release(access.key, this.name, id).catch(() => {});
       return;
@@ -451,7 +464,7 @@ export class World extends DurableObject<Env> {
     }
     const build = typeof msg.build === "string" ? msg.build.slice(0, 40) : undefined;
     const outdated = !!build && olderBuild(build, BUILD_ID);
-    const player: Attachment = { id, name: cleanEnoughName(cleanName(msg.name)) || "Builder", color: cleanColor(msg.color), builder, tab, build, outdated, joined: Date.now() };
+    const player: Attachment = { id, name: guest.name, color: cleanColor(msg.color), builder, tab, build, outdated, joined: Date.now() };
     if (uid) player.uid = uid;
     if (access.key) player.key = access.key;
     if (access.spare) player.spare = access.spare;
@@ -476,7 +489,8 @@ export class World extends DurableObject<Env> {
       builder,
       ...(access.full ? { full: true } : {}),
       ...(access.seats ? { seats: access.seats } : {}),
-      ...(access.seat ? { seat: access.seat } : {}),
+      ...(access.seat ? { seat: access.seat } : { name: player.name }),
+      ...(taken ? { taken } : {}),
     });
     if (outdated) send(ws, { t: "update" });
     void this.keepWatch();
@@ -798,6 +812,20 @@ export class World extends DurableObject<Env> {
     send(ws, { t: "update" });
   }
 
+  /** Who holds a guest's name: their browser tab (the same across reloads and worlds), or else their device, or this connection. */
+  private holderOf(p: { tab?: string; uid?: string; id: string }): string {
+    return p.tab ? `t:${p.tab}` : p.uid ? `u:${p.uid}` : `c:${this.name}/${p.id}`;
+  }
+
+  /** A guest's name (see Ledger.guestName); with the Ledger out of reach, the one they asked for, as before. */
+  private async guestName(raw: unknown, holder: string): Promise<{ name: string; taken: boolean }> {
+    try {
+      return await this.ledger().guestName(raw, holder);
+    } catch {
+      return { name: cleanEnoughName(cleanName(raw)) || "Builder", taken: false };
+    }
+  }
+
   // ── A private world ────────────────────────────────────────────────────
 
   /** Takes the private world the Worker says this is, the first time, and saves it. */
@@ -1016,6 +1044,9 @@ export class World extends DurableObject<Env> {
     }
     // (Said again now and then, so the list of worlds knows this one is still busy.)
     this.tellCount();
+    // Guests here keep their names a while longer.
+    const guests = [...this.players.values()].filter((p) => !p.seat).map((p) => this.holderOf(p));
+    if (guests.length > 0) await this.ledger().keepGuests(guests).catch(() => {});
     if (this.players.size > 0 && !this.gone) await this.ctx.storage.setAlarm(now + SWEEP_MS);
   }
 

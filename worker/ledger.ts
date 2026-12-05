@@ -81,6 +81,9 @@ interface Row extends Record<string, SqlStorageValue> {
   created: number;
 }
 
+/** A guest's name stays theirs this long after their world last said they are online (it says so every half minute). */
+const GUEST_HOLD_MS = 2 * 60_000;
+
 /**
  * Who owns the Full Game: a list of keys, each made just before a purchase
  * and marked paid once Stripe says so (by the page coming back from checkout,
@@ -125,6 +128,8 @@ export class Ledger extends DurableObject<LedgerEnv> {
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS seats (id TEXT PRIMARY KEY, key TEXT NOT NULL, slot INTEGER NOT NULL, name TEXT NOT NULL,
       name_key TEXT NOT NULL UNIQUE, color TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL)`);
     ctx.storage.sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS seats_key ON seats (key, slot)");
+    // Guest names, each held while its guest is online (see holdGuest).
+    ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS guest_names (name_key TEXT PRIMARY KEY, name TEXT NOT NULL, holder TEXT NOT NULL, until INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS guest_names_holder ON guest_names (holder);");
     // Which seat each connection is on. (Before seats had names: none. Those connections all ended
     // when the server was updated, so their rows are cleared.)
     if (!ctx.storage.sql.exec<{ name: string }>("PRAGMA table_info(playing)").toArray().some((c) => c.name === "seat")) {
@@ -298,7 +303,7 @@ export class Ledger extends DurableObject<LedgerEnv> {
     this.free(outcome.leaves);
     this.ctx.storage.sql.exec("INSERT OR REPLACE INTO playing (key, world, player, tab, since, seat) VALUES (?, ?, ?, ?, ?, ?)", key, world, player, tab, Date.now(), outcome.seat);
     const row = this.seatRow(outcome.seat)!;
-    if (row.used === 0) this.firstUse(row, offered);
+    if (row.used === 0) this.firstUse(row, offered, tab);
     // (Its own old connection, from the same tab, is replaced, not sent back to visiting.)
     await this.tell(outcome.leaves.filter((s) => !(s.world === world && s.player === player) && (!tab || s.tab !== tab)));
     return { seats, seat: toSeat(this.seatRow(outcome.seat)!) };
@@ -388,18 +393,68 @@ export class Ledger extends DurableObject<LedgerEnv> {
     return { name, color };
   }
 
-  /** A seat nobody has played on takes the name and colour its first device had, when the name is free. */
-  private firstUse(row: SeatRow, offered: { name: unknown; color: unknown } | null): void {
+  /** A seat nobody has played on takes the name and colour its first device had, when the name is free (or that device's own, as a guest: `holder`). */
+  private firstUse(row: SeatRow, offered: { name: unknown; color: unknown } | null, holder: string | null): void {
     const name = offered ? usableName(offered.name) : "";
-    if (name && (nameKey(name) === row.name_key || !this.nameTaken(nameKey(name)))) {
+    if (name && (nameKey(name) === row.name_key || !this.nameTaken(nameKey(name), holder))) {
       this.ctx.storage.sql.exec("UPDATE seats SET name = ?, name_key = ?, color = ?, used = 1 WHERE id = ?", name, nameKey(name), cleanColor(offered!.color), row.id);
     } else {
       this.ctx.storage.sql.exec("UPDATE seats SET used = 1 WHERE id = ?", row.id);
     }
   }
 
-  private nameTaken(k: string): boolean {
-    return this.ctx.storage.sql.exec("SELECT 1 FROM seats WHERE name_key = ?", k).toArray().length > 0;
+  /** Whether a name (its nameKey) is someone's: a seat's, or a guest's online now (not `holder`'s own). */
+  private nameTaken(k: string, holder: string | null = null): boolean {
+    const sql = this.ctx.storage.sql;
+    if (sql.exec("SELECT 1 FROM seats WHERE name_key = ?", k).toArray().length > 0) return true;
+    return sql.exec("SELECT 1 FROM guest_names WHERE name_key = ? AND until > ? AND holder != ?", k, Date.now(), holder ?? "").toArray().length > 0;
+  }
+
+  // ── Guests' names ───────────────────────────────────────────────────────
+
+  /**
+   * A guest (no player of a key) takes a name for as long as they are online
+   * (`holder`: their browser tab, the same across reloads and worlds). A name
+   * a seat has, or another guest online now, is "taken"; their old name is
+   * free at once.
+   */
+  holdGuest(rawName: unknown, holder: string): { name: string } | { error: "taken" | "bad" } {
+    const name = usableName(rawName);
+    if (!name) return { error: "bad" };
+    const k = nameKey(name);
+    if (this.nameTaken(k, holder)) return { error: "taken" };
+    this.hold(name, k, holder);
+    return { name };
+  }
+
+  /**
+   * A guest joining: the name they asked for if nobody has it, else a new one
+   * nobody has (`taken`: they asked for one that is someone's, and must pick
+   * another). Nothing usable asked for: a new one, and nothing to pick.
+   */
+  guestName(rawName: unknown, holder: string): { name: string; taken: boolean } {
+    const asked = this.holdGuest(rawName, holder);
+    if ("name" in asked) return { name: asked.name, taken: false };
+    const name = freshName((k) => this.nameTaken(k, holder));
+    this.hold(name, nameKey(name), holder);
+    return { name, taken: asked.error === "taken" };
+  }
+
+  /** These guests are still online: their names stay theirs a while longer. */
+  keepGuests(holders: readonly string[]): void {
+    const sql = this.ctx.storage.sql;
+    const until = Date.now() + GUEST_HOLD_MS;
+    for (let i = 0; i < holders.length; i += 90) {
+      const some = holders.slice(i, i + 90);
+      sql.exec(`UPDATE guest_names SET until = ? WHERE holder IN (${some.map(() => "?").join(",")})`, until, ...some);
+    }
+    sql.exec("DELETE FROM guest_names WHERE until < ?", Date.now() - GUEST_HOLD_MS);
+  }
+
+  private hold(name: string, k: string, holder: string): void {
+    const sql = this.ctx.storage.sql;
+    sql.exec("DELETE FROM guest_names WHERE holder = ? AND name_key != ?", holder, k);
+    sql.exec("INSERT OR REPLACE INTO guest_names (name_key, name, holder, until) VALUES (?, ?, ?, ?)", k, name, holder, Date.now() + GUEST_HOLD_MS);
   }
 
   /** Makes the seat rows a key is missing (one a seat), each with a fresh username. */

@@ -13,6 +13,11 @@ const results = [], errors = [];
 const check = (name, ok, detail = "") => { results.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? "  — " + detail : ""}`); };
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--enable-unsafe-webgpu", "--use-angle=metal", "--ignore-gpu-blocklist"] });
 const keys = [await paidKey(base, "/snapwars"), await paidKey(base, "/snapwars"), await paidKey(base, "/snapwars")];
+// (Usernames are everyone's own: names this run alone has.)
+const TAG = Date.now().toString(36).slice(-4);
+const SUN = `Sunny ${TAG}`, BLUE = `Blue ${TAG}`;
+// (Guests later, while the two above are still players of their keys: names of their own.)
+const GSUN0 = `Sunny ${TAG}g`, GBLUE0 = `Blue ${TAG}g`;
 async function open(name, key, path = "/snapwars", opts = {}) {
   const ctx = await browser.newContext(opts.phone ? { ...devices["iPhone 13 landscape"] } : { viewport: { width: 1200, height: 700 } });
   await ctx.addInitScript(({ name, key }) => { localStorage.setItem("snapfort.identity", JSON.stringify({ name, color: "#ff9f43" })); if (key) localStorage.setItem("snapfort.key", key); localStorage.setItem("snapfort.tips", "done"); localStorage.setItem("snapfort.snapwars.intro", "seen"); }, { name, key });
@@ -32,7 +37,7 @@ const me = (p) => sf(p, () => ({ slot: window.snapfort.feature.slot, why: window
 const J = JSON.stringify;
 
 // ── Choosing ─────────────────────────────────────────────────────────────
-const a = await open("Sunny Fox", keys[0]), b = await open("Blue Bear", keys[1]);
+const a = await open(SUN, keys[0]), b = await open(BLUE, keys[1]);
 await play(a); await play(b);
 await until(a, () => document.querySelectorAll('#hotbar .slot[data-id^="serve:"]').length === 7);
 let r = await row(a);
@@ -40,10 +45,10 @@ check("arriving: seven colours, all open, and 8, a bystander", r.length === 8 &&
 await a.keyboard.press("1");
 check("1: Red is theirs", await until(a, () => window.snapfort.feature.slot === 0));
 await wait(1200); r = await row(b);
-check("at once, to whoever is choosing, Red is faded and says who has it", /^1:Red\(Sunny Fox\)-$/.test(r[0]) && /\(open\)$/.test(r[1]), r.join(" "));
-check("…and they are told: Sunny Fox commands Red", b.news.includes("Sunny Fox commands Red"), J(b.news));
+check("at once, to whoever is choosing, Red is faded and says who has it", new RegExp(`^1:Red\\(${SUN}\\)-$`).test(r[0]) && /\(open\)$/.test(r[1]), r.join(" "));
+check(`…and they are told: ${SUN} commands Red`, b.news.includes(`${SUN} commands Red`), J(b.news));
 await b.keyboard.press("1"); await wait(800);
-check("1 does not take it: it says who has it", (await me(b)).slot === -1 && /Sunny Fox has it/.test(await b.textContent("#toast")), await b.textContent("#toast"));
+check("1 does not take it: it says who has it", (await me(b)).slot === -1 && new RegExp(`${SUN} has it`).test(await b.textContent("#toast")), await b.textContent("#toast"));
 await sf(b, () => window.snapfort.net.sendWorld({ m: "serve", slot: 0 })); await wait(700);
 check("…nor does asking the server straight", (await me(b)).slot === -1 && (await sf(a, () => window.snapfort.feature.slot)) === 0);
 await a.screenshot({ path: "qa/shots/snapwars-general-a.png" }); await b.screenshot({ path: "qa/shots/snapwars-choose-taken.png" });
@@ -53,7 +58,7 @@ await b.keyboard.press("8");
 check("8: a bystander", await until(b, () => window.snapfort.feature.why === "bystander"));
 await wait(1200); r = await row(b);
 check("…one tile: J, to join an army; no pieces, no bank", r.length === 1 && r[0] === "J:Join an army" && (await sf(b, () => document.getElementById("material").hidden)), r.join(" "));
-check("…the general is told: Blue Bear is a bystander", a.news.includes("Blue Bear is a bystander"), J(a.news));
+check(`…the general is told: ${BLUE} is a bystander`, a.news.includes(`${BLUE} is a bystander`), J(a.news));
 check("…in grey", (await sf(b, () => window.snapfort.player.avatar.jacket.diffuseColor.toHexString().toLowerCase())) === "#9aa0a6", await sf(b, () => window.snapfort.player.avatar.jacket.diffuseColor.toHexString()));
 const walked = await sf(b, () => window.snapfort.player.position.asArray()); await b.keyboard.down("w"); await wait(900); await b.keyboard.up("w");
 check("…walks about", (await sf(b, (w) => Math.hypot(window.snapfort.player.position.x - w[0], window.snapfort.player.position.z - w[2]), walked)) > 3);
@@ -76,25 +81,25 @@ await b.screenshot({ path: "qa/shots/snapwars-bystander.png" });
 
 // ── J, waiting, and a colour that opens ──────────────────────────────────
 await b.keyboard.press("j"); await wait(500); r = await row(b);
-check("J: the colours again, with who has what", r.length === 9 && /^1:Red\(Sunny Fox\)-$/.test(r[0]) && /8:Bystander\(you\)\*/.test(r[7]), r.join(" "));
+check("J: the colours again, with who has what", r.length === 9 && new RegExp(`^1:Red\\(${SUN}\\)-$`).test(r[0]) && /8:Bystander\(you\)\*/.test(r[7]), r.join(" "));
 a.news.length = 0; b.news.length = 0;
 await a.keyboard.press("j"); await wait(300); await a.keyboard.press("4");
 check("the general presses J, then 4: Green", await until(a, () => window.snapfort.feature.slot === 3));
 await wait(1200); r = await row(b);
-check("…before the bystander's eyes: Green taken, Red kept a minute, counting down", /^4:Green\(Sunny Fox\)-$/.test(r[3]) && /^1:Red\(opens 5\d s\)-$/.test(r[0]), r.join(" "));
-check("…and told: Sunny Fox left Red for Green", b.news.includes("Sunny Fox left Red for Green"), J(b.news));
+check("…before the bystander's eyes: Green taken, Red kept a minute, counting down", new RegExp(`^4:Green\\(${SUN}\\)-$`).test(r[3]) && /^1:Red\(opens 5\d s\)-$/.test(r[0]), r.join(" "));
+check(`…and told: ${SUN} left Red for Green`, b.news.includes(`${SUN} left Red for Green`), J(b.news));
 await a.keyboard.press("j"); await wait(400); r = await row(a);
 check("to whoever left it, Red says they may go back", /^1:Red\(back in 5\d s\)$/.test(r[0]), r.join(" "));
 await a.keyboard.press("1");
 check("…and 1 takes them back to it, as it stood", await until(a, () => window.snapfort.feature.slot === 0 && window.snapfort.feature.army.units.size >= 4));
 await a.keyboard.press("j"); await wait(300); await a.keyboard.press("8");
-check("8: the general is a bystander", await until(a, () => window.snapfort.feature.why === "bystander") && (await until(b, () => true)) && (await wait(800), b.news.includes("Sunny Fox left Red and is a bystander")), J(b.news));
+check("8: the general is a bystander", await until(a, () => window.snapfort.feature.why === "bystander") && (await until(b, () => true)) && (await wait(800), b.news.includes(`${SUN} left Red and is a bystander`)), J(b.news));
 const t0 = Date.now();
 const opened = await until(b, () => { const s = document.querySelector('#hotbar .slot[data-id="serve:0"]'); return s && !s.classList.contains("off") && /open/.test(s.textContent) && !/opens/.test(s.textContent); }, null, 75000);
 check("waiting on J, with nobody playing at all: Red opens by itself, and is told of", opened && b.news.includes("Red is open"), `${Math.round((Date.now() - t0) / 1000)} s ${J(b.news)}`);
 await b.keyboard.press("1");
 check("…and is taken", await until(b, () => window.snapfort.feature.slot === 0 && window.snapfort.feature.army.units.size >= 4));
-check("…the other told so", (await wait(900), a.news.includes("Blue Bear commands Red")), J(a.news));
+check("…the other told so", (await wait(900), a.news.includes(`${BLUE} commands Red`)), J(a.news));
 
 // ── Without the Full Game ────────────────────────────────────────────────
 const v = await open("Free Frog", null);
@@ -138,15 +143,17 @@ for (const d of ["iPhone SE landscape", "Galaxy S9+ landscape", "iPhone 13 lands
 
 // ── Everywhere else: who joins and leaves ────────────────────────────────
 for (const path of ["/earth", "/moon"]) {
-  const x = await open("Sunny Fox", null, path); await play(x); await wait(600);
-  const y = await open("Blue Bear", null, path); await wait(1800);
+  // (A guest's name is held a moment after they go: each world its own.)
+  const GSUN = `${GSUN0}${path[1]}`, GBLUE = `${GBLUE0}${path[1]}`;
+  const x = await open(GSUN, null, path); await play(x); await wait(600);
+  const y = await open(GBLUE, null, path); await wait(1800);
   const before = [...x.news];
   await play(y); await wait(1800);
-  check(`${path}: told when somebody plays, not while they are on the menu`, before.length === 0 && x.news.includes("Blue Bear joined") && !y.news.includes("Blue Bear joined"), J([before, x.news, y.news]));
+  check(`${path}: told when somebody plays, not while they are on the menu`, before.length === 0 && x.news.includes(`${GBLUE} joined`) && !y.news.includes(`${GBLUE} joined`), J([before, x.news, y.news]));
   await y.context().setOffline(true); await sf(y, () => window.snapfort.net.ws.close()); await wait(2500); await y.context().setOffline(false); await wait(5000);
   check(`${path}: a connection lost and found is not told of`, x.news.length === 1, J(x.news));
   await y.context().close(); await wait(11000);
-  check(`${path}: told when they leave`, x.news.includes("Blue Bear left") && x.news.length === 2, J(x.news));
+  check(`${path}: told when they leave`, x.news.includes(`${GBLUE} left`) && x.news.length === 2, J(x.news));
   const crowd = []; for (let i = 0; i < 5; i++) crowd.push(await open(`Crowd ${i}`, null, path));
   x.news.length = 0; await Promise.all(crowd.map((c) => c.evaluate(() => window.snapfort.startMode("free")))); await wait(2200);
   check(`${path}: five at once are told of in one line`, x.news.join() === "5 players joined", J(x.news));

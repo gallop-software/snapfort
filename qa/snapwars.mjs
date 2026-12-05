@@ -618,13 +618,13 @@ await a.keyboard.press("Tab");
 check("Tab closes it", await sf(a, () => !document.getElementById("mj").classList.contains("big")));
 check("the whole of the land is drawn on the map: none of it is black", await sf(a, () => { const c = document.getElementById("mj-map"); const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let black = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 40 && d[i + 1] < 40 && d[i + 2] < 40) black++; return black / (d.length / 4); }) < 0.02);
 
-// ── A bystander: no army, and only what is near ──────────────────────────
+// ── Someone new, without the Full Game (public worlds are free): choosing an army, and only what is near ──
 const v = await open("visitor", null, false);
 await v.click("#play-free");
-await until(v, () => window.snapfort.feature.why === "bystander", null, 6000);
+await until(v, () => window.snapfort.feature.why === "choose", null, 6000);
 await wait(1500);
 const wv = await sf(v, () => { const s = window.snapfort, f = s.feature; return { slot: f.slot, why: f.why, units: f.army.units.size, buildings: f.army.buildings.size, playing: document.body.classList.contains("playing") }; });
-check("someone without the Full Game is a bystander", wv.slot === -1 && wv.why === "bystander" && wv.playing, JSON.stringify(wv));
+check("someone without the Full Game may command too (SnapWars is free): they are asked to choose an army", wv.slot === -1 && wv.why === "choose" && wv.playing, JSON.stringify(wv));
 check("and is sent nothing of either base, far from where they stand", await sf(v, () => ![...window.snapfort.feature.army.buildings.values()].some((x) => x.kind === "core")));
 await v.close();
 

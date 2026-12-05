@@ -76,7 +76,10 @@ export function startHome(enter: (href: string) => void): void {
   const changed = async (wanted: string) => {
     const on = seated();
     if (!on) {
-      if (wanted) identity.name = wanted.slice(0, 20);
+      if (wanted) {
+        identity.name = wanted.slice(0, 20);
+        identity.chosen = true;
+      }
     } else {
       const done = await renameSeat(on.key, on.seat, wanted || identity.name, identity.color);
       if ("error" in done) {

@@ -36,14 +36,14 @@ check("a 2-player key has two players, each with a username like \"Swift Mason 2
 
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--enable-unsafe-webgpu", "--use-angle=metal", "--ignore-gpu-blocklist"] });
 /** A device: its own browser, with the key and a name of its own. */
-async function device(name, path, withKey = true, seat = null, useKey = key) {
+async function device(name, path, withKey = true, seat = null, useKey = key, chosen = false) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  await ctx.addInitScript(([k, n, s]) => {
+  await ctx.addInitScript(([k, n, s, typed]) => {
     if (k) localStorage.setItem("snapfort.key", k);
     if (s && !sessionStorage.getItem("qa.seated")) { localStorage.setItem("snapfort.seat", s); sessionStorage.setItem("qa.seated", "1"); }
-    if (!localStorage.getItem("snapfort.identity")) localStorage.setItem("snapfort.identity", JSON.stringify({ name: n, color: "#4a8fe0" }));
+    if (!localStorage.getItem("snapfort.identity")) localStorage.setItem("snapfort.identity", JSON.stringify({ name: n, color: "#4a8fe0", ...(typed ? { chosen: true } : {}) }));
     localStorage.setItem("snapfort.tips", "done");
-  }, [withKey ? useKey : null, name, seat]);
+  }, [withKey ? useKey : null, name, seat, chosen]);
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(e.message.slice(0, 200)));
   await page.goto(base + path);
@@ -167,9 +167,12 @@ const GUEST = `Guesty ${run}`;
 const g1 = await device(GUEST, "/moon", false);
 check("a guest plays with the name they chose (nobody has it)", await until(async () => (await me(g1)).name === GUEST));
 await play(g1);
-const g2 = await device(GUEST.toUpperCase(), "/moon", false);
+const g3 = await device(GUEST, "/moon", false);
+check("a guest whose made-up name someone has gets another quietly, with nothing to type", await until(async () => { const n = (await me(g3)).name; return n !== GUEST && /\d/.test(n); }) && (await g3.evaluate(() => document.getElementById("settings").hidden)), (await me(g3)).name);
+await g3.context().close();
+const g2 = await device(GUEST.toUpperCase(), "/moon", false, null, key, true);
 const g2Name = await until(async () => { const n = (await me(g2)).name; return n !== GUEST.toUpperCase() && /\d/.test(n); });
-check("a second guest asking for the same name (whatever the capitals) gets another, held for them", g2Name, (await me(g2)).name);
+check("a second guest who typed the same name (whatever the capitals) gets another, held for them", g2Name, (await me(g2)).name);
 check("…and is asked to type a new name, saying why", await until(() => g2.evaluate(() => !document.getElementById("settings").hidden && /already called/.test(document.getElementById("name-note").textContent))));
 await g2.evaluate(() => document.getElementById("settings-back").click());
 await g2.evaluate(() => document.getElementById("play-free").click()); await wait(800);

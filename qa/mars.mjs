@@ -117,16 +117,16 @@ const p1 = await sf(live, () => { const m = window.snapfort.scene.getMeshByName(
 check("left to itself the sol passes: Phobos moves across the sky", Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 5, `${Math.hypot(p1[0] - p0[0], p1[1] - p0[1]).toFixed(0)} m in 4 s`);
 await live.close();
 
-// ── Owners build; visitors watch ─────────────────────────────────────────
+// ── Mars is free: everyone builds, and sees what others build ─────────────
 const v = await open("visitor", "/mars?sol=0.2&testpay");
 const m = await open("earth", "/earth");
-check("with the Full Game you build on Mars; without, you visit", (await sf(b, () => window.snapfort.builder)) && !(await sf(v, () => window.snapfort.builder)));
+check("with the Full Game or without, you build on Mars (public worlds are free)", (await sf(b, () => window.snapfort.builder)) && (await sf(v, () => window.snapfort.builder)));
 await wait(600);
-check("a visitor sees what owners built", (await ids(v)) === (await ids(b)));
+check("a newcomer sees what others built", (await ids(v)) === (await ids(b)));
 const before = await ids(b);
 await sf(v, () => window.snapfort.history.do({ kind: "place", piece: { type: "wall", x: 9, y: 0, z: 9, rot: 0, id: window.snapfort.nextId(), material: "wood", edit: 0 } }));
 await wait(900);
-check("the server refuses a visitor's piece sent straight to it", (await ids(b)) === before && (await ids(v)) === before);
+check("…and what they build, everyone sees", await (async () => { for (let i = 0; i < 20; i++) { if ((await ids(b)) !== before && (await ids(b)) === (await ids(v))) return true; await wait(250); } return false; })());
 
 // ── The pull ─────────────────────────────────────────────────────────────
 await stand(b, 40, -40); await stand(m, 40, -40);

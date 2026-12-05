@@ -104,6 +104,8 @@ export type ClientMessage =
       t: "hello";
       v: number;
       name: string;
+      /** The player typed `name` themselves: if it is someone else's, a guest must type another before playing (a made-up one is swapped quietly). */
+      chosen?: boolean;
       color: string;
       key?: string;
       /** The page's build (BUILD_ID). */
@@ -167,6 +169,10 @@ export type ServerMessage =
       seats?: number;
       /** The seat of the key they play on: its username and colour are theirs (not what the device sent). */
       seat?: WireSeat;
+      /** A guest's name, as the server holds it for them (it may not be the one they asked for). */
+      name?: string;
+      /** The name a guest asked for, when it is someone else's: they must pick another before they play. */
+      taken?: string;
     }
   /** Trebuchet `id` now has builder `by` on it (null: nobody). */
   | { t: "crew"; id: string; by: string | null }

@@ -17,9 +17,11 @@ import {
   type WireMove,
   type WirePlayer,
   type WireSaid,
+  type WireSeat,
   type WireVec,
 } from "./protocol";
 import { siteSocket } from "./site";
+import { loadSeat, saveSeat } from "./seat";
 
 export interface WelcomeExtras {
   crews: [string, string][];
@@ -32,6 +34,8 @@ export interface WelcomeExtras {
   full: boolean;
   /** The seats of the key this page joined with, when it is a good one. */
   seats: number | undefined;
+  /** The key's player this page plays as: their username and colour. */
+  seat: WireSeat | undefined;
 }
 
 /** "banned": the owner removed this device; it does not try again. "closed": this private world is not there (deleted, or its owner was banned). */
@@ -66,7 +70,9 @@ export interface NetHandlers {
   /** Your report of builder `who` was received (`ok` false: not taken, too many just now). */
   reported(who: string, ok: boolean): void;
   /** Whether you may build here, after sending a key ("elsewhere": your key is now played on another device). */
-  access(builder: boolean, reason?: SeatReason, seats?: number): void;
+  access(builder: boolean, reason?: SeatReason, seats?: number, seat?: WireSeat): void;
+  /** What became of a new name: theirs now (`name`), or not ("taken": someone has it; "bad": nothing usable was left of it). */
+  named(name: string | undefined, error: "taken" | "bad" | undefined): void;
   /** A newer version of SnapFort is live: this page should restart. */
   update(): void;
   /** A message of the world's own, for its page half. */
@@ -124,7 +130,7 @@ export class NetClient {
     this.ws = ws;
     ws.onopen = () => {
       this.heardAt = performance.now();
-      this.raw({ t: "hello", v: PROTOCOL_VERSION, name: this.identity.name, color: this.identity.color, build: pageBuild(), tab: tabId(), device: deviceId(), ...(this.key ? { key: this.key } : {}) });
+      this.raw({ t: "hello", v: PROTOCOL_VERSION, name: this.identity.name, color: this.identity.color, build: pageBuild(), tab: tabId(), device: deviceId(), ...(this.key ? { key: this.key } : {}), ...(this.key && loadSeat() ? { seat: loadSeat()! } : {}) });
     };
     ws.onmessage = (event) => {
       this.heardAt = performance.now();
@@ -246,17 +252,26 @@ export class NetClient {
 
   /**
    * A key bought or typed in: remembered for joining, and sent now so building
-   * opens at once. `take`: with every seat of the key in use, take one.
+   * opens at once (on a free seat). `seat`: play as that player of the key
+   * instead (picked in "Who's playing?"), if nobody is on it.
    */
-  sendKey(key: string, take = false): void {
+  sendKey(key: string, seat?: string): void {
     this.key = key;
-    this.raw(take ? { t: "key", key, take } : { t: "key", key });
+    this.raw(seat ? { t: "key", key, seat } : { t: "key", key });
   }
 
   /** The key was removed from this device: its seat is free at once, and joining again sends none. */
   dropKey(): void {
     this.key = null;
     this.raw({ t: "key", key: null });
+  }
+
+  /** A seat the server gave this page: remembered for next time, and its name and colour are this page's. */
+  private seated(seat: WireSeat | undefined): WireSeat | undefined {
+    if (!seat) return undefined;
+    saveSeat(seat.id);
+    this.identity = { name: seat.name, color: seat.color };
+    return seat;
   }
 
   requestSnapshot(): void {
@@ -290,7 +305,7 @@ export class NetClient {
         this.retry = 500;
         this.lastMove = "";
         this.setStatus("online");
-        return h.welcome(msg.you, decodePieces(msg.pieces), msg.players, msg.moves, { crews: msg.crews ?? [], damage: msg.damage ?? [], chat: msg.chat ?? [], builder: msg.builder ?? true, full: msg.full === true, seats: msg.seats });
+        return h.welcome(msg.you, decodePieces(msg.pieces), msg.players, msg.moves, { crews: msg.crews ?? [], damage: msg.damage ?? [], chat: msg.chat ?? [], builder: msg.builder ?? true, full: msg.full === true, seats: msg.seats, seat: this.seated(msg.seat) });
       case "snap":
         return h.snapshot(decodePieces(msg.pieces));
       case "ops":
@@ -326,7 +341,10 @@ export class NetClient {
       case "reported":
         return h.reported(msg.who, msg.ok);
       case "access":
-        return h.access(msg.builder, msg.reason, msg.seats);
+        return h.access(msg.builder, msg.reason, msg.seats, this.seated(msg.seat));
+      case "named":
+        if (msg.name) this.identity = { ...this.identity, name: msg.name };
+        return h.named(msg.name, msg.error);
       case "update":
         return h.update();
       case "w":

@@ -252,9 +252,16 @@
         </div>
 
         <div id="settings" hidden>
+          <div class="setting" id="seat-row" hidden>
+            <span class="label">Who's playing</span>
+            <div id="seat-tiles" class="seat-tiles" role="radiogroup" aria-label="Who's playing"></div>
+          </div>
           <div class="setting">
             <label for="player-name">Name</label>
-            <input id="player-name" type="text" maxlength="20" autocomplete="off" spellcheck="false" />
+            <div class="name-box">
+              <input id="player-name" type="text" maxlength="20" autocomplete="off" spellcheck="false" />
+              <p id="name-note" class="name-note" role="status" hidden></p>
+            </div>
           </div>
           <div class="setting">
             <span class="label">Colour</span>

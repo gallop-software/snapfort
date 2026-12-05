@@ -15,6 +15,8 @@ import { theStore } from "./ui/store";
 import { NewWorldPanel } from "./ui/placeUi";
 import { whenNewWorld, whenWorldChosen } from "./ui/worlds";
 import { DEFAULT_WORLD } from "./worlds";
+import { loadSeat, renameSeat, saveSeat } from "./net/seat";
+import { seatPicker } from "./ui/seatPicker";
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -65,12 +67,32 @@ export function startHome(enter: (href: string) => void): void {
   paintMe();
   const name = el<HTMLInputElement>("player-name");
   name.value = identity.name;
-  on("player-name", "change", () => {
-    if (name.value.trim()) identity.name = name.value.trim().slice(0, 20);
+  const nameNote = (text: string | null) => {
+    el("name-note").textContent = text ?? "";
+    el("name-note").hidden = !text;
+  };
+  /** Playing as one of the key's players: the name and colour are theirs, changed on the server (only to a name nobody has). */
+  const seated = () => (theStore().key && loadSeat() ? { key: theStore().key!, seat: loadSeat()! } : null);
+  const changed = async (wanted: string) => {
+    const on = seated();
+    if (!on) {
+      if (wanted) identity.name = wanted.slice(0, 20);
+    } else {
+      const done = await renameSeat(on.key, on.seat, wanted || identity.name, identity.color);
+      if ("error" in done) {
+        nameNote(done.error === "taken" ? "Someone already has that name. Try another." : "That name can't be used. Try another.");
+      } else {
+        identity.name = done.name;
+        identity.color = done.color;
+        nameNote(null);
+        picker.setCurrent(on.seat, done.name);
+      }
+    }
     name.value = identity.name;
     saveIdentity(identity);
     paintMe();
-  });
+  };
+  on("player-name", "change", () => void changed(name.value.trim()));
   on("player-name", "keydown", (e) => {
     if (e.key === "Enter" || e.key === "Escape") name.blur();
   });
@@ -87,12 +109,35 @@ export function startHome(enter: (href: string) => void): void {
       button.addEventListener("click", () => {
         identity.color = color;
         for (const b of colors.children) b.classList.toggle("selected", b === button);
-        saveIdentity(identity);
-        paintMe();
+        void changed(identity.name);
       });
       return button;
     }),
   );
+
+  // Who's playing: one of the key's players nobody is playing as; their name and colour are this device's.
+  const picker = seatPicker(() => theStore().key);
+  const playAs = (seat: { id: string; name: string; color: string }) => {
+    saveSeat(seat.id);
+    identity.name = seat.name;
+    identity.color = seat.color;
+    saveIdentity(identity);
+    name.value = identity.name;
+    for (const b of colors.children) b.classList.toggle("selected", (b as HTMLElement).dataset.color === seat.color);
+    nameNote(null);
+    paintMe();
+  };
+  picker.onPick = (seat) => active && playAs(seat);
+  // With a key: the player this device plays as (the one it had, or the first nobody is playing as).
+  if (theStore().key) {
+    void picker.refresh().then(() => {
+      if (!active) return;
+      const mine = picker.seats.find((s) => s.id === loadSeat()) ?? picker.seats.find((s) => !s.busy);
+      if (!mine) return;
+      playAs(mine);
+      picker.setCurrent(mine.id);
+    });
+  }
 
   // Sound and mouse speed, kept for when a world opens. (Graphics are chosen in a world: they need it drawn.)
   const settings = loadSettings();

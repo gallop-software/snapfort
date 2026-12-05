@@ -24,6 +24,7 @@ import {
   chunkOf,
   cleanColor,
   cleanName,
+  cleanSeatId,
   decodeOp,
   decodePieces,
   encodeOp,
@@ -37,6 +38,7 @@ import {
   type WirePiece,
   type WirePlayer,
   type WireSaid,
+  type WireSeat,
 } from "../src/net/protocol";
 
 export interface Env extends StripeEnv {
@@ -79,6 +81,8 @@ interface Attachment extends WirePlayer {
   joined?: number;
   /** In a private world: builds there because its owner let their key in. */
   letIn?: boolean;
+  /** The seat of `key` they play on (its username is their name). */
+  seat?: string;
 }
 
 /** How often silent connections are looked for, and how long silence lasts before one is dropped, ms. */
@@ -131,6 +135,8 @@ interface Access {
   seats?: number;
   /** The good key that has no seat for them (`full`). */
   spare?: string;
+  /** The seat of `key` they are on: its username and colour are theirs. */
+  seat?: WireSeat;
 }
 
 /** Who is in a world now and how big its build is, for the owner's admin panel. */
@@ -305,7 +311,7 @@ export class World extends DurableObject<Env> {
         // joining again (and, one player at a time, moves here from wherever the key was). No key:
         // it was removed from this device, so its seat is free and they play free from here on.
         const before = player.key;
-        const access = await this.mayBuild(msg.key, player.id, player.tab, msg.take === true);
+        const access = await this.mayBuild(msg.key, player.id, player.tab, cleanSeatId(msg.seat) ?? player.seat, { name: player.name, color: player.color });
         if (this.place) this.placeAccess(player, access);
         // Switched to another key (their own, after sharing one): the old one is free for whoever
         // else plays with it, and taking it over there no longer sends this player back to visiting.
@@ -315,9 +321,11 @@ export class World extends DurableObject<Env> {
         else delete player.key;
         if (access.spare) player.spare = access.spare;
         else delete player.spare;
+        const renamed = this.takeSeat(player, access.seat);
         ws.serializeAttachment(player);
         if (!player.builder) this.release(player.id);
-        send(ws, { t: "access", builder: player.builder, ...(access.full ? { reason: "full" as const } : {}), ...(access.seats ? { seats: access.seats } : {}) });
+        send(ws, { t: "access", builder: player.builder, ...(access.full ? { reason: "full" as const } : {}), ...(access.seats ? { seats: access.seats } : {}), ...(access.seat ? { seat: access.seat } : {}) });
+        if (renamed) this.broadcast({ t: "join", player: publicPlayer(player) }, ws);
         serverOf(this.environment).access?.(this.room(), player.id);
         if (player.uid && (access.key ?? access.spare)) this.atlas().saw(player.uid, (access.key ?? access.spare)!).catch(() => {});
         if (this.place) this.tellPlace();
@@ -334,10 +342,26 @@ export class World extends DurableObject<Env> {
         if (player.outdated) return;
         return this.move(player, msg.m);
       case "name": {
-        // (A name the chat filter would mask is not taken: they keep the one they had.)
-        player.name = cleanEnoughName(cleanName(msg.name)) || player.name;
-        player.color = cleanColor(msg.color);
+        if (player.seat && player.key) {
+          // A seat's username is theirs everywhere: the Ledger gives it only if nobody else has it.
+          let named: Awaited<ReturnType<Ledger["renameSeat"]>>;
+          try {
+            named = await this.ledger().renameSeat(player.key, stripeLive(this.env), player.seat, msg.name, msg.color);
+          } catch {
+            named = { error: "bad" };
+          }
+          if ("error" in named) return send(ws, { t: "named", error: named.error });
+          player.name = named.name;
+          player.color = named.color;
+        } else {
+          // (A name the chat filter would mask is not taken: they keep the one they had.)
+          const name = cleanEnoughName(cleanName(msg.name));
+          if (!name) send(ws, { t: "named", error: "bad" });
+          player.name = name || player.name;
+          player.color = cleanColor(msg.color);
+        }
         ws.serializeAttachment(player);
+        send(ws, { t: "named", name: player.name });
         return this.broadcast({ t: "join", player: publicPlayer(player) }, ws);
       }
       case "here":
@@ -395,7 +419,7 @@ export class World extends DurableObject<Env> {
     let access: Access;
     let banned = false;
     try {
-      [access, banned] = await Promise.all([this.mayBuild(msg.key, id, tab, false), uid ? this.isBanned(uid) : false]);
+      [access, banned] = await Promise.all([this.mayBuild(msg.key, id, tab, cleanSeatId(msg.seat), { name: msg.name, color: msg.color }), uid ? this.isBanned(uid) : false]);
     } finally {
       this.greeting.delete(ws);
     }
@@ -429,6 +453,7 @@ export class World extends DurableObject<Env> {
     if (uid) player.uid = uid;
     if (access.key) player.key = access.key;
     if (access.spare) player.spare = access.spare;
+    this.takeSeat(player, access.seat);
     if (this.place && builder && access.key && access.key !== this.placeRecord?.owner) player.letIn = true;
     ws.serializeAttachment(player);
     this.players.set(ws, player);
@@ -448,6 +473,7 @@ export class World extends DurableObject<Env> {
       builder,
       ...(access.full ? { full: true } : {}),
       ...(access.seats ? { seats: access.seats } : {}),
+      ...(access.seat ? { seat: access.seat } : {}),
     });
     if (outdated) send(ws, { t: "update" });
     void this.keepWatch();
@@ -692,19 +718,34 @@ export class World extends DurableObject<Env> {
    * seated build (the rest visit); a free one lets everyone, and just knows
    * who is paid (`key`) and who plays free.
    */
-  private async mayBuild(rawKey: unknown, playerId: string, tab: string | undefined, take: boolean): Promise<Access> {
+  private async mayBuild(rawKey: unknown, playerId: string, tab: string | undefined, want: string | null | undefined, offered: { name: unknown; color: unknown }): Promise<Access> {
     // (In a private world, who builds is then decided by placeAccess.)
     const free = !this.environment.paid && !this.place;
     const key = cleanKey(rawKey);
     if (!key) return { builder: free };
     try {
       const live = stripeLive(this.env);
-      const seats = await this.ledger().claim(key, live, this.name, playerId, tab ?? null, take);
-      if (seats === "full") return { builder: free, full: true, spare: key, seats: await this.ledger().seatsOf(key, live) };
-      return seats > 0 ? { builder: true, key, seats } : { builder: free };
+      const seated = await this.ledger().claim(key, live, this.name, playerId, tab ?? null, cleanSeatId(want), offered);
+      if (seated === "full") return { builder: free, full: true, spare: key, seats: await this.ledger().seatsOf(key, live) };
+      if (seated === 0) return { builder: free };
+      const { id, name, color } = seated.seat;
+      return { builder: true, key, seats: seated.seats, seat: { id, name, color } };
     } catch {
       return { builder: free };
     }
+  }
+
+  /** A player on a seat goes by its username and colour. True when that changed their name or colour. */
+  private takeSeat(player: Attachment, seat: WireSeat | undefined): boolean {
+    if (!seat) {
+      delete player.seat;
+      return false;
+    }
+    const changed = player.name !== seat.name || player.color !== seat.color;
+    player.seat = seat.id;
+    player.name = seat.name;
+    player.color = seat.color;
+    return changed;
   }
 
   /** The owner's admin panel asks who is here. Short: nothing is searched or loaded for it. */
@@ -738,6 +779,7 @@ export class World extends DurableObject<Env> {
       // (Still theirs, without a seat. If the key was replaced instead, their page asks again in a moment and this is put right.)
       if (player.key) player.spare = player.key;
       delete player.key;
+      delete player.seat;
       ws.serializeAttachment(player);
       if (!player.builder) this.release(player.id);
       send(ws, { t: "access", builder: player.builder, reason: "elsewhere" });

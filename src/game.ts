@@ -37,7 +37,9 @@ import { COLORS, loadIdentity, saveIdentity } from "./identity";
 import { Input } from "./input";
 import { TouchControls } from "./ui/touch";
 import { NetClient, pageBuild, worldUrl } from "./net/client";
-import { olderBuild, type SeatReason } from "./net/protocol";
+import { olderBuild, type SeatReason, type WireSeat } from "./net/protocol";
+import { seatPicker as theSeatPicker } from "./ui/seatPicker";
+import { loadSeat } from "./net/seat";
 import { inApp, site } from "./net/site";
 import { flooding, PIN_AIM_RANGE, PIN_RANGE, type ChatTo } from "./net/chat";
 import { ChatView } from "./ui/chat";
@@ -281,11 +283,8 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       // No place for them in this world now: the button says why (or offers the Full Game), and no game starts.
       if (shutOut) {
         if (shutOut.unlock) {
-          // (Owning it, with the key's seat in use on another device: it is taken back here, and the world lets them in.)
-          if (waiting) {
-            useKeyHere();
-            return hud.menuNote(`${seatsTaken()}: using it here now…`);
-          }
+          // (Owning it, with every player of the key playing already: building opens when one of them stops.)
+          if (waiting) return hud.menuNote(`${seatsTaken()}: ${whenFree()}`);
           store.offer(false);
           return hud.show("unlock");
         }
@@ -410,36 +409,35 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
   /** A visitor tried to build: the unlock panel, with the button to buy (or, owning it, how to take it back). In a private world, who builds is its owner's say. */
   function lockedNote(): void {
     sfx.deny();
-    if (waiting) return void hud.toast(`${seatsTaken()}: ${touch ? "tap Use it here" : "press U to use it here"}`, 3500);
+    if (waiting) return void hud.toast(`${seatsTaken()}: ${whenFree()}`, 3500);
     if (place) return void hud.toast(`Only people the owner lets in can build in ${placeInfo?.name ?? "this world"}`, 3500);
     offerUnlock();
   }
   /** About this private world, as it last said (null: a public world, or not told yet). */
   let placeInfo: PlaceInfo | null = null;
   /**
-   * Owning the Full Game but without a seat on the key: every seat was in use
-   * on coming here ("full"), or this device's seat was taken by another
-   * ("elsewhere"). In a paid world that means visiting; in a free one,
-   * playing free. Null: seated, or no key.
+   * Owning the Full Game but without a seat on the key: all of the key's
+   * players were playing already on coming here ("full"; nobody is ever sent
+   * off), or the key changed under this device ("elsewhere": replaced, or it
+   * has fewer players now). In a paid world that means visiting; in a free
+   * one, playing free. Null: seated, or no key.
    */
   let waiting: SeatReason | null = null;
   /** Said once in a free world, where nothing else shows it: the key has no seat left for this device. */
   const playingFree = () => hud.toast(`${seatsTaken()}: you are playing free here`, 4500);
   /** Why they wait, in a few words. */
   function seatsTaken(): string {
-    if (waiting === "elsewhere") return "Your seat was taken by another device";
-    return store.seats > 1 ? `All ${store.seats} seats on your key are in use` : "Your key is in use on another device";
+    if (waiting === "elsewhere") return "Your key changed";
+    return store.seats > 1 ? `All ${store.seats} players on your key are playing` : "Your key is in use on another device";
   }
-  /** Takes a seat: whoever has played longest with the key goes back to visiting ("Use it here"). */
-  function useKeyHere(): void {
-    if (store.key) net.sendKey(store.key, true);
-  }
+  /** When building opens again, said after seatsTaken. */
+  const whenFree = () => (store.seats > 1 ? "you can build when one of them stops" : "you can build when it's free");
   /** The unlock panel: the Full Game for so many players, or (`add`) more seats on the key this device has. */
   function offerUnlock(add = false): void {
     store.offer(add);
     openPanel("unlock");
   }
-  /** The bar while visiting: an offer to unlock, or (the key in use elsewhere) a way to take it back. */
+  /** The bar while visiting: an offer to unlock, or (every player of the key playing) why, and a way to add one. */
   function paintVisitBar(): void {
     const what = document.querySelector("#visit-bar .what")!;
     const button = document.getElementById("visit-buy")!;
@@ -450,8 +448,8 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     document.getElementById("visit-bar")!.classList.toggle("elsewhere", waiting !== null);
     button.hidden = false;
     if (waiting) {
-      what.innerHTML = `<b>${seatsTaken()}</b>`;
-      button.innerHTML = `Use it here<kbd class="desk">U</kbd>`;
+      what.innerHTML = `<b>${seatsTaken()}</b> · ${whenFree()}`;
+      button.hidden = true;
     } else if (place) {
       // A private world: visiting is all there is, unless its owner lets you in.
       what.innerHTML = `<b>Visiting ${escapeHtml(placeInfo?.name ?? "a private world")}</b> · its owner chooses who builds`;
@@ -930,7 +928,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     if (!WORLD_KEYS_KEPT.has(code) && !crewOn && feature?.key?.(code, event)) return;
     if (command) return;
     // U: unlock the Full Game (while visiting a paid world).
-    if (code === "KeyU" && !builder) return waiting ? useKeyHere() : offerUnlock();
+    if (code === "KeyU" && !builder && !waiting) return offerUnlock();
     // O: one more seat on their key, when every seat is in use.
     if (code === "KeyO" && !builder && waiting && store.canBuy) return offerUnlock(true);
     // Enter talks (while editing it still confirms the cut).
@@ -1262,6 +1260,18 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
 
   // ── The shared world ─────────────────────────────────────────────────
   const identity = loadIdentity();
+  /** The name the server last agreed to (a refused one goes back to it). */
+  let named = { ...identity };
+  /** Playing as one of the key's players: their username and colour are this page's. */
+  function playAs(seat: WireSeat): void {
+    identity.name = seat.name;
+    identity.color = seat.color;
+    named = { ...identity };
+    saveIdentity(identity);
+    hud.showIdentity(identity, COLORS);
+    player.avatar.setColor(wornColor ?? identity.color);
+    seatPicker.setCurrent(seat.id, seat.name);
+  }
   player.avatar.setColor(identity.color);
   let joined = false;
   /** This builder's id in the shared world. */
@@ -1306,6 +1316,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
         tint(id);
       }
       if (extras.seats) store.learnSeats(extras.seats);
+      if (extras.seat) playAs(extras.seat);
       const waited = waiting;
       waiting = extras.full ? "full" : null;
       setBuilder(extras.builder);
@@ -1477,10 +1488,11 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
         sfx.deny();
       }
     },
-    access(on, reason, seats) {
+    access(on, reason, seats, seat) {
       const before = waiting;
       const wasBuilder = builder;
       if (seats) store.learnSeats(seats);
+      if (seat) playAs(seat);
       // (Asking again while waiting and still finding no seat changes nothing: they still know why.)
       // In a free world building stays open with no seat: the reason alone says there is none.
       waiting = !reason ? null : before && reason === "full" ? before : reason;
@@ -1494,6 +1506,22 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     },
     reported(who, ok) {
       playersView.reported(who, ok);
+    },
+    named(name, error) {
+      if (name) {
+        // (The server may have tidied it: what it says is the name.)
+        named = { ...identity, name };
+        identity.name = name;
+        saveIdentity(identity);
+        hud.showIdentity(identity, COLORS);
+        seatPicker.setCurrent(loadSeat(), name);
+        return hud.nameNote(null);
+      }
+      // Not theirs to take: back to the name they have, and why.
+      identity.name = named.name;
+      saveIdentity(identity);
+      hud.showIdentity(identity, COLORS);
+      hud.nameNote(error === "taken" ? "Someone already has that name. Try another." : "That name can't be used. Try another.");
     },
     news(news) {
       if (news.uid && isBlocked("", news.uid)) return;
@@ -1818,7 +1846,12 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     openPanel(mode === "menu" ? "settings" : "paused");
     store.showEnter(true);
   };
-  document.getElementById("visit-buy")!.addEventListener("click", () => (waiting ? useKeyHere() : offerUnlock()));
+  document.getElementById("visit-buy")!.addEventListener("click", () => offerUnlock());
+  // Who's playing: another of the key's players, one nobody is playing as (the world moves this page onto them).
+  const seatPicker = theSeatPicker(() => store.key);
+  seatPicker.onPick = (seat) => {
+    if (store.key) net.sendKey(store.key, seat.id);
+  };
   document.getElementById("visit-own")!.addEventListener("click", () => offerUnlock(true));
   // ── Worlds of your own ─────────────────────────────────────────────────
   // Your own world: its name, who builds there, and deleting it.

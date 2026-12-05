@@ -1,5 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { newKey } from "../src/net/keys";
+import { cleanColor } from "../src/net/protocol";
+import { freshName, nameKey, randomColor, usableName } from "../src/net/names";
 import { seating, type Seat } from "./seats";
 import type { World } from "./world";
 
@@ -23,6 +25,35 @@ export interface KeyRecord {
   status: "pending" | "paid" | "retired";
   /** How many people can build with it at once. */
   seats: number;
+  created: number;
+}
+
+/** One seat of a key: one player, with a username nobody else has. `id` is hidden and never changes (worlds belong to it). */
+export interface SeatRecord {
+  id: string;
+  key: string;
+  /** Its place among the key's seats, from 0; a key with fewer seats than it has rows keeps the rest unused. */
+  slot: number;
+  name: string;
+  color: string;
+}
+
+/** A seat for "Who's playing?": `busy`, someone is playing on it right now. */
+export interface SeatChoice {
+  id: string;
+  name: string;
+  color: string;
+  busy: boolean;
+}
+
+interface SeatRow extends Record<string, SqlStorageValue> {
+  id: string;
+  key: string;
+  slot: number;
+  name: string;
+  name_key: string;
+  color: string;
+  used: number;
   created: number;
 }
 
@@ -60,9 +91,10 @@ interface Row extends Record<string, SqlStorageValue> {
  *
  * A key has seats: as many people can build with it at once as it has seats
  * (one, unless more were bought with it or added later). The Ledger knows
- * where each key is being played. When every seat is taken, one more device
- * stays a visitor until it takes a seat ("Use it here": whoever has played
- * longest goes back to visiting) or a seat is added. And it holds the one-time
+ * where each key is being played. Each seat is one player, with a username
+ * nobody else has; a device picks a seat nobody is on ("Who's playing?").
+ * When every seat is in use, one more device stays a visitor until a seat
+ * frees up or one is added: nobody is ever sent off a seat. And it holds the one-time
  * links that replace a leaked key, sent to the buyer's email.
  */
 export class Ledger extends DurableObject<LedgerEnv> {
@@ -88,6 +120,20 @@ export class Ledger extends DurableObject<LedgerEnv> {
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS present (room TEXT PRIMARY KEY, builders INTEGER NOT NULL, at INTEGER NOT NULL)");
     // One-time links (replacing a key), sent to the buyer's email.
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS tokens (token TEXT PRIMARY KEY, key TEXT NOT NULL, expires INTEGER NOT NULL)");
+    // Every seat of every key: one player each, with a username nobody else has (`name_key`, see
+    // names.ts). `used`: someone has played on it (until then it takes the name its first device had, if free).
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS seats (id TEXT PRIMARY KEY, key TEXT NOT NULL, slot INTEGER NOT NULL, name TEXT NOT NULL,
+      name_key TEXT NOT NULL UNIQUE, color TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL)`);
+    ctx.storage.sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS seats_key ON seats (key, slot)");
+    // Which seat each connection is on. (Before seats had names: none. Those connections all ended
+    // when the server was updated, so their rows are cleared.)
+    if (!ctx.storage.sql.exec<{ name: string }>("PRAGMA table_info(playing)").toArray().some((c) => c.name === "seat")) {
+      ctx.storage.sql.exec("DELETE FROM playing");
+      ctx.storage.sql.exec("ALTER TABLE playing ADD COLUMN seat TEXT NOT NULL DEFAULT ''");
+      ctx.storage.sql.exec("CREATE INDEX IF NOT EXISTS playing_seat ON playing (seat)");
+    }
+    // Every paid key has a seat row for each of its seats (keys bought before usernames get theirs here).
+    for (const k of ctx.storage.sql.exec<{ key: string }>("SELECT key FROM keys WHERE status = 'paid'").toArray()) this.giveSeats(k.key);
   }
 
   /** A room says how many builders are in it now. */
@@ -140,6 +186,7 @@ export class Ledger extends DurableObject<LedgerEnv> {
   grant(email: string, live: boolean, seats = 1): string {
     const key = newKey();
     this.ctx.storage.sql.exec("INSERT INTO keys (key, email, live, status, seats, created) VALUES (?, ?, ?, 'paid', ?, ?)", key, email.toLowerCase(), live ? 1 : 0, seats, Date.now());
+    this.giveSeats(key);
     return key;
   }
 
@@ -183,6 +230,7 @@ export class Ledger extends DurableObject<LedgerEnv> {
       sql.exec("UPDATE keys SET seats = seats + ? WHERE key = ?", order.seats, order.key);
     }
     sql.exec("UPDATE purchases SET done = 1 WHERE session = ?", session);
+    this.giveSeats(order.key);
     const now = this.get(order.key)!;
     return { key: now.key, seats: now.seats, bought: order.seats, kind, adds: order.adds === 1, email: now.email };
   }
@@ -217,36 +265,43 @@ export class Ledger extends DurableObject<LedgerEnv> {
   async setSeats(key: string, seats: number): Promise<KeyRecord | null> {
     if (!this.get(key)) return null;
     this.ctx.storage.sql.exec("UPDATE keys SET seats = ? WHERE key = ?", seats, key);
-    const seated = this.seated(key);
-    await this.unseat(seated.slice(0, Math.max(0, seated.length - seats)));
+    this.giveSeats(key);
+    // Fewer: whoever plays on a seat the key no longer has goes back to visiting (the seat and its worlds are kept).
+    const kept = new Set(this.seatIds(key));
+    await this.unseat(this.seated(key).filter((s) => !kept.has(s.seat)));
     return this.get(key);
   }
 
   // ── A player on every seat ──────────────────────────────────────────────
 
   /**
-   * Player `player` in world `world` starts building with `key` (see `seating`).
-   * Returns the key's seats when they are seated, "full" when every seat is in
-   * use and they did not ask to `take` one, or 0 when the key is no good.
+   * Player `player` in world `world` starts building with `key` (see `seating`),
+   * on the seat `want` if it is free. Returns the key's seats and the seat they
+   * are on, "full" when every seat is in use, or 0 when the key is no good.
+   * `offered`: the name and colour their device had, taken by a seat nobody
+   * has played on yet when the name is free.
    */
-  async claim(key: string, live: boolean, world: string, player: string, tab: string | null, take: boolean): Promise<number | "full"> {
+  async claim(key: string, live: boolean, world: string, player: string, tab: string | null, want: string | null, offered: { name: unknown; color: unknown } | null = null): Promise<{ seats: number; seat: SeatRecord } | "full" | 0> {
     const seats = this.seatsOf(key, live);
     if (seats === 0) return 0;
     const who = { world, player, tab };
-    let outcome = seating(this.seated(key), seats, who, take);
-    // Before turning anyone away (or sending anyone back to visiting), make sure the seats are
-    // really in use: a world that restarted may never have said its builders left.
-    if (outcome === "full" || outcome.leaves.length > 0) {
+    const ids = this.seatIds(key);
+    let outcome = seating(this.seated(key), ids, who, want);
+    // Before turning anyone away, make sure the seats are really in use: a world that restarted may never have said its builders left.
+    if (outcome === "full" || (want && outcome.seat !== want)) {
       await this.sweep(key);
-      outcome = seating(this.seated(key), seats, who, take);
+      outcome = seating(this.seated(key), ids, who, want);
     }
     if (outcome === "full") return "full";
     // (The seat changes hands in one go, before anything is waited for, so two devices asking at
     // once can never both get the last seat.)
     this.free(outcome.leaves);
-    this.ctx.storage.sql.exec("INSERT OR REPLACE INTO playing (key, world, player, tab, since) VALUES (?, ?, ?, ?, ?)", key, world, player, tab, Date.now());
-    await this.tell(outcome.leaves);
-    return seats;
+    this.ctx.storage.sql.exec("INSERT OR REPLACE INTO playing (key, world, player, tab, since, seat) VALUES (?, ?, ?, ?, ?, ?)", key, world, player, tab, Date.now(), outcome.seat);
+    const row = this.seatRow(outcome.seat)!;
+    if (row.used === 0) this.firstUse(row, offered);
+    // (Its own old connection, from the same tab, is replaced, not sent back to visiting.)
+    await this.tell(outcome.leaves.filter((s) => !(s.world === world && s.player === player) && (!tab || s.tab !== tab)));
+    return { seats, seat: toSeat(this.seatRow(outcome.seat)!) };
   }
 
   /** That player stopped (left, or went back to visiting): their seat is free. */
@@ -256,7 +311,101 @@ export class Ledger extends DurableObject<LedgerEnv> {
 
   /** Who plays with a key now, longest seated first. */
   private seated(key: string): Seat[] {
-    return this.ctx.storage.sql.exec<Seat & Record<string, SqlStorageValue>>("SELECT world, player, tab, since FROM playing WHERE key = ? ORDER BY since, rowid", key).toArray();
+    return this.ctx.storage.sql.exec<Seat & Record<string, SqlStorageValue>>("SELECT world, player, tab, since, seat FROM playing WHERE key = ? ORDER BY since, rowid", key).toArray();
+  }
+
+  // ── Seats and their usernames ───────────────────────────────────────────
+
+  /** The key's seats for "Who's playing?", and whether someone is on each now. Empty for a key that is no good. */
+  async seatList(key: string, live: boolean): Promise<SeatChoice[]> {
+    if (this.seatsOf(key, live) === 0) return [];
+    await this.sweep(key);
+    const busy = new Set(this.seated(key).map((s) => s.seat));
+    return this.seatRows(key).map((r) => ({ id: r.id, name: r.name, color: r.color, busy: busy.has(r.id) }));
+  }
+
+  /** The seats of a key it has now (not ones it lost), in order. */
+  seatsFor(key: string): SeatRecord[] {
+    return this.seatRows(key).map(toSeat);
+  }
+
+  seat(id: string): SeatRecord | null {
+    const row = this.seatRow(id);
+    return row ? toSeat(row) : null;
+  }
+
+  /**
+   * A seat of `key` changes its username (and colour). A name nobody else has is
+   * theirs at once, and the old one is free for anyone. "taken": someone has it;
+   * "bad": nothing usable was left of it (or it is not the key's seat).
+   */
+  renameSeat(key: string, live: boolean, id: string, rawName: unknown, rawColor?: unknown): { name: string; color: string } | { error: "taken" | "bad" } {
+    const row = this.seatRow(id);
+    if (!row || row.key !== key || this.seatsOf(key, live) === 0) return { error: "bad" };
+    return this.setSeatName(row, rawName, rawColor);
+  }
+
+  /** The owner renames a seat (a rude username), whoever's it is. */
+  adminRenameSeat(id: string, rawName: unknown): { name: string; color: string } | { error: "taken" | "bad" } {
+    const row = this.seatRow(id);
+    return row ? this.setSeatName(row, rawName) : { error: "bad" };
+  }
+
+  /** Whether a username is free (for a guest choosing one, or anyone renaming). */
+  nameFree(rawName: unknown): boolean {
+    const name = usableName(rawName);
+    return !!name && !this.nameTaken(nameKey(name));
+  }
+
+  private setSeatName(row: SeatRow, rawName: unknown, rawColor?: unknown): { name: string; color: string } | { error: "taken" | "bad" } {
+    const name = usableName(rawName);
+    if (!name) return { error: "bad" };
+    const k = nameKey(name);
+    if (k !== row.name_key && this.nameTaken(k)) return { error: "taken" };
+    const color = rawColor === undefined ? row.color : cleanColor(rawColor);
+    this.ctx.storage.sql.exec("UPDATE seats SET name = ?, name_key = ?, color = ?, used = 1 WHERE id = ?", name, k, color, row.id);
+    return { name, color };
+  }
+
+  /** A seat nobody has played on takes the name and colour its first device had, when the name is free. */
+  private firstUse(row: SeatRow, offered: { name: unknown; color: unknown } | null): void {
+    const name = offered ? usableName(offered.name) : "";
+    if (name && (nameKey(name) === row.name_key || !this.nameTaken(nameKey(name)))) {
+      this.ctx.storage.sql.exec("UPDATE seats SET name = ?, name_key = ?, color = ?, used = 1 WHERE id = ?", name, nameKey(name), cleanColor(offered!.color), row.id);
+    } else {
+      this.ctx.storage.sql.exec("UPDATE seats SET used = 1 WHERE id = ?", row.id);
+    }
+  }
+
+  private nameTaken(k: string): boolean {
+    return this.ctx.storage.sql.exec("SELECT 1 FROM seats WHERE name_key = ?", k).toArray().length > 0;
+  }
+
+  /** Makes the seat rows a key is missing (one a seat), each with a fresh username. */
+  private giveSeats(key: string): void {
+    const row = this.get(key);
+    if (!row || row.status !== "paid") return;
+    const sql = this.ctx.storage.sql;
+    const have = new Set(sql.exec<{ slot: number }>("SELECT slot FROM seats WHERE key = ?", key).toArray().map((r) => r.slot));
+    for (let slot = 0; slot < row.seats; slot++) {
+      if (have.has(slot)) continue;
+      const name = freshName((k) => this.nameTaken(k));
+      const id = [...crypto.getRandomValues(new Uint8Array(10))].map((b) => b.toString(16).padStart(2, "0")).join("");
+      sql.exec("INSERT INTO seats (id, key, slot, name, name_key, color, used, created) VALUES (?, ?, ?, ?, ?, ?, 0, ?)", id, key, slot, name, nameKey(name), randomColor(), Date.now());
+    }
+  }
+
+  private seatRows(key: string): SeatRow[] {
+    const seats = this.get(key)?.seats ?? 0;
+    return this.ctx.storage.sql.exec<SeatRow>("SELECT * FROM seats WHERE key = ? AND slot < ? ORDER BY slot", key, seats).toArray();
+  }
+
+  private seatIds(key: string): string[] {
+    return this.seatRows(key).map((r) => r.id);
+  }
+
+  private seatRow(id: string): SeatRow | undefined {
+    return this.ctx.storage.sql.exec<SeatRow>("SELECT * FROM seats WHERE id = ?", id).toArray()[0];
   }
 
   /** Frees the seats of builders their world no longer has. */
@@ -328,6 +477,8 @@ export class Ledger extends DurableObject<LedgerEnv> {
     // Seats being paid for on the old key right now go to the new one.
     sql.exec("UPDATE purchases SET key = ? WHERE key = ? AND done = 0", key, old.key);
     sql.exec("UPDATE keys SET status = 'retired' WHERE key = ?", old.key);
+    // The same players, with the same usernames (and worlds), on the new key.
+    sql.exec("UPDATE seats SET key = ? WHERE key = ?", key, old.key);
     sql.exec("DELETE FROM tokens WHERE key = ?", old.key);
     await this.unseat(this.seated(old.key));
     return { key, old: old.key, email: old.email, seats: old.seats };
@@ -346,6 +497,8 @@ export class Ledger extends DurableObject<LedgerEnv> {
     return row ? toRecord(row) : null;
   }
 }
+
+const toSeat = (r: SeatRow): SeatRecord => ({ id: r.id, key: r.key, slot: r.slot, name: r.name, color: r.color });
 
 const toRecord = (r: Row): KeyRecord => ({
   key: r.key,

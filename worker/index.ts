@@ -2,7 +2,7 @@ import type { Environment } from "../src/game/environments";
 import { DEFAULT_WORLD, OWNABLE, worldOf, worldWithPath, WORLDS } from "../src/worlds";
 import { cleanPlaceId, kindOf, PICTURE_HEIGHT, PICTURE_MAX_BYTES, PICTURE_WIDTH, picturePath, placeAtPath, placePath, placeRoom, PLACES_PAGE } from "../src/net/places";
 import { cleanKey } from "../src/net/keys";
-import { BUILD_ID } from "../src/net/protocol";
+import { BUILD_ID, cleanSeatId } from "../src/net/protocol";
 import { APP_LINKS, APP_LINKS_PATH } from "../src/net/appLinks";
 import { isAppOrigin } from "../src/net/appOrigins";
 import { ban, overview, unban } from "./admin";
@@ -54,7 +54,15 @@ export default {
       if (url.pathname === "/admin/overview") return Response.json(await overview(env), { headers: { "Cache-Control": "no-store" } });
       if (url.pathname === "/admin/keys") {
         const email = url.searchParams.get("email") ?? "";
-        return Response.json(await ledger(env).findByEmail(email));
+        const book = ledger(env);
+        const keys = await book.findByEmail(email);
+        // Each with its players: the seats' usernames (and hidden ids, to rename one).
+        return Response.json(await Promise.all(keys.map(async (k) => ({ ...k, players: await book.seatsFor(k.key) }))));
+      }
+      // A username renamed by the owner (a rude one): POST /admin/seat-name?id=…&name=…
+      if (url.pathname === "/admin/seat-name") {
+        if (request.method !== "POST") return new Response("Use POST", { status: 405 });
+        return Response.json(await ledger(env).adminRenameSeat(url.searchParams.get("id") ?? "", url.searchParams.get("name") ?? ""));
       }
       // A key given away: POST /admin/grant?email=…, and &send=1 to email it to them as well.
       if (url.pathname === "/admin/grant") {
@@ -236,6 +244,25 @@ async function api(url: URL, request: Request, env: Env, ctx: ExecutionContext):
       const made = await atlas(env).create(key, kind.id, body.name);
       if ("error" in made) return Response.json(made, { status: 400 });
       return Response.json({ id: made.id, path: placePath(made.id) });
+    }
+
+    // A key's players for "Who's playing?": POST { key } → each seat's username, and whether someone is on it now.
+    case "/api/seats": {
+      if (request.method !== "POST") return new Response("Use POST", { status: 405 });
+      const body = (await request.json().catch(() => ({}))) as { key?: unknown };
+      const key = cleanKey(body.key);
+      return Response.json({ seats: key ? await ledger(env).seatList(key, live) : [] }, { headers: { "Cache-Control": "no-store" } });
+    }
+
+    // A seat's username (and colour) changed from the home page: POST { key, seat, name, color }. (In a world, the "name" message does it.)
+    case "/api/seats/name": {
+      if (request.method !== "POST") return new Response("Use POST", { status: 405 });
+      const body = (await request.json().catch(() => ({}))) as { key?: unknown; seat?: unknown; name?: unknown; color?: unknown };
+      const key = cleanKey(body.key);
+      const seat = cleanSeatId(body.seat);
+      if (!key || !seat) return Response.json({ error: "bad" }, { status: 400 });
+      const named = await ledger(env).renameSeat(key, live, seat, body.name, body.color);
+      return Response.json(named, { status: "error" in named ? (named.error === "taken" ? 409 : 400) : 200 });
     }
 
     // The worlds a key has made: POST { key }.

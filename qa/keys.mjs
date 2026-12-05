@@ -2,8 +2,8 @@
  * Keys and devices: the button in the key email unlocks the device it is
  * opened on, a device remembers its key (a year-long cookie, should the
  * browser forget), a player on every seat (with all seats in use one more
- * device waits; "Use it here" takes the seat of whoever has played longest,
- * "Add a seat" buys one more), keys with several seats, "Email me a link"
+ * device waits, nobody is ever sent off, and it gets on by itself when a seat
+ * frees up; "Add a seat" buys one more), keys with several seats, "Email me a link"
  * unlocks another device, "Replace my key" retires a leaked key everywhere,
  * a seat counts in the free Earth world too (where everyone builds regardless), and
  * "Remove from this device" takes a key off one device. Uses the emails the dev
@@ -127,9 +127,9 @@ await go(b, `${moon}&testpay`);
 await play(b);
 await wait(800);
 check("a second device with the same one-seat key waits as a visitor; the first keeps building", !(await builder(b)) && (await builder(a)));
-check("…it is told why, with 'Use it here' and 'Add a seat'", (await b.isVisible("#visit-bar")) && (await b.textContent("#visit-bar")).includes("in use on another device") && (await b.textContent("#visit-buy")).includes("Use it here") && (await b.isVisible("#visit-own")) && (await b.textContent("#visit-own")).includes("Add a seat · $7"), await b.textContent("#visit-bar"));
+check("…it is told why and when it can build, with 'Add a seat' and no way to push the other off", (await b.isVisible("#visit-bar")) && (await b.textContent("#visit-bar")).includes("in use on another device") && (await b.textContent("#visit-bar")).includes("when it's free") && !(await b.isVisible("#visit-buy")) && (await b.isVisible("#visit-own")) && (await b.textContent("#visit-own")).includes("Add a seat · $7"), await b.textContent("#visit-bar"));
 await b.mouse.down(); await b.mouse.up(); await wait(300);
-check("…trying to build there says how to take the seat (not 'buy')", (await toast(b)).includes("press U") && !(await b.isVisible("#view-unlock")), await toast(b));
+check("…trying to build there says when it can (not 'buy')", (await toast(b)).includes("when it's free") && !(await b.isVisible("#view-unlock")), await toast(b));
 await b.keyboard.press("KeyO"); await wait(1500);
 const addPanel = await b.evaluate(() => ({ shown: !document.getElementById("view-unlock").hidden, title: document.getElementById("unlock-title").textContent, buy: document.getElementById("unlock-buy").textContent, about: document.getElementById("unlock-add").textContent, perks: getComputedStyle(document.getElementById("unlock-perks")).display, label: document.getElementById("seats-label").textContent }));
 check("O ('Add a seat') opens the panel set to adding: 'Add 1 seat · $7', and what the key has now", addPanel.shown && addPanel.title === "Add seats to your key" && addPanel.buy === "Add 1 seat · $7" && addPanel.about.includes("1 seat") && addPanel.perks === "none" && addPanel.label === "Seats to add", JSON.stringify(addPanel));
@@ -137,14 +137,14 @@ await b.click("#seats-more"); await b.click("#seats-more");
 check("…its + counts up: 'Add 3 seats · $21'", (await b.textContent("#unlock-buy")) === "Add 3 seats · $21" && (await b.textContent("#seats-count")) === "3");
 await b.click("#unlock-later"); await wait(600);
 await b.keyboard.press("KeyU"); await wait(1200);
-check("U ('Use it here') takes the seat: the second builds, the first visits", (await builder(b)) && !(await builder(a)));
-check("…the first is told its seat was taken, with 'Use it here'", (await a.textContent("#visit-bar")).includes("seat was taken") && (await a.textContent("#visit-buy")).includes("Use it here"), await a.textContent("#visit-bar"));
-await b.context().close();
+check("U takes nobody's seat: the first keeps building, the second still waits", !(await builder(b)) && (await builder(a)));
+await a.goto(new URL("/terms", base).toString());
 {
-  let back = false;
-  for (let i = 0; i < 40 && !back; i++) { await wait(500); back = await builder(a); }
-  check("when the other device leaves, the seat is free and the first builds again by itself", back);
+  let on = false;
+  for (let i = 0; i < 50 && !on; i++) { await wait(500); on = await builder(b); }
+  check("when the first device stops, the seat is free and the waiting one builds by itself", on);
 }
+await b.context().close();
 
 // ── Email me a link ─────────────────────────────────────────────────────
 const c = await device("C");
@@ -160,12 +160,10 @@ const asked = await email(/Here's your link to SnapFort/);
 const askedLink = asked?.match(/https?:\/\/[^\s"<]+\/#key=[A-Z0-9-]+/)?.[0];
 check("…the email arrives with the unlock button", sentEmails().length > sentBefore && askedLink?.endsWith(`#key=${key}`), askedLink);
 await go(c, inWorld(askedLink));
-check("…and tapping it there gives that device the key; with its one seat in use, it waits", (await saved(c)) === key && !(await builder(c)) && (await builder(a)));
+check("…and tapping it there gives that device the key, and it builds (the seat is free)", (await saved(c)) === key && (await builder(c)));
 // (The link only changed what is after the #, so the settings are still open.)
 if (await c.isVisible("#settings-back")) await c.click("#settings-back");
 await play(c);
-await c.keyboard.press("KeyU"); await wait(1200);
-check("…'Use it here' there takes the seat (the one that had it goes back to visiting)", (await builder(c)) && !(await builder(a)));
 await c.evaluate(() => document.exitPointerLock()); await wait(1300);
 
 // ── On a phone ──────────────────────────────────────────────────────────
@@ -178,10 +176,8 @@ await c.evaluate(() => document.exitPointerLock()); await wait(1300);
   await go(ph, moon);
   await ph.tap("#play-free"); await wait(1000);
   check("a phone with the key waits while the computer has its seat", !(await builder(ph)) && (await builder(c)));
-  const bar = await ph.evaluate(() => { const r = document.getElementById("visit-bar").getBoundingClientRect(); return { shown: r.width > 0, fits: r.left >= 0 && r.right <= innerWidth && r.top >= 0, text: document.getElementById("visit-buy").textContent }; });
-  check("…the phone shows 'Use it here', fitting the smallest screen", bar.shown && bar.fits && bar.text.includes("Use it here"), JSON.stringify(bar));
-  await ph.tap("#visit-buy"); await wait(1200);
-  check("…one tap on 'Use it here' and the phone builds; the computer visits", (await builder(ph)) && !(await builder(c)));
+  const bar = await ph.evaluate(() => { const r = document.getElementById("visit-bar").getBoundingClientRect(); return { shown: r.width > 0, fits: r.left >= 0 && r.right <= innerWidth && r.top >= 0, what: document.getElementById("visit-bar").textContent, button: document.getElementById("visit-buy").checkVisibility() }; });
+  check("…the phone says why, fitting the smallest screen, with no way to push the computer off", bar.shown && bar.fits && bar.what.includes("in use on another device") && !bar.button, JSON.stringify(bar));
   await ph.tap("#t-settings"); await wait(700);
   const inside = () => { const o = document.getElementById("overlay"); const box = document.getElementById("full-game").getBoundingClientRect(); const ok = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.left >= box.left && r.right <= box.right + 1; }; return { fits: o.scrollHeight <= o.clientHeight + 1, switch: ok(document.getElementById("store-other-key")), copy: ok(document.getElementById("store-copy")), replace: ok(document.querySelector("#store-lost-link .store-replace")) }; };
   const own = await ph.evaluate(inside);
@@ -229,11 +225,10 @@ check("an email link with the old key says it no longer works", !(await builder(
   await go(e, moon); await play(e); await wait(800);
   await go(d, `${moon}&testpay`); await play(d); await wait(800);
   check("sharing a one-seat key: the friend plays, so this device visits", (await builder(e)) && !(await builder(d)), await d.textContent("#visit-bar"));
-  await d.keyboard.press("KeyU"); await wait(1200);
   // (Esc: out of play, the mouse free again, the settings showing.)
   await d.evaluate(() => document.exitPointerLock()); await wait(1300);
   await more(d);
-  check("Settings on a device with a key: its seats, 'Add seats', 'Switch key' and 'Buy my own · $7' under the key", (await builder(d)) && (await d.textContent("#store-seats")) === "1 seat" && (await d.isVisible("#store-owned .store-add-seats")) && (await d.isVisible("#store-own-buy")) && (await d.isVisible("#store-other-key")), await d.textContent("#store-owned"));
+  check("Settings on a device with a key: its seats, 'Add seats', 'Switch key' and 'Buy my own · $7' under the key", (await d.textContent("#store-seats")) === "1 seat" && (await d.isVisible("#store-owned .store-add-seats")) && (await d.isVisible("#store-own-buy")) && (await d.isVisible("#store-other-key")), await d.textContent("#store-owned"));
   await more(d); await d.click("#store-other-key");
   await d.fill("#store-key-input", own.toLowerCase());
   await d.click("#store-enter button[type=submit]"); await wait(1200);
@@ -270,22 +265,22 @@ check("an email link with the old key says it no longer works", !(await builder(
   await k1.click("#settings-back").catch(() => {});
   const k3 = await open("kid 3");
   await wait(800);
-  check("a third device waits: 'All 2 seats on your key are in use'", !(await builder(k3)) && (await k3.textContent("#visit-bar")).includes("All 2 seats on your key are in use") && (await builder(k1)) && (await builder(k2)), await k3.textContent("#visit-bar"));
+  check("a third device waits: 'All 2 players on your key are playing'", !(await builder(k3)) && (await k3.textContent("#visit-bar")).includes("All 2 players on your key are playing") && (await builder(k1)) && (await builder(k2)), await k3.textContent("#visit-bar"));
   await k3.reload(); await k3.waitForSelector("body.ready", { timeout: 60000 }); await wait(1500);
   check("…still waiting after a reload", !(await builder(k3)));
   await k2.reload(); await k2.waitForSelector("body.ready", { timeout: 60000 }); await wait(1500);
   check("a seated device that reloads keeps its seat (the waiting one does not slip in)", (await builder(k2)) && (await builder(k1)) && !(await builder(k3)));
   await play(k3);
   await k3.keyboard.press("KeyU"); await wait(1200);
-  check("'Use it here' takes the seat of whoever has played longest (the first device), nobody else's", (await builder(k3)) && !(await builder(k1)) && (await builder(k2)));
+  check("nobody is sent off to make room: the third still waits, the two still build", !(await builder(k3)) && (await builder(k1)) && (await builder(k2)));
   // One more seat, bought for the key afterwards.
   const again = await pay({ seats: 1, key: family }, "someone-else@example.com");
   const added = await email(new RegExp(`Your key now has 3 seats[\\s\\S]*${family}`));
   check("adding a seat afterwards: the same key, now with 3 seats, and an email saying so", again === family && (await api("/api/key", { key: family })).seats === 3 && !!added && added.includes(`#key=${family}`), added?.slice(0, 160));
   {
     let back = false;
-    for (let i = 0; i < 40 && !back; i++) { await wait(500); back = await builder(k1); }
-    check("…the device that was waiting gets the new seat by itself: all three build", back && (await builder(k2)) && (await builder(k3)));
+    for (let i = 0; i < 40 && !back; i++) { await wait(500); back = await builder(k3); }
+    check("…the device that was waiting gets the new seat by itself: all three build", back && (await builder(k1)) && (await builder(k2)));
   }
   check("seats cannot be added to a key that is not paid for, nor more than 10 at once", !!(await api("/api/buy", { path: "/moon", testpay: true, seats: 1, key: "SNAP-2222-2222-2222" })).error && !!(await api("/api/buy", { path: "/moon", testpay: true, seats: 11 })).error && !!(await api("/api/buy", { path: "/moon", testpay: true, seats: 0 })).error);
   // Replacing the key keeps its seats, and sends everyone playing with it back to visiting.
@@ -316,14 +311,14 @@ check("Earth: everyone builds, key or not", await builder(a));
   await go(m3, earth); await play(m3);
   check("a third device with the key on Earth builds all the same, told it plays free", (await builder(m3)) && (await waiting(m3)) === "full" && (await toast(m3)).includes("in use on another device: you are playing free here") && !(await m3.isVisible("#visit-bar")), await toast(m3));
   await m2.keyboard.press("KeyU"); await wait(1200);
-  check("'Use it here' on the Moon takes the seat from Earth: the Moon builds, Earth plays on, free", (await builder(m2)) && (await builder(m1)) && (await waiting(m1)) === "elsewhere" && (await toast(m1)).includes("seat was taken by another device: you are playing free here"), await toast(m1));
+  check("the Moon cannot take the seat from Earth: the Moon still visits, Earth keeps its seat", !(await builder(m2)) && (await waiting(m1)) === null);
 
   // ── Remove from this device ───────────────────────────────────────────
   await m2.evaluate(() => document.exitPointerLock()); await wait(1300);
   await more(m2);
   check("Settings on a device with a key has 'Remove from this device'", await m2.isVisible("#store-remove-open"));
   await more(m2); await m2.click("#store-remove-open"); await wait(300);
-  check("…it asks first, and nothing has changed yet", (await m2.isVisible("#store-remove-yes")) && (await saved(m2)) === one && (await builder(m2)), await m2.textContent("#store-remove"));
+  check("…it asks first, and nothing has changed yet", (await m2.isVisible("#store-remove-yes")) && (await saved(m2)) === one, await m2.textContent("#store-remove"));
   await m2.click("#store-remove-cancel"); await wait(200);
   check("…✕ leaves the key where it is", !(await m2.isVisible("#store-remove-yes")) && (await saved(m2)) === one && (await cookieKey(m2)) === one);
   await more(m2); await m2.click("#store-remove-open"); await m2.click("#store-remove-yes"); await wait(1200);
@@ -331,10 +326,11 @@ check("Earth: everyone builds, key or not", await builder(a));
   check("…in the private world it is back to visiting at once, with nothing to buy and no 'Use it here'", !(await builder(m2)) && (await waiting(m2)) === null && (await sf(m2, () => !document.getElementById("visit-buy").checkVisibility() && !document.getElementById("visit-own").checkVisibility())), await m2.textContent("#visit-bar"));
   check("…the key itself still works", (await api("/api/key", { key: one })).valid === true);
   {
-    let seated = 0;
-    for (let i = 0; i < 44 && !seated; i++) { await wait(500); seated = [await waiting(m1), await waiting(m3)].filter((w) => w === null).length; }
-    await wait(1000);
-    check("…its seat is free: one of the two on Earth gets it by itself, the other still plays free", [await waiting(m1), await waiting(m3)].filter((w) => w === null).length === 1, `${await waiting(m1)} · ${await waiting(m3)}`);
+    // The one on Earth with the seat stops: the other there gets it by itself.
+    await m1.goto(new URL("/terms", base).toString());
+    let seated = false;
+    for (let i = 0; i < 50 && !seated; i++) { await wait(500); seated = (await waiting(m3)) === null; }
+    check("when the seated one on Earth stops, the other there gets its seat by itself", seated, `${await waiting(m3)}`);
   }
   await go(m2, moon);
   check("…and after a reload the device still has no key", (await saved(m2)) === null && !(await cookieKey(m2)) && !(await builder(m2)));

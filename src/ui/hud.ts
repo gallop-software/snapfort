@@ -242,6 +242,13 @@ export class Hud {
     );
   }
 
+  /** Under the name: why a new one was not taken (null: nothing to say). */
+  nameNote(text: string | null): void {
+    const note = el("name-note");
+    note.textContent = text ?? "";
+    note.hidden = !text;
+  }
+
   private changeIdentity(): void {
     const input = el<HTMLInputElement>("player-name");
     const name = input.value.trim();

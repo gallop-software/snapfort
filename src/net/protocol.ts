@@ -59,6 +59,18 @@ export interface WirePlayer {
 /** Where a builder is: [id, x, y, z, yaw, flags]. Positions in centimetres, yaw in milliradians. Flags: 1 = on the ground, 2 = thrown (tumbling), 4 = flying under their own control (a world's rockets, say). */
 export type WireMove = [string, number, number, number, number, number];
 
+/** A seat of a key (one player): its hidden id, and the username and colour that go with it. */
+export interface WireSeat {
+  id: string;
+  name: string;
+  color: string;
+}
+
+/** A seat id as the server makes them (see Ledger.giveSeats), or null. */
+export function cleanSeatId(value: unknown): string | null {
+  return typeof value === "string" && /^[0-9a-f]{20}$/.test(value) ? value : null;
+}
+
 /** A point in metres. */
 export type WireVec = [number, number, number];
 
@@ -100,14 +112,15 @@ export type ClientMessage =
       tab?: string;
       /** This browser, the same every visit (see moderation.ts). Never passed on: the server shows others a public id made from it. */
       device?: string;
+      /** The seat of the key this device played on last, or picked in "Who's playing?" (taken only if nobody is on it). */
+      seat?: string;
     }
   /**
-   * A key bought or typed in while here: asks again whether building is open.
-   * `take`: with every seat of the key in use, take the seat of whoever has
-   * played longest ("Use it here"). No key (null): it was removed from this
-   * device, so its seat is free.
+   * A key bought or typed in while here: asks again whether building is open
+   * (on a free seat: nobody is ever sent off one). No key (null): it was
+   * removed from this device, so its seat is free.
    */
-  | { t: "key"; key: string | null; take?: boolean }
+  | { t: "key"; key: string | null; seat?: string }
   | { t: "act"; seq: number; ops: WireOp[] }
   /** [x, y, z, yaw, flags], encoded like WireMove without the id. */
   | { t: "move"; m: [number, number, number, number, number] }
@@ -152,6 +165,8 @@ export type ServerMessage =
       /** No seat because every seat of your key is in use (a paid world: visiting; a free one: playing free); and how many seats it has. */
       full?: boolean;
       seats?: number;
+      /** The seat of the key they play on: its username and colour are theirs (not what the device sent). */
+      seat?: WireSeat;
     }
   /** Trebuchet `id` now has builder `by` on it (null: nobody). */
   | { t: "crew"; id: string; by: string | null }
@@ -178,7 +193,9 @@ export type ServerMessage =
   /** A board or fire request was turned down ("locked": building here needs the Full Game). */
   | { t: "denied"; reason: "busy" | "far" | "near" | "range" | "reload" | "gone" | "locked" }
   /** Whether you may build here (the answer to a "key" message; or "elsewhere": your seat went to another device). With a reason, you have no seat on your key, building or not. */
-  | { t: "access"; builder: boolean; reason?: SeatReason; seats?: number }
+  | { t: "access"; builder: boolean; reason?: SeatReason; seats?: number; seat?: WireSeat }
+  /** A username asked for (see the "name" message) was not theirs to take: someone has it ("taken"), or nothing usable was left of it ("bad"). With `name`: it is theirs now. */
+  | { t: "named"; name?: string; error?: "taken" | "bad" }
   /** A world's own message, from its server half to its page half: the shared code only carries it. */
   | { t: "w"; d: unknown }
   /** A newer version of SnapFort is live: this page should restart (it can watch, not move or build, until it does). */

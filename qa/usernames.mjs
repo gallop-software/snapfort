@@ -7,8 +7,9 @@
  * someone has is refused, and a name given up is free at once; a device waiting
  * gets on when a player stops; switching to a free player in a world; and the
  * home page shows and renames the key's player. Worlds belong to players:
- * three each, kept through a rename; everyone on the owner's key builds in
- * them, only the one who made it owns it, and another key visits. Guests'
+ * three each, kept through a rename; only the one who made it builds in them
+ * (another player on the same key visits until let in, like anyone) and owns
+ * it, and another key visits. Guests'
  * names are unique too: one someone has (a guest online, or a player of a key)
  * is refused, and they cannot play until they type another.
  * Dev server running, ADMIN_SECRET in .dev.vars: npm run qa:usernames
@@ -151,11 +152,17 @@ const strangerKey = (await admin(`/admin/grant?email=names3-${run}@snapfort.io`)
 const stranger = await device(`Stranger ${run}`, `/w/${w1.id}`, true, null, strangerKey);
 await Promise.all([play(ownerPage), play(sisterPage), play(stranger)]);
 check("the one who made it builds in it, as themselves", await until(async () => { const m = await me(ownerPage); return m.builder === true && m.name === RENAMED; }), JSON.stringify(await me(ownerPage)));
-check("the other player on the same key builds there too (families build together)", await until(async () => (await me(sisterPage)).builder === true), JSON.stringify(await me(sisterPage)));
+check("the other player on the same key only visits: a world is its player's, not its key's", await until(async () => (await me(sisterPage)).builder === false), JSON.stringify(await me(sisterPage)));
 check("a player on another key visits", await until(async () => (await me(stranger)).builder === false));
 const pause = async (page) => { await page.evaluate(() => document.exitPointerLock()); await page.keyboard.press("Escape"); await until(() => page.isVisible("#resume")); };
 await pause(ownerPage); await pause(sisterPage);
 check("only the one who made it has Your world (rename, let in, delete)", await until(() => ownerPage.evaluate(() => !document.getElementById("paused-mine").hidden)) && (await sisterPage.evaluate(() => document.getElementById("paused-mine").hidden)));
+const sisterName = (await seatsOf(key)).find((s) => s.id === s1)?.name;
+await ownerPage.evaluate(() => document.getElementById("paused-players").click());
+const sisterRow = ownerPage.locator(".player", { hasText: sisterName });
+check("the owner can let the other player on their key build, like anyone", await until(async () => (await sisterRow.locator("[data-act=let]").count()) === 1), sisterName);
+await sisterRow.locator("[data-act=let]").evaluate((b) => b.click());
+check("…and then they build there", await until(async () => (await me(sisterPage)).builder === true), JSON.stringify(await me(sisterPage)));
 for (const p of [ownerPage, sisterPage, stranger]) await p.context().close();
 
 const moved = await admin("/admin/migrate-seats");

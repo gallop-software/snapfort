@@ -814,7 +814,7 @@ The two wind farms are gone. To the west, a spaceport: slim towers with lit deck
 
 ## Usernames, stage 2: worlds belong to players (user, 2026-12-05: "Private environments should be tied to username… it should be 3 world per username now, not per key")
 - A private world belongs to the player who made it: its seat id (Atlas `places.seat`), kept when they rename. Each player has 3 of their own (MOST_PLACES), and the 10 a day is counted per player too. `owner` stays the key, for bans and replacing a key.
-- Everyone on the owner's key builds there: families build together. Only the player who made it has Your world (rename, let in, delete), and only they see the list of who builds there.
+- Only the player who made it builds (and removes) there, with whoever they let in; other players on the same key visit until let in, like anyone (user, 2026-12-05: "it should be guarded by usernames, not keys"; this replaced "families build together"). Only the player who made it has Your world (rename, let in, delete), and only they see the list of who builds there.
 - A friend is let in as a player (their seat), and the owner's list shows their name as it is now. Support's `/admin/place-let` still lets in a whole key.
 - `/api/places`, `/places/new`, `/places/mine` and the picture upload say which player is asking (the device's seat, or the key's first player when it has none yet).
 - Worlds made before this belong to their key until `POST /admin/migrate-seats` (run once after the deploy) gives them to the key's first player.

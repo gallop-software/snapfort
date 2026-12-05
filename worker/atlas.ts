@@ -233,12 +233,12 @@ export class Atlas extends DurableObject<Env> {
 
   /**
    * Its owner lets a paid player build in a world: that player (`seat`), or
-   * with no seat a whole key (support). Players on the owner's own key build
-   * there already.
+   * with no seat a whole key (support). Other players on the owner's own key
+   * are let in like anyone else: a world is its player's, not its key's.
    */
   async letIn(id: string, owner: Who, key: string, seat: string, name: string): Promise<boolean> {
     const row = this.owned(id, owner);
-    if (!row || key === row.owner) return false;
+    if (!row || ownedBy(row, { key, seat })) return false;
     const sql = this.ctx.storage.sql;
     // (The same player again: their name is brought up to date. A whole key is one row; a player of it is another.)
     if (sql.exec("SELECT 1 FROM builders WHERE place = ? AND key = ? AND seat = ?", id, key, seat).toArray().length > 0) {
@@ -263,8 +263,8 @@ export class Atlas extends DurableObject<Env> {
     const sql = this.ctx.storage.sql;
     if (sql.exec("SELECT 1 FROM places WHERE id = ?", id).toArray().length === 0) return false;
     sql.exec("UPDATE places SET owner = ?, seat = ? WHERE id = ?", key, seat, id);
-    // (Its new owner's key needs no letting in.)
-    sql.exec("DELETE FROM builders WHERE place = ? AND key = ?", id, key);
+    // (Its new owner needs no letting in.)
+    sql.exec("DELETE FROM builders WHERE place = ? AND key = ? AND seat = ?", id, key, seat);
     await this.tell(id);
     return true;
   }
@@ -340,15 +340,15 @@ export class Atlas extends DurableObject<Env> {
   // ── Pictures ───────────────────────────────────────────────────────────
 
   /**
-   * May this player give this world a new picture now: one on its owner's key,
-   * or a builder let in, the world open, and its last picture taken long enough ago (one
+   * May this player give this world a new picture now: its owner, or a
+   * builder let in, the world open, and its last picture taken long enough ago (one
    * every PICTURE_EVERY_MS, whoever takes it; a little early is let through).
    */
   mayPicture(id: string, who: Who): "yes" | "no" | "soon" {
     const sql = this.ctx.storage.sql;
     const row = sql.exec<PlaceRow>("SELECT * FROM places WHERE id = ?", id).toArray()[0];
     if (!row || row.hidden === 1) return "no";
-    if (row.owner !== who.key && sql.exec("SELECT 1 FROM builders WHERE place = ? AND key = ? AND (seat = '' OR seat = ?)", id, who.key, who.seat ?? "").toArray().length === 0) return "no";
+    if (!ownedBy(row, who) && sql.exec("SELECT 1 FROM builders WHERE place = ? AND key = ? AND (seat = '' OR seat = ?)", id, who.key, who.seat ?? "").toArray().length === 0) return "no";
     return Date.now() - row.pic >= PICTURE_EVERY_MS - 60_000 ? "yes" : "soon";
   }
 

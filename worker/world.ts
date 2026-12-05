@@ -469,7 +469,7 @@ export class World extends DurableObject<Env> {
     if (access.key) player.key = access.key;
     if (access.spare) player.spare = access.spare;
     this.takeSeat(player, access.seat);
-    if (this.place && builder && access.key && access.key !== this.placeRecord?.owner) player.letIn = true;
+    if (this.place && builder && access.key && !this.ownsPlace(player)) player.letIn = true;
     if (this.place && player.letIn && player.seat) this.builderName(player);
     ws.serializeAttachment(player);
     this.players.set(ws, player);
@@ -851,14 +851,15 @@ export class World extends DurableObject<Env> {
   }
 
   /**
-   * Whether a player may build in this private world: anyone on its owner's
-   * key (a family builds together), or a player the owner let in (or every
-   * player of a key let in whole).
+   * Whether a player may build (and remove) in this private world: the player
+   * who made it, or one the owner let in (or every player of a key let in
+   * whole, by support). Other players on the owner's key only visit: a world
+   * is a player's, not a key's (user, 2026-12-05).
    */
   private mayBuildHere(key: string | undefined, seat: string | undefined): boolean {
     const record = this.placeRecord;
     if (!key || !record || record.hidden) return false;
-    return key === record.owner || record.builders.some((b) => b.key === key && (!b.seat || b.seat === seat));
+    return this.ownsPlace({ key, seat }) || record.builders.some((b) => b.key === key && (!b.seat || b.seat === seat));
   }
 
   /** Whether this player owns this private world: the one who made it (a world from before players had seats: anyone on its key). */
@@ -883,7 +884,7 @@ export class World extends DurableObject<Env> {
   private placeAccess(player: Attachment | null, access: Access): void {
     access.builder = this.mayBuildHere(access.key, access.seat?.id);
     if (!player) return;
-    if (access.builder && access.key !== this.placeRecord?.owner) player.letIn = true;
+    if (access.builder && !this.ownsPlace({ key: access.key, seat: access.seat?.id })) player.letIn = true;
     else delete player.letIn;
   }
 
@@ -903,17 +904,16 @@ export class World extends DurableObject<Env> {
       owner: true,
       ...(camera ? { camera } : {}),
       builders: record.builders.map((b) => ({ bid: b.bid, name: b.name })),
-      paid: here.filter((p) => p.key && p.key !== record.owner).map((p) => p.id),
+      paid: here.filter((p) => p.key && !this.ownsPlace(p)).map((p) => p.id),
       letIn: here.filter((p) => p.letIn).map((p) => p.id),
     };
   }
 
   /** Who takes this private world's picture: its owner if here, or else the builder let in who came first. */
   private cameraHere(): Attachment | null {
-    const record = this.placeRecord;
-    if (!record) return null;
+    if (!this.placeRecord) return null;
     const here = [...this.players.values()];
-    return here.find((p) => this.ownsPlace(p)) ?? here.find((p) => p.key === record.owner) ?? here.find((p) => p.letIn && p.builder) ?? null;
+    return here.find((p) => this.ownsPlace(p)) ?? here.find((p) => p.letIn && p.builder) ?? null;
   }
 
   /** Tells everyone here about this private world (each as they may hear it). */
@@ -937,7 +937,7 @@ export class World extends DurableObject<Env> {
     for (const [ws, player] of this.players) {
       const was = player.builder === true;
       const now = this.mayBuildHere(player.key, player.seat);
-      if (now && player.key !== record.owner) player.letIn = true;
+      if (now && !this.ownsPlace(player)) player.letIn = true;
       else delete player.letIn;
       if (now === was) continue;
       player.builder = now;
@@ -980,7 +980,7 @@ export class World extends DurableObject<Env> {
     try {
       if (target) {
         if (!target.key || !target.seat) return send(ws, { t: "owned", what: "let", error: `${target.name} needs the Full Game to build.` });
-        if (target.key === record.owner) return send(ws, { t: "owned", what: "let", error: `${target.name} plays on your key: they build here already.` });
+        if (this.ownsPlace(target)) return send(ws, { t: "owned", what: "let", error: "This is your own world." });
         ok = on ? await this.atlas().letIn(this.place, this.who(player), target.key, target.seat, target.name) : await this.atlas().letOut(this.place, this.who(player), { key: target.key, seat: target.seat });
       } else if (!on && typeof bid === "string" && /^[a-z0-9]{10}$/.test(bid)) {
         ok = await this.atlas().letOut(this.place, this.who(player), { bid });

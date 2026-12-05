@@ -258,6 +258,17 @@ export class Atlas extends DurableObject<Env> {
     return row ? this.letIn(id, { key: row.owner, seat: row.seat }, key, "", "Let in by SnapFort") : false;
   }
 
+  /** The site's owner gives a world to another player (their key and seat): it is theirs, counted among their worlds. */
+  async give(id: string, key: string, seat: string): Promise<boolean> {
+    const sql = this.ctx.storage.sql;
+    if (sql.exec("SELECT 1 FROM places WHERE id = ?", id).toArray().length === 0) return false;
+    sql.exec("UPDATE places SET owner = ?, seat = ? WHERE id = ?", key, seat, id);
+    // (Its new owner's key needs no letting in.)
+    sql.exec("DELETE FROM builders WHERE place = ? AND key = ?", id, key);
+    await this.tell(id);
+    return true;
+  }
+
   /** A player's name changed: wherever they were let build, the list says the new one. */
   async builderRenamed(seat: string, name: string): Promise<void> {
     const sql = this.ctx.storage.sql;

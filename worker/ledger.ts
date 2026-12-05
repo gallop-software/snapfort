@@ -355,6 +355,12 @@ export class Ledger extends DurableObject<LedgerEnv> {
     return out;
   }
 
+  /** The player with this username (capitals and spaces aside), for the owner's admin; null when nobody has it. */
+  seatByName(rawName: string): SeatRecord | null {
+    const row = this.ctx.storage.sql.exec<SeatRow>("SELECT * FROM seats WHERE name_key = ?", nameKey(rawName)).toArray()[0];
+    return row ? toSeat(row) : null;
+  }
+
   seat(id: string): SeatRecord | null {
     const row = this.seatRow(id);
     return row ? toSeat(row) : null;

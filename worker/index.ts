@@ -59,6 +59,15 @@ export default {
         // Each with its players: the seats' usernames (and hidden ids, to rename one).
         return Response.json(await Promise.all(keys.map(async (k) => ({ ...k, players: await book.seatsFor(k.key) }))));
       }
+      // Who has a username: GET /admin/seat-find?name=… → their seat (id, key, slot, name, colour), or null.
+      if (url.pathname === "/admin/seat-find") return Response.json(await ledger(env).seatByName(url.searchParams.get("name") ?? ""));
+      // Gives a private world to a player (support): POST /admin/place-give?id=…&seat=…
+      if (url.pathname === "/admin/place-give") {
+        if (request.method !== "POST") return new Response("Use POST", { status: 405 });
+        const id = cleanPlaceId(url.searchParams.get("id"));
+        const seat = await ledger(env).seat(cleanSeatId(url.searchParams.get("seat")) ?? "");
+        return Response.json({ ok: !!id && !!seat && (await atlas(env).give(id, seat.key, seat.id)) });
+      }
       // A username renamed by the owner (a rude one): POST /admin/seat-name?id=…&name=…
       if (url.pathname === "/admin/seat-name") {
         if (request.method !== "POST") return new Response("Use POST", { status: 405 });

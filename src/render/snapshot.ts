@@ -50,6 +50,10 @@ export async function snapshot(scene: Scene, frame: Framing, width: number, heig
   camera.maxZ = main.maxZ;
   camera.setTarget(frame.center);
   camera.inputs.clear();
+  // The fog is measured from the player: pushed back by how far this camera stands, a big build is not lost in the haze.
+  const fog = { start: scene.fogStart, end: scene.fogEnd };
+  scene.fogStart = fog.start + distance;
+  scene.fogEnd = fog.end + distance * 1.5;
   try {
     // The pixels as drawn, made into a JPEG here (Babylon's own encoder starts an engine of its own).
     let jpeg: Promise<Blob | null> = Promise.resolve(null);
@@ -62,6 +66,8 @@ export async function snapshot(scene: Scene, frame: Framing, width: number, heig
     return null;
   } finally {
     camera.dispose();
+    scene.fogStart = fog.start;
+    scene.fogEnd = fog.end;
     // (Making a camera may have made it the scene's: the player's view stays the player's.)
     scene.activeCamera = main;
   }

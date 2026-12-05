@@ -4,13 +4,13 @@
  * reports A (the report reaches the owner with what A said), and the owner
  * bans A's device (A is let go at once and cannot join again), then lifts it.
  * Names the chat filter would mask are not taken. Start the Gallop dev server
- * first, then: npm run qa:moderation  (or: npm run qa:moderation -- "http://localhost:5173/").
+ * first, then: npm run qa:moderation  (or: npm run qa:moderation -- "http://localhost:5173/earth").
  */
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 
 const world = `mod-${Date.now().toString(36)}`;
-const site = new URL(process.argv[2] ?? process.env.QA_BASE ?? "http://localhost:5173/");
+const site = new URL(process.argv[2] ?? process.env.QA_BASE ?? "http://localhost:5173/earth");
 const base = new URL(site);
 base.searchParams.set("world", world);
 // The admin secret of the dev server (never printed).

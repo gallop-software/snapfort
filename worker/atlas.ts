@@ -1,0 +1,369 @@
+import { DurableObject } from "cloudflare:workers";
+import { cleanPlaceAbout, cleanPlaceName, MOST_PLACES, PICTURE_EVERY_MS, picturePath, placeRoom, RENAME_EVERY_MS, type PlaceCard, type PlaceKind } from "../src/net/places";
+import type { Env } from "./world";
+
+/** A private world as the Atlas keeps it. */
+export interface PlaceRecord {
+  id: string;
+  kind: PlaceKind;
+  name: string;
+  /** What its owner says about it ("" for nothing). */
+  about: string;
+  /** The key that made it: its owner. */
+  owner: string;
+  /** Who else may build there: their keys (never shown to anyone), and names. */
+  builders: { bid: string; key: string; name: string }[];
+  /** Taken off the list and closed: its owner was banned. */
+  hidden: boolean;
+}
+
+/** A public world, as the list needs it. */
+export interface PublicWorld {
+  id: string;
+  name: string;
+  room: string;
+}
+
+interface PlaceRow extends Record<string, SqlStorageValue> {
+  id: string;
+  kind: string;
+  name: string;
+  owner: string;
+  created: number;
+  renamed: number;
+  about: string;
+  pic: number;
+  hidden: number;
+  last: number;
+}
+
+/** A room's count is believed this long after it last said it (a world says it at least every half minute while anyone is there). */
+const FRESH_MS = 3 * 60_000;
+/** Most worlds a key can make in a day (deleted ones count). */
+const MADE_PER_DAY = 10;
+/** Most builders an owner can let in to one world. */
+const MOST_BUILDERS = 50;
+
+/**
+ * Every private world there is, who owns each and who else may build in it,
+ * and how many are in every world now (public ones too), so the list of
+ * worlds can put the busiest first. One instance for the whole site.
+ *
+ * It holds only the small facts: each world's build is in its own World
+ * object. When something about a world changes here (its name, who may build,
+ * closed), that world is told at once and tells whoever is in it.
+ *
+ * Bans: a world's owner is a key, but a ban is made on a device. So every
+ * device a key is used on is noted here (`seen`): banning a device closes
+ * every world of every key it used, and lifting the ban opens them again.
+ */
+export class Atlas extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    const sql = ctx.storage.sql;
+    sql.exec(`CREATE TABLE IF NOT EXISTS places (id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, owner TEXT NOT NULL, created INTEGER NOT NULL, renamed INTEGER NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, last INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS places_owner ON places (owner);
+      CREATE INDEX IF NOT EXISTS places_last ON places (hidden, last);
+      CREATE TABLE IF NOT EXISTS made (key TEXT NOT NULL, at INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS made_key ON made (key, at);
+      CREATE TABLE IF NOT EXISTS builders (place TEXT NOT NULL, bid TEXT NOT NULL, key TEXT NOT NULL, name TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (place, key));
+      CREATE TABLE IF NOT EXISTS present (room TEXT PRIMARY KEY, players INTEGER NOT NULL, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS seen (uid TEXT NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (uid, key));
+      CREATE INDEX IF NOT EXISTS seen_key ON seen (key);
+      CREATE TABLE IF NOT EXISTS banned (key TEXT PRIMARY KEY, uid TEXT NOT NULL, at INTEGER NOT NULL);`);
+    // (Worlds made before they had descriptions.)
+    const columns = sql.exec<{ name: string }>("PRAGMA table_info(places)").toArray().map((c) => c.name);
+    if (!columns.includes("about")) sql.exec("ALTER TABLE places ADD COLUMN about TEXT NOT NULL DEFAULT ''");
+    // (And before they had pictures: when the last was taken, 0 for none.)
+    if (!columns.includes("pic")) sql.exec("ALTER TABLE places ADD COLUMN pic INTEGER NOT NULL DEFAULT 0");
+  }
+
+  // ── How many are where ─────────────────────────────────────────────────
+
+  /** A room says how many are in it now. */
+  present(room: string, players: number): void {
+    const now = Date.now();
+    const sql = this.ctx.storage.sql;
+    if (players > 0) sql.exec("INSERT OR REPLACE INTO present (room, players, at) VALUES (?, ?, ?)", room, players, now);
+    else sql.exec("DELETE FROM present WHERE room = ?", room);
+    if (room.startsWith("place-")) sql.exec("UPDATE places SET last = ? WHERE id = ?", now, room.slice("place-".length));
+  }
+
+  /** How many are in each of these rooms now. */
+  counts(rooms: readonly string[]): number[] {
+    const fresh = this.fresh();
+    return rooms.map((room) => fresh.get(room) ?? 0);
+  }
+
+  /** Every room with anyone in it now (for the owner's admin panel, and to find a banned device wherever it is). */
+  rooms(): string[] {
+    return [...this.fresh().keys()].sort();
+  }
+
+  private fresh(): Map<string, number> {
+    const since = Date.now() - FRESH_MS;
+    return new Map(this.ctx.storage.sql.exec<{ room: string; players: number }>("SELECT room, players FROM present WHERE at >= ?", since).toArray().map((r) => [r.room, r.players]));
+  }
+
+  // ── The list of worlds ─────────────────────────────────────────────────
+
+  /**
+   * One page of every world there is, the busiest first; with nobody in
+   * them, the public worlds first, then private ones last visited most
+   * recently. `key`: worlds made with it are marked as yours, and come first
+   * among equals.
+   */
+  list(publics: readonly PublicWorld[], offset: number, limit: number, key: string | null): { places: PlaceCard[]; more: boolean } {
+    const fresh = this.fresh();
+    const count = (room: string) => fresh.get(room) ?? 0;
+    const want = Math.max(0, offset) + Math.max(1, limit);
+    // Every private world with anyone in it now is in the page or before it, by count; then the rest, by when last visited.
+    const busy = [...fresh.keys()].filter((r) => r.startsWith("place-")).map((r) => r.slice("place-".length));
+    const rows = new Map<string, PlaceRow>();
+    const sql = this.ctx.storage.sql;
+    for (let i = 0; i < busy.length; i += 90) {
+      const some = busy.slice(i, i + 90);
+      for (const row of sql.exec<PlaceRow>(`SELECT * FROM places WHERE hidden = 0 AND id IN (${some.map(() => "?").join(",")})`, ...some)) rows.set(row.id, row);
+    }
+    for (const row of sql.exec<PlaceRow>("SELECT * FROM places WHERE hidden = 0 ORDER BY last DESC LIMIT ?", want + 1)) rows.set(row.id, row);
+    const all: (PlaceCard & { at: number; rank: number })[] = [
+      ...publics.map((w, i) => ({ id: w.id, kind: w.id, name: w.name, players: count(w.room), at: Infinity, rank: -publics.length + i })),
+      ...[...rows.values()].map((r) => ({
+        id: r.id,
+        kind: r.kind,
+        name: r.name,
+        players: count(placeRoom(r.id)),
+        private: true,
+        ...(r.about ? { about: r.about } : {}),
+        ...(r.pic ? { pic: r.pic } : {}),
+        ...(key && r.owner === key ? { mine: true } : {}),
+        at: r.last,
+        rank: key && r.owner === key ? -publics.length - 1 : 0,
+      })),
+    ];
+    all.sort((a, b) => b.players - a.players || a.rank - b.rank || b.at - a.at);
+    const total = publics.length + (sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM places WHERE hidden = 0").one().n);
+    const page = all.slice(offset, want).map(({ at: _at, rank: _rank, ...card }) => card);
+    return { places: page, more: want < total };
+  }
+
+  /** The worlds made with a key. */
+  mine(key: string): PlaceCard[] {
+    const fresh = this.fresh();
+    return this.ctx.storage.sql
+      .exec<PlaceRow>("SELECT * FROM places WHERE owner = ? ORDER BY created", key)
+      .toArray()
+      .map((r) => ({ id: r.id, kind: r.kind, name: r.name, players: fresh.get(placeRoom(r.id)) ?? 0, private: true, mine: true, ...(r.about ? { about: r.about } : {}), ...(r.pic ? { pic: r.pic } : {}) }));
+  }
+
+  // ── Making and changing a world ────────────────────────────────────────
+
+  /** A new private world, made with a paid key (the Worker has checked it is paid). */
+  create(key: string, kind: PlaceKind, rawName: unknown): { id: string } | { error: string } {
+    const clean = cleanPlaceName(rawName);
+    if ("error" in clean) return clean;
+    const sql = this.ctx.storage.sql;
+    if (sql.exec("SELECT 1 FROM banned WHERE key = ?", key).toArray().length > 0) return { error: "This key cannot make worlds." };
+    const have = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM places WHERE owner = ?", key).one().n;
+    if (have >= MOST_PLACES) return { error: `You have ${MOST_PLACES} worlds already. Delete one to make another.` };
+    // (Deleting and making again, over and over, would fill everyone's list.)
+    const day = Date.now() - 24 * 3600_000;
+    sql.exec("DELETE FROM made WHERE at < ?", day);
+    if (sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM made WHERE key = ?", key).one().n >= MADE_PER_DAY) return { error: "You have made a lot of worlds today. Try again tomorrow." };
+    let id = "";
+    do id = `${kind}-${randomId(8)}`;
+    while (sql.exec("SELECT 1 FROM places WHERE id = ?", id).toArray().length > 0);
+    const now = Date.now();
+    sql.exec("INSERT INTO places (id, kind, name, owner, created, renamed, hidden, last) VALUES (?, ?, ?, ?, ?, 0, 0, ?)", id, kind, clean.name, key, now, now);
+    sql.exec("INSERT INTO made (key, at) VALUES (?, ?)", key, now);
+    return { id };
+  }
+
+  /** A private world, as its World object needs it; null when there is no such world. */
+  place(id: string): PlaceRecord | null {
+    const sql = this.ctx.storage.sql;
+    const row = sql.exec<PlaceRow>("SELECT * FROM places WHERE id = ?", id).toArray()[0];
+    if (!row) return null;
+    const builders = sql.exec<{ bid: string; key: string; name: string }>("SELECT bid, key, name FROM builders WHERE place = ? ORDER BY at", id).toArray().map((b) => ({ bid: b.bid, key: b.key, name: b.name }));
+    return { id: row.id, kind: row.kind as PlaceKind, name: row.name, about: row.about ?? "", owner: row.owner, builders, hidden: row.hidden === 1 };
+  }
+
+  /** Its owner renames a world, and (`rawAbout` given) says what it is. A change waits a minute after the last one. */
+  async rename(id: string, owner: string, rawName: unknown, rawAbout?: unknown): Promise<{ name: string; about: string } | { error: string }> {
+    const row = this.owned(id, owner);
+    if (!row) return { error: "Only the owner can rename this world." };
+    const clean = cleanPlaceName(rawName);
+    if ("error" in clean) return clean;
+    const said = rawAbout === undefined ? { about: row.about ?? "" } : cleanPlaceAbout(rawAbout);
+    if ("error" in said) return said;
+    if (clean.name === row.name && said.about === (row.about ?? "")) return { ...clean, ...said };
+    const now = Date.now();
+    if (now - row.renamed < RENAME_EVERY_MS) return { error: "Wait a minute before changing it again." };
+    this.ctx.storage.sql.exec("UPDATE places SET name = ?, about = ?, renamed = ? WHERE id = ?", clean.name, said.about, now, id);
+    await this.tell(id);
+    return { ...clean, ...said };
+  }
+
+  /** The site's owner sets a world's name (one that got past the filter but should not have). */
+  async setName(id: string, name: string): Promise<boolean> {
+    const clean = cleanPlaceName(name);
+    if ("error" in clean || this.ctx.storage.sql.exec("SELECT 1 FROM places WHERE id = ?", id).toArray().length === 0) return false;
+    this.ctx.storage.sql.exec("UPDATE places SET name = ? WHERE id = ?", clean.name, id);
+    await this.tell(id);
+    return true;
+  }
+
+  /** Its owner lets a paid player (their key) build in a world. */
+  async letIn(id: string, owner: string, key: string, name: string): Promise<boolean> {
+    if (!this.owned(id, owner) || key === owner) return false;
+    const sql = this.ctx.storage.sql;
+    if (sql.exec("SELECT 1 FROM builders WHERE place = ? AND key = ?", id, key).toArray().length > 0) return true;
+    if (sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM builders WHERE place = ?", id).one().n >= MOST_BUILDERS) return false;
+    sql.exec("INSERT INTO builders (place, bid, key, name, at) VALUES (?, ?, ?, ?, ?)", id, randomId(10), key, name.slice(0, 40), Date.now());
+    await this.tell(id);
+    return true;
+  }
+
+  /** The site's owner lets a key build in a world (support). */
+  async adminLetIn(id: string, key: string): Promise<boolean> {
+    const row = this.ctx.storage.sql.exec<PlaceRow>("SELECT * FROM places WHERE id = ?", id).toArray()[0];
+    return row ? this.letIn(id, row.owner, key, "Let in by SnapFort") : false;
+  }
+
+  /**
+   * A key was replaced (it leaked): the new one owns what the old one owned,
+   * may build wherever the old one could, and is closed with it if it was.
+   */
+  async rekey(old: string, key: string): Promise<void> {
+    const sql = this.ctx.storage.sql;
+    const touched = new Set([
+      ...sql.exec<{ id: string }>("SELECT id FROM places WHERE owner = ?", old).toArray().map((r) => r.id),
+      ...sql.exec<{ place: string }>("SELECT place FROM builders WHERE key = ?", old).toArray().map((r) => r.place),
+    ]);
+    sql.exec("UPDATE places SET owner = ? WHERE owner = ?", key, old);
+    sql.exec("UPDATE OR IGNORE builders SET key = ? WHERE key = ?", key, old);
+    sql.exec("DELETE FROM builders WHERE key = ?", old);
+    sql.exec("UPDATE OR IGNORE seen SET key = ? WHERE key = ?", key, old);
+    sql.exec("INSERT OR IGNORE INTO banned (key, uid, at) SELECT ?, uid, at FROM banned WHERE key = ?", key, old);
+    await Promise.all([...touched].map((id) => this.tell(id)));
+  }
+
+  /** Its owner stops someone building in a world: by their key (they are there), or by `bid` (from the list). */
+  async letOut(id: string, owner: string, who: { key?: string; bid?: string }): Promise<boolean> {
+    if (!this.owned(id, owner)) return false;
+    const sql = this.ctx.storage.sql;
+    if (who.key) sql.exec("DELETE FROM builders WHERE place = ? AND key = ?", id, who.key);
+    else if (who.bid) sql.exec("DELETE FROM builders WHERE place = ? AND bid = ?", id, who.bid);
+    else return false;
+    await this.tell(id);
+    return true;
+  }
+
+  /** Its owner deletes a world: it is gone from the list, and whoever is in it is sent home. */
+  async remove(id: string, owner: string): Promise<boolean> {
+    if (!this.owned(id, owner)) return false;
+    const sql = this.ctx.storage.sql;
+    sql.exec("DELETE FROM places WHERE id = ?", id);
+    sql.exec("DELETE FROM builders WHERE place = ?", id);
+    sql.exec("DELETE FROM present WHERE room = ?", placeRoom(id));
+    await this.env.MEDIA?.delete(picturePath(id)).catch(() => {});
+    await this.world(id).placeGone(true).catch(() => {});
+    return true;
+  }
+
+  // ── Pictures ───────────────────────────────────────────────────────────
+
+  /**
+   * May this key give this world a new picture now: its owner's or a builder's
+   * let in, the world open, and its last picture taken long enough ago (one
+   * every PICTURE_EVERY_MS, whoever takes it; a little early is let through).
+   */
+  mayPicture(id: string, key: string): "yes" | "no" | "soon" {
+    const sql = this.ctx.storage.sql;
+    const row = sql.exec<PlaceRow>("SELECT * FROM places WHERE id = ?", id).toArray()[0];
+    if (!row || row.hidden === 1) return "no";
+    if (row.owner !== key && sql.exec("SELECT 1 FROM builders WHERE place = ? AND key = ?", id, key).toArray().length === 0) return "no";
+    return Date.now() - row.pic >= PICTURE_EVERY_MS - 60_000 ? "yes" : "soon";
+  }
+
+  /** A new picture of this world is in the bucket. */
+  pictured(id: string): number {
+    const now = Date.now();
+    this.ctx.storage.sql.exec("UPDATE places SET pic = ? WHERE id = ?", now, id);
+    return now;
+  }
+
+  /** The site's owner takes a world's picture down (back to the plain one of what it is made from). */
+  async unpicture(id: string): Promise<void> {
+    this.ctx.storage.sql.exec("UPDATE places SET pic = 0 WHERE id = ?", id);
+    await this.env.MEDIA?.delete(picturePath(id)).catch(() => {});
+  }
+
+  private owned(id: string, owner: string): PlaceRow | null {
+    const row = this.ctx.storage.sql.exec<PlaceRow>("SELECT * FROM places WHERE id = ?", id).toArray()[0];
+    return row && row.owner === owner && row.hidden === 0 ? row : null;
+  }
+
+  // ── Bans ───────────────────────────────────────────────────────────────
+
+  /** A key was used on a device (its public id). */
+  saw(uid: string, key: string): void {
+    this.ctx.storage.sql.exec("INSERT OR REPLACE INTO seen (uid, key, at) VALUES (?, ?, ?)", uid, key, Date.now());
+  }
+
+  /** A device was banned: every world of every key it used is closed and taken off the list. Returns their ids. */
+  async banned(uid: string): Promise<string[]> {
+    const sql = this.ctx.storage.sql;
+    const now = Date.now();
+    const keys = sql.exec<{ key: string }>("SELECT key FROM seen WHERE uid = ?", uid).toArray().map((r) => r.key);
+    const ids: string[] = [];
+    for (const key of keys) {
+      sql.exec("INSERT OR IGNORE INTO banned (key, uid, at) VALUES (?, ?, ?)", key, uid, now);
+      for (const row of sql.exec<{ id: string }>("SELECT id FROM places WHERE owner = ? AND hidden = 0", key).toArray()) ids.push(row.id);
+    }
+    for (const id of ids) sql.exec("UPDATE places SET hidden = 1 WHERE id = ?", id);
+    await Promise.all(ids.map((id) => this.world(id).placeGone(false).catch(() => {})));
+    return ids;
+  }
+
+  /** A ban was lifted: the worlds it closed are open again. Returns their ids. */
+  async unbanned(uid: string): Promise<string[]> {
+    const sql = this.ctx.storage.sql;
+    const keys = sql.exec<{ key: string }>("SELECT key FROM banned WHERE uid = ?", uid).toArray().map((r) => r.key);
+    sql.exec("DELETE FROM banned WHERE uid = ?", uid);
+    const ids: string[] = [];
+    for (const key of keys) {
+      // (Still closed when another banned device used the same key.)
+      if (sql.exec("SELECT 1 FROM banned WHERE key = ?", key).toArray().length > 0) continue;
+      for (const row of sql.exec<{ id: string }>("SELECT id FROM places WHERE owner = ? AND hidden = 1", key).toArray()) ids.push(row.id);
+    }
+    for (const id of ids) sql.exec("UPDATE places SET hidden = 0 WHERE id = ?", id);
+    await Promise.all(ids.map((id) => this.tell(id)));
+    return ids;
+  }
+
+  /** For the owner's admin panel: every private world, newest first, with its owner's key. */
+  all(limit: number): (PlaceCard & { owner: string; hidden: boolean; created: number })[] {
+    const fresh = this.fresh();
+    return this.ctx.storage.sql
+      .exec<PlaceRow>("SELECT * FROM places ORDER BY created DESC LIMIT ?", Math.min(1000, Math.max(1, limit)))
+      .toArray()
+      .map((r) => ({ id: r.id, kind: r.kind, name: r.name, players: fresh.get(placeRoom(r.id)) ?? 0, private: true, owner: r.owner, hidden: r.hidden === 1, created: r.created }));
+  }
+
+  // ── Telling a world ────────────────────────────────────────────────────
+
+  private world(id: string) {
+    return this.env.WORLD.get(this.env.WORLD.idFromName(placeRoom(id)));
+  }
+
+  /** A world's facts changed: it hears them now (and tells whoever is there). */
+  private async tell(id: string): Promise<void> {
+    const record = this.place(id);
+    if (record) await this.world(id).placeChanged(record).catch(() => {});
+  }
+}
+
+function randomId(length: number): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(length)), (b) => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
+}

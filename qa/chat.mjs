@@ -1,13 +1,13 @@
 /**
  * Chat QA on a computer: builders near each other and one far away, all in a
  * fresh world, talking with real keys and mouse. Start the Gallop dev server
- * first, then: npm run qa:chat  (or: npm run qa:chat -- "http://localhost:5173/").
+ * first, then: npm run qa:chat  (or: npm run qa:chat -- "http://localhost:5173/earth").
  */
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
 
 const world = `chat-${Date.now().toString(36)}`;
-const base = new URL(process.argv[2] ?? (process.env.QA_BASE ?? (process.env.QA_BASE ?? "http://localhost:5173")) + "/");
+const base = new URL(process.argv[2] ?? (process.env.QA_BASE ?? (process.env.QA_BASE ?? "http://localhost:5173")) + "/earth");
 base.searchParams.set("world", world);
 mkdirSync("qa/shots", { recursive: true });
 

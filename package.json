@@ -53,7 +53,10 @@
     "qa:smoke": "node qa/smoke.mjs",
     "qa:app": "node qa/app.mjs",
     "qa:firefox": "node qa/firefox.mjs",
-    "qa:solid": "node qa/solid.mjs"
+    "qa:solid": "node qa/solid.mjs",
+    "qa:places": "node qa/places.mjs",
+    "qa:pictures": "node qa/pictures.mjs",
+    "qa:starship-place": "node qa/starship-place.mjs"
   },
   "dependencies": {
     "@babylonjs/core": "^9.37.1",

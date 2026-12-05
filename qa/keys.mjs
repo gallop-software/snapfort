@@ -15,7 +15,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 
-const base = new URL(process.argv[2] ?? (process.env.QA_BASE ?? (process.env.QA_BASE ?? "http://localhost:5173")) + "/");
+const base = new URL(process.argv[2] ?? (process.env.QA_BASE ?? (process.env.QA_BASE ?? "http://localhost:5173")) + "/earth");
 const world = `keys-${Date.now().toString(36)}`;
 const buyer = `qa-keys-${Date.now().toString(36)}@example.com`;
 const vars = Object.fromEntries(readFileSync(".dev.vars", "utf8").split("\n").filter(Boolean).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
@@ -54,8 +54,11 @@ async function emailAfter(n, match) {
   }
   return null;
 }
-/** A link from an email, pointed at this run's test world. */
-const inWorld = (link) => link.replace(/^(https?:\/\/[^/]+\/(?:moon)?)/, `$1?world=${world}`);
+/**
+ * A link from an email, pointed at this run's private world (where a seat on a
+ * key is what lets you build: everyone builds in the public worlds).
+ */
+const inWorld = (link) => `${moon}#${link.slice(link.indexOf("#") + 1)}`;
 
 /** Pays for a checkout through Stripe's webhook, by `buyer`; returns the key it was for. */
 async function pay(order, by = buyer) {
@@ -68,7 +71,15 @@ async function pay(order, by = buyer) {
   return session.client_reference_id;
 }
 /** A key with so many seats, paid for. */
-const paidKey = (seats = 1, by = buyer) => pay({ seats }, by);
+/** A paid key, let build in this run's private world (made with the first key). */
+const admin = (path) => fetch(new URL(path, base), { method: "POST", headers: { "x-admin-secret": vars.ADMIN_SECRET.replace(/^"|"$/g, "") } }).then((r) => r.json());
+let placeId = null;
+async function paidKey(seats = 1, by = buyer) {
+  const k = await pay({ seats }, by);
+  if (!placeId) placeId = (await api("/api/places/new", { key: k, kind: "moon", name: `Keys ${world}` })).id;
+  else await admin(`/admin/place-let?id=${placeId}&key=${encodeURIComponent(k)}`);
+  return k;
+}
 
 /** A device: its own browser storage and cookies. */
 async function device(label) {
@@ -83,7 +94,8 @@ async function go(page, url) {
   await page.waitForSelector("body.ready", { timeout: 60000 });
   await wait(1500);
 }
-const moon = new URL(`/moon?world=${world}`, base).toString();
+// (Made when the first key is bought: see paidKey.)
+let moon = "";
 const sf = (page, fn, arg) => page.evaluate(fn, arg);
 const builder = (page) => sf(page, () => window.snapfort.builder);
 const saved = (page) => sf(page, () => localStorage.getItem("snapfort.key"));
@@ -93,8 +105,9 @@ const cookieKey = async (page) => (await page.context().cookies()).find((c) => c
 
 // ── Buying: the key email's button ──────────────────────────────────────
 const key = await paidKey();
+moon = new URL(`/w/${placeId}?qa=keys`, base).toString();
 const bought = await email(new RegExp(key));
-const link = bought?.match(/https?:\/\/\S+\/moon#key=[A-Z0-9-]+/)?.[0];
+const link = bought?.match(/https?:\/\/[^\s"<]+\/#key=[A-Z0-9-]+/)?.[0];
 check("the purchase email has an 'Unlock SnapFort on this device' link with the key (after the #)", !!link && bought.includes("Unlock SnapFort on this device") && link.endsWith(`#key=${key}`), link);
 
 const a = await device("A");
@@ -137,14 +150,14 @@ await b.context().close();
 const c = await device("C");
 await go(c, moon);
 check("a new device without the key visits", !(await builder(c)));
-await c.click("#offer-key");
+await c.click("#open-settings"); await c.click("#store-have-key");
 await c.click("#store-lost-open");
 await c.fill("#store-lost-email", buyer.toUpperCase());
 const sentBefore = sentEmails().length;
 await c.click("#store-lost button[type=submit]"); await wait(800);
 check("'Email me a link' says a link is on its way, without showing the key", (await c.textContent("#store-message")).includes("link is on its way") && !(await c.textContent("#store-message")).includes(key));
 const asked = await email(/Here's your link to SnapFort/);
-const askedLink = asked?.match(/https?:\/\/\S+\/moon#key=[A-Z0-9-]+/)?.[0];
+const askedLink = asked?.match(/https?:\/\/[^\s"<]+\/#key=[A-Z0-9-]+/)?.[0];
 check("…the email arrives with the unlock button", sentEmails().length > sentBefore && askedLink?.endsWith(`#key=${key}`), askedLink);
 await go(c, inWorld(askedLink));
 check("…and tapping it there gives that device the key; with its one seat in use, it waits", (await saved(c)) === key && !(await builder(c)) && (await builder(a)));
@@ -194,7 +207,7 @@ check("…it emails a link to the buyer (address shown masked), and changes noth
 const confirm = await email(/Replace your SnapFort key\?/);
 const replaceLink = confirm?.match(/https?:\/\/\S+\/#replace=[0-9a-f]+/)?.[0];
 check("…the email asks first, with a one-time link", !!replaceLink && confirm.includes("ignore this email"), replaceLink);
-await go(c, inWorld(replaceLink).replace("/?world", `/moon?world`));
+await go(c, inWorld(replaceLink));
 const newKey = await saved(c);
 check("tapping it gives this device a new key, and says the old one no longer works", !!newKey && newKey !== key && (await toast(c)).includes("old one no longer works") && (await builder(c)), `${newKey} · ${await toast(c)}`);
 check("…the old key no longer works anywhere; the new one does", (await api("/api/key", { key })).valid === false && (await api("/api/key", { key: newKey })).valid === true);
@@ -239,7 +252,7 @@ check("an email link with the old key says it no longer works", !(await builder(
   // (Its own buyer: "Replace my key" emails an address at most once every two minutes.)
   const family = await paidKey(2, `family-${buyer}`);
   const mail = await email(new RegExp(family));
-  check("a key bought with 2 seats: the email says 2 can play, with the one key", !!mail && mail.includes("2 players at a time") && mail.includes("2 of you can now build"), mail?.slice(0, 200));
+  check("a key bought with 2 seats: the email says 2 can play, with the one key", !!mail && mail.includes("2 players at a time") && mail.includes("2 of you can now play"), mail?.slice(0, 200));
   check("…and the server says it has 2 seats", (await api("/api/key", { key: family })).seats === 2);
   const open = async (label) => {
     const page = await device(label);
@@ -288,7 +301,7 @@ check("an email link with the old key says it no longer works", !(await builder(
 }
 
 // ── Earth: free for everyone, and a seat is a seat there too ───────
-const earth = new URL(`/?world=${world}`, base).toString();
+const earth = new URL(`/earth?world=${world}`, base).toString();
 await go(a, earth);
 check("Earth: everyone builds, key or not", await builder(a));
 {
@@ -315,7 +328,7 @@ check("Earth: everyone builds, key or not", await builder(a));
   check("…✕ leaves the key where it is", !(await m2.isVisible("#store-remove-yes")) && (await saved(m2)) === one && (await cookieKey(m2)) === one);
   await more(m2); await m2.click("#store-remove-open"); await m2.click("#store-remove-yes"); await wait(1200);
   check("Remove: the device has no key (storage and cookie), and Settings offers Unlock again", (await saved(m2)) === null && !(await cookieKey(m2)) && !(await m2.isVisible("#store-owned")) && (await m2.isVisible("#store-have-key")) && (await m2.textContent("#store-message")).includes("Removed from this device"), await m2.textContent("#store-message"));
-  check("…on the Moon it is back to visiting at once, offered the unlock (not 'Use it here')", !(await builder(m2)) && (await waiting(m2)) === null && (await m2.textContent("#visit-buy")).includes("Unlock"), await m2.textContent("#visit-bar"));
+  check("…in the private world it is back to visiting at once, with nothing to buy and no 'Use it here'", !(await builder(m2)) && (await waiting(m2)) === null && (await sf(m2, () => !document.getElementById("visit-buy").checkVisibility() && !document.getElementById("visit-own").checkVisibility())), await m2.textContent("#visit-bar"));
   check("…the key itself still works", (await api("/api/key", { key: one })).valid === true);
   {
     let seated = 0;

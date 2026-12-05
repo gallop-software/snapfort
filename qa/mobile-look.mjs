@@ -82,14 +82,14 @@ const stand = (p, x, y, z, yaw = 0, pitch = 0.1) => p.evaluate(([x, y, z, yaw, p
 
 // ── Earth ───────────────────────────────────────────────────────────
 if (want("menu", "first", "unlock")) {
-  const { p, ctx } = await open("/", { paid: false, tips: true });
+  const { p, ctx } = await open("/earth", { paid: false, tips: true });
   await shot(p, "01-menu-first-visit");
   await play(p);
   await shot(p, "02-first-play-tip");
   await ctx.close();
 }
 if (want("menu", "build", "edit", "treb", "settings")) {
-  const { p, ctx } = await open("/");
+  const { p, ctx } = await open("/earth");
   await shot(p, "03-menu-owner");
   await p.tap("#open-settings").catch(() => {}); await wait(400);
   await shot(p, "04-menu-settings");
@@ -119,7 +119,7 @@ if (want("menu", "build", "edit", "treb", "settings")) {
   await ctx.close();
 }
 if (want("build", "starship")) {
-  const { p, ctx } = await open("/");
+  const { p, ctx } = await open("/earth");
   await play(p);
   await stand(p, 2.5, 0.95, -6, 0, 0.35);
   const n = await p.evaluate(() => [...document.querySelectorAll("#hotbar .slot")].findIndex((s) => /star/i.test(s.textContent)) + 1);

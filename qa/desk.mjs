@@ -44,13 +44,14 @@ const clash = (p) => sf(p, () => {
   });
   return bad;
 });
-const overlayFits = (p) => sf(p, () => { const o = document.getElementById("overlay"), r = document.querySelector(".panel").getBoundingClientRect(); return o.scrollHeight <= o.clientHeight + 1 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; });
+/** A panel fits: whole on the screen; the menu, as long as its worlds are, scrolls with its foot always in sight. */
+const overlayFits = (p) => sf(p, () => { const o = document.getElementById("overlay"), panel = document.querySelector(".panel").getBoundingClientRect(), menu = !document.getElementById("view-menu").hidden, foot = document.getElementById("menu-links").getBoundingClientRect(); const sideways = panel.left >= -0.5 && panel.right <= innerWidth + 0.5 && o.scrollWidth <= o.clientWidth + 1; return sideways && (menu ? panel.top >= -0.5 && foot.top >= -0.5 && foot.bottom <= innerHeight + 0.5 : o.scrollHeight <= o.clientHeight + 1 && panel.top >= 0 && panel.bottom <= innerHeight); });
 
 // ── The menu ─────────────────────────────────────────────────────────────
 {
   const p = await open("/", { paid: false });
-  check("menu: nothing of the game's lies behind it (row, count, chat)", (await visible(p, "hotbar", "online", "chat-chip", "keys-now", "toast")).length === 0, (await visible(p, "hotbar", "online", "chat-chip", "keys-now")).join());
-  check("menu: a lock on the worlds of the Full Game, one line about this world, and Play", (await sf(p, () => [...document.querySelectorAll(".world .badge")].filter((b) => b.getClientRects().length).length)) === 3 && (await p.textContent("#world-line")).length > 10 && (await p.textContent("#play-free")) === "Play");
+  check("home: nothing of a game lies behind it (row, count, chat)", (await visible(p, "hotbar", "online", "chat-chip", "keys-now", "toast")).length === 0, (await visible(p, "hotbar", "online", "chat-chip", "keys-now")).join());
+  check("home: no world locked (all free), New world first, one line about SnapFort, and no Play button", (await sf(p, () => [...document.querySelectorAll(".world:not(.private) .badge")].filter((b) => b.getClientRects().length).length)) === 0 && (await sf(p, () => document.querySelector("#worlds > .world")?.classList.contains("new"))) && (await p.textContent("#world-line")).length > 10 && !(await p.isVisible("#play-free")));
   const own = await p.textContent("#world-line");
   await p.hover('.world[data-env="mars"]');
   const mars = await p.textContent("#world-line");
@@ -66,10 +67,10 @@ const overlayFits = (p) => sf(p, () => { const o = document.getElementById("over
   await p.focus("#player-name"); await p.keyboard.press("Escape"); await wait(100);
   check("…out of the name box first", (await p.isVisible("#view-settings #settings-back")) && (await sf(p, () => document.activeElement.id)) !== "player-name");
   await p.keyboard.press("Escape");
-  await p.keyboard.press("Enter"); await wait(900);
-  check("Enter plays", await sf(p, () => window.snapfort.input.locked && document.body.classList.contains("playing")));
+  await p.click('.world[data-place="earth"]'); await p.waitForSelector("body.ready", { timeout: 60000 }); await wait(900);
+  check("one click on a world plays it", await sf(p, () => window.snapfort.input.locked && document.body.classList.contains("playing")));
   await sf(p, () => document.exitPointerLock()); await wait(600);
-  check("Esc: Keep playing, the worlds and the settings, all in sight", (await p.isVisible("#resume")) && (await p.isVisible("#settings")) && (await p.isVisible("#view-paused .version")) && (await overlayFits(p)));
+  check("Esc: Keep playing, Leave world and the settings, all in sight, and no list of worlds", (await p.isVisible("#resume")) && (await p.isVisible("#leave-world")) && (await p.isVisible("#settings")) && (await p.isVisible("#view-paused .version")) && !(await p.isVisible("#worlds .world")) && (await overlayFits(p)));
   // Players: twenty of them scroll with the whole panel, no box of their own, Back at the very bottom.
   await p.click("#paused-players"); await wait(400);
   await sf(p, () => { document.getElementById("players-list").innerHTML = Array.from({ length: 20 }, (_, i) => `<div class="player"><div class="who"><b>Player ${i}</b></div><div class="acts"><button type="button" class="small ghost">Report</button><button type="button" class="small ghost">Block</button></div></div>`).join(""); });
@@ -82,15 +83,15 @@ const overlayFits = (p) => sf(p, () => { const o = document.getElementById("over
   await p.keyboard.press("Enter"); await wait(700);
   check("…Enter goes back to playing", await sf(p, () => window.snapfort.input.locked));
   await p.context().close();
-  const q = await open("/", { paid: false });
-  await q.click(".world.current"); await wait(900);
-  check("the card of the world you are in plays it, as on phones", await sf(q, () => window.snapfort.input.locked));
+  const q = await open("/earth", { paid: false });
+  await q.click("#world-here"); await wait(900);
+  check("a world opened by its address: its card plays it, as on phones", await sf(q, () => window.snapfort.input.locked));
   await q.context().close();
 }
 
 // ── Building ─────────────────────────────────────────────────────────────
 {
-  const p = await open("/");
+  const p = await open("/earth");
   await p.click("#play-free"); await wait(900);
   await stand(p, 2.5, 0.95, -6); await wait(400);
   check("on open ground with a wall in hand: only Build", JSON.stringify(await keys(p)) === JSON.stringify(["Build:left"]), (await keys(p)).join(" "));
@@ -133,7 +134,7 @@ const overlayFits = (p) => sf(p, () => { const o = document.getElementById("over
   await wait(200);
   check("a key used ten times is known, and goes (Turn); the others stay", !(await keys(p)).some((k) => /Turn/.test(k)) && (await keys(p)).some((k) => /Build/.test(k)), (await keys(p)).join(" "));
   // Company.
-  const q = await open("/");
+  const q = await open("/earth");
   await wait(800);
   check("with company: a person and how many", (await visible(p, "online")).length === 1 && (await p.textContent("#online b")) === "2");
   await q.context().close(); await p.context().close();
@@ -160,10 +161,12 @@ const overlayFits = (p) => sf(p, () => { const o = document.getElementById("over
 
 // ── Visiting, and SnapWars ─────────────────────────────────────────────────
 {
-  const v = await open("/moon", { paid: false }); await v.click("#play-free"); await wait(1200);
-  check("visiting: Unlock in sight, no row to use", (await visible(v, "visit-bar")).length === 1 && (await visible(v, "hotbar", "keys-now")).length === 0);
-  await v.keyboard.press("KeyU"); await wait(600);
-  check("U: the Full Game, its picture beside it, all in sight", (await v.isVisible("#unlock-buy")) && (await overlayFits(v)));
+  const v = await open("/", { paid: false });
+  await v.click(".world.new"); await wait(600);
+  check("New world without the Full Game: the offer, its picture beside it, all in sight", (await v.isVisible("#unlock-buy")) && (await overlayFits(v)));
+  await v.keyboard.press("Escape"); await wait(400);
+  await v.click('.world[data-place="moon"]'); await v.waitForSelector("body.ready", { timeout: 60000 }); await wait(1200);
+  check("on the Moon without a key: the row to build with, no visiting bar", (await visible(v, "visit-bar")).length === 0 && (await visible(v, "hotbar")).length === 1);
   await v.context().close();
   const p = await open("/snapwars"); await p.click("#play-free");
   await p.waitForFunction(() => document.querySelectorAll('#hotbar .slot[data-id^="serve:"]').length >= 7, null, { timeout: 15000 }); await wait(300);
@@ -184,18 +187,20 @@ const overlayFits = (p) => sf(p, () => { const o = document.getElementById("over
 }
 
 {
-  // Unlocking SnapWars there and then, with nobody playing it: let in at once, with no reload.
+  // SnapWars is free: Play goes straight to choosing a colour, with no key.
   const p = await open(`/snapwars`, { paid: false });
-  await p.click("#offer-key"); await wait(300); await p.fill("#store-key-input", await paidKey(base, "/snapwars")); await p.click("#store-enter button[type=submit]");
-  await wait(2500); await p.click("#settings-back"); await wait(300); await p.click("#play-free"); await wait(1500);
-  check("a key typed in on SnapWars's menu: Play then goes straight to choosing a colour", (await p.locator('#hotbar .slot[data-id^="serve:"]').count()) === 7 && (await sf(p, () => window.snapfort.feature.why === "choose" && window.snapfort.input.locked)));
+  await p.click("#play-free"); await wait(1500);
+  check("SnapWars without a key: Play goes straight to choosing a colour", (await p.locator('#hotbar .slot[data-id^="serve:"]').count()) === 7 && (await sf(p, () => window.snapfort.feature.why === "choose" && window.snapfort.input.locked)));
   await p.context().close();
 }
 
 // ── Every size of screen ─────────────────────────────────────────────────
 for (const [name, size] of Object.entries({ "small laptop": { width: 1024, height: 600 }, "MacBook": { width: 1440, height: 789 }, "big monitor": { width: 1920, height: 1000 }, "huge": { width: 2560, height: 1300 }, "a narrow window": { width: 900, height: 700 } })) {
-  const p = await open("/mars?sol=0.3&air=0", { size });
   const bad = [];
+  const h = await open("/", { size });
+  if (!(await overlayFits(h)) || !(await sf(h, () => document.querySelector(".panel").getBoundingClientRect().width >= innerWidth - 20))) bad.push("home");
+  await h.context().close();
+  const p = await open("/mars?sol=0.3&air=0", { size });
   const see = async (what) => { if (!(await overlayFits(p))) bad.push(what); };
   await see("menu");
   await p.click("#open-settings"); await see("settings"); await p.click("#settings-back");
@@ -213,7 +218,7 @@ for (const [name, size] of Object.entries({ "small laptop": { width: 1024, heigh
   await v.click("#play-free"); await wait(900); bad.push(...(await clash(v)));
   await v.keyboard.press("KeyU"); await wait(500); if (!(await overlayFits(v))) bad.push("unlock");
   await v.context().close();
-  const t = await open("/", { size, tips: true, paid: false }); await t.click("#play-free"); await wait(900);
+  const t = await open("/earth", { size, tips: true, paid: false }); await t.click("#play-free"); await wait(900);
   if (!(await t.isVisible("#tip"))) bad.push("no tip"); bad.push(...(await clash(t)).map((c) => `tip: ${c}`));
   await t.context().close();
   check(`${name} (${size.width}×${size.height}): every panel fits whole, nothing covers anything`, bad.length === 0, bad.join(", "));

@@ -26,7 +26,7 @@ export const world: Environment = {
   inside: true,
   path: "/snapwars",
   room: "snapwars",
-  paid: true,
+  paid: false,
   card: {
     blurb: "Be the general: mine, build an army and command it from the ground. Seven colours, one general each, one desert.",
     picture: "https://cdn.snapfort.io/worlds/mojave.jpg",

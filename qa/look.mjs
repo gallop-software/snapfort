@@ -49,7 +49,7 @@ async function open(label, path, key) {
   return { page, errors };
 }
 
-for (const [label, path] of [["earth", "/"], ["moon", "/moon"], ["mars", "/mars"], ["snapwars", "/snapwars"]]) {
+for (const [label, path] of [["earth", "/earth"], ["moon", "/moon"], ["mars", "/mars"], ["snapwars", "/snapwars"]]) {
   console.log(`\n── ${label}`);
   const key = label === "earth" ? null : await paidKey(base, path);
   const { page, errors } = await open(label, path, key);

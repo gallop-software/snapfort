@@ -4,6 +4,7 @@ import type { Piece } from "../game/pieces";
 import type { Identity } from "../identity";
 import type { ChatTo } from "./chat";
 import type { ReportReason } from "./moderation";
+import type { PlaceInfo } from "./places";
 import {
   BUILD_ID,
   decodeOps,
@@ -33,8 +34,8 @@ export interface WelcomeExtras {
   seats: number | undefined;
 }
 
-/** "banned": the owner removed this device; it does not try again. */
-export type NetStatus = "connecting" | "online" | "offline" | "full" | "outdated" | "banned";
+/** "banned": the owner removed this device; it does not try again. "closed": this private world is not there (deleted, or its owner was banned). */
+export type NetStatus = "connecting" | "online" | "offline" | "full" | "outdated" | "banned" | "closed";
 
 export interface NetHandlers {
   status(status: NetStatus): void;
@@ -70,6 +71,10 @@ export interface NetHandlers {
   update(): void;
   /** A message of the world's own, for its page half. */
   world(data: unknown): void;
+  /** About the private world this is (its name; for its owner, who builds and who could). */
+  place(place: PlaceInfo): void;
+  /** What became of the owner's change to their world. */
+  owned(what: "rename" | "let" | "unmake", error?: string): void;
 }
 
 /** How often this builder's position goes out while they move, ms. */
@@ -129,9 +134,9 @@ export class NetClient {
       if (this.ws !== ws) return;
       this.ws = null;
       if (this.stopped) return;
-      if (this.status !== "full" && this.status !== "outdated" && this.status !== "banned") this.setStatus("offline");
-      // A full world is worth trying again later; an outdated page needs a reload; a banned device stays out.
-      if (this.status === "outdated" || this.status === "banned") return;
+      if (this.status !== "full" && this.status !== "outdated" && this.status !== "banned" && this.status !== "closed") this.setStatus("offline");
+      // A full world is worth trying again later; an outdated page needs a reload; a banned device stays out; a closed world is gone.
+      if (this.status === "outdated" || this.status === "banned" || this.status === "closed") return;
       const wait = this.status === "full" ? 15_000 : this.retry;
       this.retry = Math.min(10_000, this.retry * 2);
       setTimeout(() => this.connect(), wait);
@@ -184,6 +189,21 @@ export class NetClient {
   /** Sends a message of the world's own to its server half. */
   sendWorld(data: unknown): void {
     this.raw({ t: "w", d: data });
+  }
+
+  /** The owner of this private world: lets a player build or stops them (by player id here, or `bid` from the list of builders). */
+  letBuild(who: { id?: string; bid?: string }, on: boolean): void {
+    this.raw({ t: "let", ...(who.id ? { who: who.id } : {}), ...(who.bid ? { bid: who.bid } : {}), on });
+  }
+
+  /** The owner renames this private world. */
+  renamePlace(name: string, about?: string): void {
+    this.raw({ t: "rename", name, ...(about === undefined ? {} : { about }) });
+  }
+
+  /** The owner deletes this private world. */
+  unmakePlace(): void {
+    this.raw({ t: "unmake" });
   }
 
   sendMove(x: number, y: number, z: number, yaw: number, onGround: boolean, now: number, tumbling = false, flying = false): void {
@@ -311,9 +331,14 @@ export class NetClient {
         return h.update();
       case "w":
         return h.world(msg.d);
+      case "place":
+        return h.place(msg.place);
+      case "owned":
+        return h.owned(msg.what, msg.error);
       case "error":
         if (msg.reason === "full") this.setStatus("full");
         else if (msg.reason === "banned") this.setStatus("banned");
+        else if (msg.reason === "closed") this.setStatus("closed");
         // The server is on an older protocol than this page: it is about to be updated (a deploy
         // takes a minute to reach every world). Keep trying instead of asking for a restart.
         else if (msg.reason === "version" && (msg.v ?? 0) < PROTOCOL_VERSION) this.retry = 3_000;
@@ -370,10 +395,11 @@ export function deviceId(): string {
   return visitDevice;
 }
 
-/** The shared world's address on the game's server. */
-export function worldUrl(env: string): string {
+/** The shared world's address on the game's server (`place`: a private world's id). */
+export function worldUrl(env: string, place: string | null = null): string {
   const params = new URLSearchParams();
   params.set("env", env);
+  if (place) params.set("place", place);
   // A local dev server can open a separate world with ?world=<name> (the server ignores it elsewhere).
   const world = new URLSearchParams(location.search).get("world");
   if (world) params.set("world", world);

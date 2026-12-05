@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { watchMenu } from "./_steady.mjs";
 import { chromium, devices } from "playwright-core";
 
-const dev = new URL(process.argv[2] ?? "http://localhost:5173/");
+const dev = new URL(process.argv[2] ?? "http://localhost:5173/earth");
 const dist = "dist/client";
 const build = JSON.parse(readFileSync(join(dist, "app.json"), "utf8")).build;
 const OLD = "20200101000000";
@@ -146,7 +146,7 @@ async function install(label, shipped, options = {}) {
     ws.onClose(() => server.close());
   });
   app.serve = (v, change) => { app.live = v; app.manifest = v && manifestOf(v, change); };
-  app.open = async (path = "/") => { await page.goto(`https://localhost${path}`); };
+  app.open = async (path = "/earth") => { await page.goto(`https://localhost${path}`); };
   app.ready = () => page.waitForFunction(() => document.body.classList.contains("ready") && !document.getElementById("play-free").disabled, null, { timeout: 30000 });
   app.joined = () => page.waitForFunction(() => document.getElementById("net").hidden && !document.getElementById("online").hidden, null, { timeout: 20000 }).then(() => true, () => false);
   return app;
@@ -263,7 +263,7 @@ const owns = (app, key) => app.page.waitForFunction((key) => document.body.class
 const key = await grant();
 const f = await install("link-cold", stay, { link: `https://snapfort.io/moon#key=${key}` });
 f.serve(stay);
-await f.open("/");
+await f.open("/earth");
 await f.ready();
 check("opened by the email's link, the app unlocks", await owns(f, key));
 await f.open("/moon");
@@ -274,7 +274,7 @@ await f.page.context().close();
 
 const g = await install("link-update", version(OLD), { link: `https://snapfort.io/moon#key=${key}` });
 g.serve(stay);
-await g.open("/");
+await g.open("/earth");
 for (let i = 0; i < 60 && g.switched === 0; i++) await wait(250);
 await wait(300);
 await g.ready();

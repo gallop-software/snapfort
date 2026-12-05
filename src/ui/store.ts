@@ -1,5 +1,5 @@
 import { saidName } from "../game/environments";
-import { worldAtPath } from "../worlds";
+import { DEFAULT_WORLD, worldWithPath } from "../worlds";
 import { cleanKey } from "../net/keys";
 import { APP_LINK_EVENT, APP_LINK_KEY, isAppleTouch, openInApp } from "../net/appLinks";
 import { inApp, site } from "../net/site";
@@ -30,6 +30,12 @@ const seatsText = (n: number) => (n === 1 ? "1 seat" : `${n} seats`);
  * bought, together or added later. Drives the Full Game row in the settings,
  * the count of players on the unlock panel and the thank-you note after buying.
  */
+/** The one store on the page: the home page makes it, and the world it opens goes on with it (its buttons are listened to once). */
+let theOne: Store | null = null;
+export function theStore(): Store {
+  return (theOne ??= new Store());
+}
+
 export class Store {
   key: string | null = localStorage.getItem(KEY);
   /** The key is paid for (checked with the server). */
@@ -128,7 +134,13 @@ export class Store {
   }
 
   /** Learns what the server sells, checks a saved key, and finishes a purchase coming back from Stripe. */
-  async init(): Promise<void> {
+  /** Asks the server once (the home page and then the world it opens share this store). */
+  init(): Promise<void> {
+    return (this.started ??= this.start());
+  }
+  private started: Promise<void> | null = null;
+
+  private async start(): Promise<void> {
     // The app shows no prices, not even those written in the page, however long the server takes to answer.
     if (inApp) this.render();
     try {
@@ -450,14 +462,14 @@ export class Store {
     for (const button of document.querySelectorAll(".store-add-seats.phone-owned")) button.textContent = has ? `${has} · Add seats` : "Add seats";
     document.body.classList.toggle("owned", owned);
     // In a paid world, its offer on the menu; and the buttons that buy: ready, or not open yet.
-    const here = worldAtPath(location.pathname);
-    document.getElementById("paid-offer")!.hidden = owned || !here.paid;
+    const here = worldWithPath(location.pathname);
+    document.getElementById("paid-offer")!.hidden = owned || !here?.paid;
     const label = sells ? null : NOT_FOR_SALE;
     const adding = this.adding && this.owned;
     const n = this.pick;
     const cost = `$${EACH * n}`;
     const unlock = adding ? `Add ${seatsText(n)} · ${cost}` : n === 1 ? `Unlock · ${cost}` : `Unlock for ${n} players · ${cost}`;
-    const offer = n === 1 ? `Unlock ${saidName(here)} · ${cost}` : `Unlock ${saidName(here)} for ${n} players · ${cost}`;
+    const offer = n === 1 ? `Unlock ${saidName(here ?? DEFAULT_WORLD)} · ${cost}` : `Unlock ${saidName(here ?? DEFAULT_WORLD)} for ${n} players · ${cost}`;
     for (const [id, text] of [["offer-buy", offer], ["unlock-buy", unlock]] as const) {
       const button = document.getElementById(id) as HTMLButtonElement;
       button.disabled = !sells;

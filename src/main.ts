@@ -1,5 +1,6 @@
 import { startGame } from "./game";
-import { worldAtPath } from "./worlds";
+import { worldPageAt } from "./worlds";
+import { leaveHome, startHome } from "./home";
 import { loadPage } from "./worlds/load";
 import { paintWorlds } from "./ui/worlds";
 import { paintVersion } from "./ui/version";
@@ -43,21 +44,57 @@ async function bootApp(): Promise<boolean> {
 }
 
 async function boot(): Promise<void> {
-  // The address says which world this is; anything unknown is the first one.
-  const env = worldAtPath(location.pathname);
-  // The menu's world cards and everything else on the page that names worlds, pieces or
-  // materials, straight away. On a dev server the links keep the test world (?world=).
+  // The address says what this is: the home page (/), or a world (/moon; a private one, /w/<id>).
+  const at = worldPageAt(location.pathname);
+  const testWorld = new URLSearchParams(location.search).get("world");
+  // The world cards and everything else on the page that names worlds, pieces or materials,
+  // straight away. On a dev server the links keep the test world (?world=).
   // (Before the app's own start, which waits for its storage and for the site.)
-  paintWorlds(env, new URLSearchParams(location.search).get("world"));
+  paintWorlds(at?.env ?? null, testWorld, at?.place ?? null);
   paintVersion();
   waitForMargins();
   if (inApp && (await bootApp())) return;
   const canvas = document.getElementById("game") as HTMLCanvasElement;
+  if (!at) {
+    // Nothing loaded until a world is chosen. Its drawing starts warming up meanwhile.
+    const engine = createEngine(canvas);
+    engine.catch(() => {});
+    return startHome((href) => void openWorld(href, canvas, engine, testWorld));
+  }
   const { engine, api } = await createEngine(canvas);
   // Its own drawing code, fetched only now and only for this world.
-  const page = await loadPage(env.id);
-  await startGame(canvas, engine, api, env, page);
+  const page = await loadPage(at.env.id);
+  await startGame(canvas, engine, api, at.env, page, at.place);
 }
+
+/**
+ * A world chosen on the home page, opened on it: its address in the bar, "Loading" while it comes, and
+ * then straight into playing. Called during the tap that chose it, so the mouse is captured now.
+ */
+async function openWorld(href: string, canvas: HTMLCanvasElement, engine: ReturnType<typeof createEngine>, testWorld: string | null): Promise<void> {
+  const url = new URL(href, location.href);
+  const at = worldPageAt(url.pathname);
+  if (!at) return location.assign(href);
+  if (!document.body.classList.contains("touch")) {
+    void canvas.requestPointerLock?.()?.catch?.(() => {});
+  }
+  leaveHome();
+  history.pushState(null, "", url.pathname + url.search);
+  shownPath = url.pathname;
+  document.getElementById("loading-name")!.textContent = `Loading ${at.place ? "" : at.env.name}`.trim();
+  document.documentElement.classList.add("arriving");
+  scrollTo(0, 0);
+  paintWorlds(at.env, testWorld, at.place);
+  const [{ engine: made, api }, page] = await Promise.all([engine, loadPage(at.env.id)]);
+  await startGame(canvas, made, api, at.env, page, at.place, true);
+}
+
+// Back from a world opened on the home page (the browser's Back), or Forward to it again: that page,
+// fresh. (Only when the path changes: a link's #key=… or #replace=… changes the address too.)
+let shownPath = location.pathname;
+addEventListener("popstate", () => {
+  if (location.pathname !== shownPath) location.reload();
+});
 
 boot().catch((error: unknown) => {
   console.error(error);

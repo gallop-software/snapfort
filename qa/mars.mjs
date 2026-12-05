@@ -119,7 +119,7 @@ await live.close();
 
 // ── Owners build; visitors watch ─────────────────────────────────────────
 const v = await open("visitor", "/mars?sol=0.2&testpay");
-const m = await open("earth", "/");
+const m = await open("earth", "/earth");
 check("with the Full Game you build on Mars; without, you visit", (await sf(b, () => window.snapfort.builder)) && !(await sf(v, () => window.snapfort.builder)));
 await wait(600);
 check("a visitor sees what owners built", (await ids(v)) === (await ids(b)));

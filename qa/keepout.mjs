@@ -149,7 +149,7 @@ async function rocket(page, label, tx, tz) {
 }
 
 // ── Earth: the trebuchet, and the rocket ────────────────────────────
-const m = await open("earth", "/");
+const m = await open("earth", "/earth");
 await engine(m, "Trebuchet", [10, 10]);
 await rocket(m, "Rocket (Earth)", -20, -20);
 

@@ -18,7 +18,9 @@ export const world: Environment = {
   name: "Moon",
   path: "/moon",
   room: "moon",
-  paid: true,
+  paid: false,
+  // Anyone with the Full Game can make a private one.
+  ownable: true,
   card: {
     blurb: "Low gravity, space suits and rovers. Get hit and you are thrown into space.",
     picture: "https://cdn.snapfort.io/worlds/moon.jpg",

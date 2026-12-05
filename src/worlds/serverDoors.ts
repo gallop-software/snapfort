@@ -123,6 +123,13 @@ export interface Room {
   load(name: string): unknown;
   /** The other worlds there are: somewhere to send things, or people. */
   worlds(): { id: string; name: string; said?: string }[];
+  /**
+   * Whether a ship from here can be sent to `id`: one of `worlds()`, or a
+   * private world (see src/net/places.ts) of a kind that can be owned, other
+   * than this one. (Whether that private world is really there is found out
+   * when `toWorld` sends to it.)
+   */
+  canGo(id: string): boolean;
   // The doors below are always there in a real room. They are optional in the type only so
   // that the stand-in rooms older worlds' tests are written with need not have them.
   /** A builder's name and colour as they gave them, or null (no such builder). */

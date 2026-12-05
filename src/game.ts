@@ -42,12 +42,18 @@ import { inApp, site } from "./net/site";
 import { flooding, PIN_AIM_RANGE, PIN_RANGE, type ChatTo } from "./net/chat";
 import { ChatView } from "./ui/chat";
 import { Blocks, PlayersView } from "./ui/players";
-import { PRICE, Store } from "./ui/store";
+import { PRICE, theStore } from "./ui/store";
 import { Tips } from "./ui/tips";
 import { halfCellsOf, pieceLabel, saidName, saidPlace, type Environment } from "./game/environments";
 import type { PageGame, WorldFeature, WorldPage } from "./worlds/pageDoors";
 import { WORLDS } from "./worlds";
-import { askBuilders, reachOf } from "./ui/worlds";
+import { askBuilders, destinations, paintDashboard, reachOf, setPlaceName, setPlacePicture } from "./ui/worlds";
+import { frameBuild, snapshot } from "./render/snapshot";
+import { MinePanel } from "./ui/placeUi";
+import { NOTE_KEY } from "./home";
+import { cleanPlaceId, PICTURE_EVERY_MS, PICTURE_HEIGHT, PICTURE_WIDTH, placePath, type PlaceInfo } from "./net/places";
+/** A private world's first picture: this long after its camera arrives, so the world is drawn and settled. */
+const FIRST_PICTURE_MS = 15_000;
 import { SyncedState } from "./net/sync";
 import { loadSettings, saveSettings } from "./settings";
 import { CameraRig, SCOPE_ZOOMS } from "./render/cameraRig";
@@ -130,7 +136,14 @@ interface EditSession {
  * Runs the game in one world: `env` is its rules and names, `page` everything
  * it draws and plays itself. Nothing in here knows which world that is.
  */
-export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngine, api: GraphicsApi, env: Environment, page: WorldPage): Promise<void> {
+/**
+ * Starts a world on this page. `entered`: it was chosen on the home page, on this page, a moment ago: it starts
+ * playing as soon as it is ready (with the mouse the home page already captured on that click). Opened any other
+ * way (its address, a reload), a card with its name and Play comes first: the browser wants one tap for the mouse and sound.
+ */
+export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngine, api: GraphicsApi, env: Environment, page: WorldPage, place: string | null = null, entered = false): Promise<void> {
+  /** Where this is, for coming back to it (a restart, a trip): the private world's id, or the world's. */
+  const hereId = place ?? env.id;
   /** This world's siege engine, as it reads in a sentence ("trebuchet"). */
   const engineName = env.siege.name.toLowerCase();
   const scene = new Scene(engine);
@@ -322,10 +335,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       player.avatar.setColor(wornColor ?? identity.color);
     },
     menu() {
-      mode = "menu";
-      siege.reset(false);
-      hud.setSiege(null);
-      hud.show("menu");
+      goHome(null);
     },
   });
 
@@ -396,13 +406,16 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
 
   // ── Who may build here ───────────────────────────────────────────────
   /** May build here: always in a free world; in a paid one, with the Full Game (the server decides on joining). */
-  let builder = !env.paid;
-  /** A visitor tried to build: the unlock panel, with the button to buy (or, owning it, how to take it back). */
+  let builder = !env.paid && !place;
+  /** A visitor tried to build: the unlock panel, with the button to buy (or, owning it, how to take it back). In a private world, who builds is its owner's say. */
   function lockedNote(): void {
     sfx.deny();
     if (waiting) return void hud.toast(`${seatsTaken()}: ${touch ? "tap Use it here" : "press U to use it here"}`, 3500);
+    if (place) return void hud.toast(`Only people the owner lets in can build in ${placeInfo?.name ?? "this world"}`, 3500);
     offerUnlock();
   }
+  /** About this private world, as it last said (null: a public world, or not told yet). */
+  let placeInfo: PlaceInfo | null = null;
   /**
    * Owning the Full Game but without a seat on the key: every seat was in use
    * on coming here ("full"), or this device's seat was taken by another
@@ -435,9 +448,14 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     add.hidden = !waiting || !store.canBuy;
     add.innerHTML = `Add a seat · ${PRICE}<kbd class="desk">O</kbd>`;
     document.getElementById("visit-bar")!.classList.toggle("elsewhere", waiting !== null);
+    button.hidden = false;
     if (waiting) {
       what.innerHTML = `<b>${seatsTaken()}</b>`;
       button.innerHTML = `Use it here<kbd class="desk">U</kbd>`;
+    } else if (place) {
+      // A private world: visiting is all there is, unless its owner lets you in.
+      what.innerHTML = `<b>Visiting ${escapeHtml(placeInfo?.name ?? "a private world")}</b> · its owner chooses who builds`;
+      button.hidden = true;
     } else {
       what.innerHTML = "<b>Just visiting</b>";
       button.innerHTML = inApp ? "Have a key?" : `Unlock · ${PRICE}<kbd class="desk">U</kbd>`;
@@ -449,7 +467,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     builder = on;
     document.body.classList.toggle("visiting", !on);
     const play = document.getElementById("play-free") as HTMLButtonElement;
-    if (!play.disabled) play.textContent = on ? hud.playWord : `Visit ${saidName(env)}`;
+    if (!play.disabled) play.textContent = on ? hud.playWord : place ? "Visit" : `Visit ${saidName(env)}`;
     if (!on) {
       finishEdit(false);
       toolIndex = -1;
@@ -684,7 +702,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
   /** Reloads the page, noting where the builder is, so the new version puts them back there. In the app, the new version is fetched first. */
   async function restart(): Promise<void> {
     const resume: Resume = {
-      env: env.id,
+      env: hereId,
       at: Date.now(),
       playing: mode !== "menu",
       x: player.position.x,
@@ -726,7 +744,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
   setInterval(() => void checkVersion(), 45_000);
   document.addEventListener("visibilitychange", () => void checkVersion());
   /** The panel to show once play has stopped (it stops first: the mouse is released, or on touch the controls hide). */
-  let nextView: "unlock" | "settings" | "paused" | "update" | "players" | null = null;
+  let nextView: "unlock" | "settings" | "paused" | "update" | "players" | "newworld" | "dashboard" | null = null;
   /** Leaving for another world, still playing (see `travel`): the browser lets go of the mouse as this page goes, and that is not Esc. */
   let leaving = false;
   /** Stops playing (if playing) and shows a panel. */
@@ -1249,10 +1267,12 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
   /** This builder's id in the shared world. */
   let myId = "";
   const showOnline = () => hud.setOnline(net.online ? remotes.count + 1 : null);
-  const net = new NetClient(worldUrl(env.id), identity, {
+  const net = new NetClient(worldUrl(env.id, place), identity, {
     status(status) {
       // An old page the server no longer talks to: the same restart, as for any new version.
       if (status === "outdated") showUpdate();
+      // This private world is not there (deleted, or closed with its owner's ban): home, with a word why.
+      if (status === "closed") return goHome();
       hud.setNetStatus(status);
       showOnline();
     },
@@ -1438,8 +1458,28 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     world(data) {
       if (!solo) feature?.message?.(data);
     },
+    place(info) {
+      placeInfo = info;
+      setPlaceName(info.name, info.about);
+      // Chosen to take this world's picture: the first a little after arriving, once it has drawn.
+      if (info.camera && !cameraSince) cameraSince = performance.now();
+      if (!info.camera) cameraSince = 0;
+      document.getElementById("paused-mine")!.hidden = !info.owner;
+      playersView.setOwner(info.owner ? { paid: info.paid ?? [], letIn: info.letIn ?? [] } : null);
+      if (info.owner) minePanel.show(info);
+      paintVisitBar();
+      refreshPlayers();
+    },
+    owned(what, error) {
+      if (what === "rename") minePanel.renamed(error);
+      else if (error) {
+        hud.toast(error, 3500);
+        sfx.deny();
+      }
+    },
     access(on, reason, seats) {
       const before = waiting;
+      const wasBuilder = builder;
       if (seats) store.learnSeats(seats);
       // (Asking again while waiting and still finding no seat changes nothing: they still know why.)
       // In a free world building stays open with no seat: the reason alone says there is none.
@@ -1449,6 +1489,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       // (A message the store just showed, like "you have a new key", is not covered up.)
       const storeSpoke = performance.now() - noticeAt < 4000;
       if (waiting && waiting !== before) on ? playingFree() : hud.toast(seatsTaken(), 4000);
+      else if (place && on !== wasBuilder && !storeSpoke) hud.toast(on ? `You can build in ${placeInfo?.name ?? "this world"} now!` : `The owner stopped your building here`, 3500);
       else if (on && env.paid && !storeSpoke) hud.toast(before ? `Building here again: you have a seat` : `Unlocked: build anywhere ${saidPlace(env)}!`, 3000);
     },
     reported(who, ok) {
@@ -1768,7 +1809,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
   // The material: the last tile on the row.
   if (!page.row?.material) hud.addMaterialTile("T", () => cycleMaterial());
   // The Full Game: a saved key goes with joining; buying or typing one in sends it at once.
-  const store = new Store();
+  const store = theStore();
   store.onOwned = (key) => net.sendKey(key);
   // Removed from this device: the world frees its seat at once (in a paid world, back to visiting).
   store.onRemoved = () => net.dropKey();
@@ -1779,9 +1820,57 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
   };
   document.getElementById("visit-buy")!.addEventListener("click", () => (waiting ? useKeyHere() : offerUnlock()));
   document.getElementById("visit-own")!.addEventListener("click", () => offerUnlock(true));
+  // ── Worlds of your own ─────────────────────────────────────────────────
+  // Your own world: its name, who builds there, and deleting it.
+  const minePanel = new MinePanel();
+  minePanel.onRename = (name, about) => net.renamePlace(name, about);
+  minePanel.onStop = (bid) => net.letBuild({ bid }, false);
+  minePanel.onDelete = () => net.unmakePlace();
+  playersView.onLet = (id, on) => net.letBuild({ id }, on);
+  document.getElementById("paused-mine")!.addEventListener("click", () => {
+    minePanel.reset();
+    hud.show("mine");
+  });
+  document.getElementById("mine-back")!.addEventListener("click", () => hud.show("paused"));
+  // Leaving: the home page, to choose another world.
+  for (const id of ["leave-world", "start-home"]) document.getElementById(id)!.addEventListener("click", (e) => {
+    e.preventDefault();
+    goHome(null);
+  });
+  // The ship's dashboard: Not yet, back in the seat.
+  document.getElementById("dashboard-back")!.addEventListener("click", () => backToBuilding());
+  document.getElementById("mine-players")!.addEventListener("click", () => {
+    playersView.show(remotes.list());
+    hud.playersFromPlay = false;
+    hud.show("players");
+  });
   // "Add seats" in the settings, and "Playing together?" on the menu: the unlock panel, with its count of players.
   store.onAddSeats = () => offerUnlock(true);
   document.getElementById("offer-more")!.addEventListener("click", () => offerUnlock());
+  // ── This private world's picture ───────────────────────────────────────
+  // The one page its World chose (its owner's, or a builder's) takes one a little after arriving and
+  // then every PICTURE_EVERY_MS while here, of whatever is built; the server keeps one per world.
+  let cameraSince = 0;
+  let pictured = 0;
+  let picturing = false;
+  setInterval(() => {
+    if (!place || !cameraSince || picturing || document.hidden || !store.key || state.size === 0) return;
+    const now = performance.now();
+    if (now - cameraSince < FIRST_PICTURE_MS || (pictured && now - pictured < PICTURE_EVERY_MS)) return;
+    const frame = frameBuild(state.all());
+    if (!frame) return;
+    picturing = true;
+    pictured = now;
+    void snapshot(scene, frame, PICTURE_WIDTH, PICTURE_HEIGHT)
+      .then(async (jpeg) => {
+        if (!jpeg) return;
+        const response = await fetch(site("/api/places/picture"), { method: "POST", headers: { "Content-Type": "image/jpeg", "X-Snapfort-Key": store.key!, "X-Snapfort-Place": place }, body: jpeg });
+        const done = (await response.json().catch(() => ({}))) as { pic?: number };
+        if (done.pic) setPlacePicture(done.pic);
+      })
+      .catch(() => {})
+      .finally(() => (picturing = false));
+  }, 5_000);
   // Waiting for a seat: ask again now and then, so building opens by itself when someone stops.
   setInterval(() => {
     if (waiting && store.key && !document.hidden) net.sendKey(store.key);
@@ -1796,6 +1885,12 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
   const tips = new Tips(input.touch);
   const tipStart = player.position.clone();
   net.key = store.key;
+  // Sent home from a private world that is gone: why, under the Play button.
+  const note = sessionStorage.getItem(NOTE_KEY);
+  if (note) {
+    sessionStorage.removeItem(NOTE_KEY);
+    hud.menuNote(note);
+  }
   net.connect();
   void store.init();
   // Leaving the page (another world, a reload, closing the tab): say goodbye at once, so this
@@ -1919,7 +2014,8 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
   });
 
   // Come from another world, still playing (something of that world's own brought them): read once.
-  const arrived = takeTravel(env.id);
+  const arrived = takeTravel(hereId);
+
   feature =
     page.start?.(worldGame = {
       scene,
@@ -1950,16 +2046,36 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       },
       sound: sfx.kit,
       touch: input.touch,
-      worlds: () => WORLDS.filter((w) => w !== env && !w.apart).map((w) => ({ id: w.id, name: w.name, said: saidName(w) })),
+      worlds: () => {
+        // The public worlds always (they are there even before the list comes), then the private ones heard of.
+        const known = destinations();
+        const publics = WORLDS.filter((w) => (w !== env || !!place) && !w.apart).map((w) => ({ id: w.id, name: w.name, said: saidName(w), players: known.find((c) => c.id === w.id && !c.private)?.players ?? 0 }));
+        const privates = known.filter((c) => c.private).map((c) => ({ id: c.id, name: c.name, said: c.name, players: c.players }));
+        return [...publics, ...privates].sort((a, b) => b.players - a.players).map(({ players: _players, ...w }) => w);
+      },
+      chooseWorld: (pick) => {
+        paintDashboard((id) => {
+          // Straight back in the seat (the "click to keep building" note only if the mouse could not be taken back).
+          sfx.unlock();
+          void input.lock().then((locked) => locked || showAway());
+          pick(id);
+        });
+        if (input.locked) {
+          nextView = "dashboard";
+          input.unlock();
+        } else hud.show("dashboard");
+      },
       travel: (worldId, note) => {
-        const to = WORLDS.find((w) => w.id === worldId);
-        if (!to || to === env) return;
-        const trip: Travel = { env: to.id, at: Date.now(), yaw: rig.yaw, pitch: rig.pitch, note };
+        const privateTo = cleanPlaceId(worldId);
+        const to = privateTo ? null : WORLDS.find((w) => w.id === worldId);
+        if (privateTo ? privateTo === place : !to || (to === env && !place)) return;
+        const trip: Travel = { env: worldId, at: Date.now(), yaw: rig.yaw, pitch: rig.pitch, note };
         sessionStorage.setItem(TRAVEL_KEY, JSON.stringify(trip));
         leaving = true;
-        // (A dev server's test world is kept, as on every link between worlds.)
+        // (A dev server's test world is kept, as on every link between public worlds.)
         const test = new URLSearchParams(location.search).get("world");
-        location.assign(test ? `${to.path}?world=${encodeURIComponent(test)}` : to.path);
+        const path = privateTo ? placePath(privateTo) : to!.path;
+        location.assign(test && !privateTo ? `${path}?world=${encodeURIComponent(test)}` : path);
       },
       arrival: () => arrived?.note ?? null,
       chase: (distance) => {
@@ -2008,15 +2124,8 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
           if (was) hud.menuNote(null);
           return;
         }
-        // Playing: back to the menu, where the note says why.
-        if (input.locked) {
-          mode = "menu";
-          nextView = null;
-          input.unlock();
-        } else if (mode !== "menu" && hud.view !== "unlock") {
-          mode = "menu";
-          hud.show("menu");
-        }
+        // Kept out: home, where the note says why (or, still on the card that starts this world, the note there).
+        if (mode !== "menu") return goHome(why.text);
         hud.menuNote(why.text);
       },
       offer: () => lockedNote(),
@@ -2089,7 +2198,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
   hud.showIdentity(identity, COLORS);
   hud.ready(joined);
   // Back from a restart for a new version: in the same place, playing again.
-  const resume = takeResume(env.id);
+  const resume = takeResume(hereId);
   if (resume?.playing) {
     startMode("free");
     player.teleport(resume.x, resume.y, resume.z);
@@ -2111,6 +2220,16 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     else {
       away = true;
       hud.show("away");
+    }
+  } else if (entered && !shutOut) {
+    // Chosen on the home page a moment ago: playing straight away, with the mouse that click captured (or, if it was let go meanwhile, asking again: the click still counts for a few seconds).
+    sfx.unlock();
+    startMode("free");
+    if (!input.adopt()) {
+      // (Let go meanwhile, or never given: the world in view, and a click carries on.)
+      away = !touch;
+      hud.show(touch ? "playing" : "away");
+      void input.lock();
     }
   }
   // Started: the menu is no longer held back (it shows now if the trip or the restart turned out not to count).
@@ -2137,6 +2256,16 @@ interface Resume {
   pitch: number;
 }
 const RESUME_KEY = "snapfort.resume";
+/** A word for the menu of the next page (sent home from a private world that closed). */
+
+/** Leaves this world for the home page (the worlds to choose from), with a note to show there if there is one. */
+function goHome(note: string | null = "That world is closed. Pick another one."): void {
+  if (note) sessionStorage.setItem(NOTE_KEY, note);
+  const test = new URLSearchParams(location.search).get("world");
+  location.assign(test ? `/?world=${encodeURIComponent(test)}` : "/");
+}
+
+const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** Travelling from one world to another while playing (sessionStorage, read once by the world it names). */
 interface Travel {

@@ -33,6 +33,9 @@ function fakeRoom(build = new BuildState(), saved = new Map<string, unknown>()) 
     save: (name, value) => void saved.set(name, JSON.parse(JSON.stringify(value))),
     load: (name) => saved.get(name),
     worlds: () => [{ id: "elsewhere", name: "Elsewhere" }],
+    canGo(id: string) {
+      return this.worlds().some((w) => w.id === id);
+    },
     toWorld: async (to, data) => void toWorld.push({ to, data }),
   };
   room.memory = server.open!(room);

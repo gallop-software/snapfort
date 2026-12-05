@@ -1,7 +1,7 @@
 /**
- * The menu comes up at its own size and stays so: going from world to world on
- * the menu's cards, on phones, a tablet and a computer, with and without the
- * Full Game, on a slow connection. (Reported 2026-11-30: on a phone each world
+ * The home page and each world's card come up at their own size and stay so,
+ * on phones, a tablet and a computer, with and without the Full Game, on a
+ * slow connection. (Reported 2026-11-30: on a phone each world
  * opened on the computer's tall layout, then shrank.)
  * Needs the Gallop dev server with Stripe test keys in .dev.vars. Run: npm run qa:steady
  */
@@ -21,19 +21,17 @@ for (const [name, device] of [["iPhone 13", devices["iPhone 13 landscape"]], ["i
     const p = await ctx.newPage();
     // As slow as a phone on a poor connection: what the menu asks the server comes late.
     await p.route("**/api/**", async (route) => { await new Promise((r) => setTimeout(r, 700)); await route.continue().catch(() => {}); });
-    await p.goto(`${base}/?world=steady-${Date.now().toString(36)}&testpay`);
-    for (const to of ["earth", "moon", "mars", "snapwars", "earth"]) {
-      if (to !== "earth" || (await p.evaluate(() => location.pathname)) !== "/") {
-        await p.waitForSelector("body.ready", { timeout: 30000 });
-        await Promise.all([p.waitForNavigation(), p.evaluate((id) => document.querySelector(`.world[data-env="${id}"]`).click(), to)]);
-      }
+    const world = `steady-${Date.now().toString(36)}`;
+    // The home page, then each world by its address: each comes up at its own size, once.
+    for (const to of ["/", "/earth", "/moon", "/mars", "/snapwars"]) {
+      await p.goto(`${base}${to}?world=${world}&testpay`);
       await p.waitForSelector("body.ready", { timeout: 30000 });
       await p.waitForTimeout(1800);
       const seen = await p.evaluate(() => window.__menu);
       all++;
       const ok = seen.length === 1;
       if (!ok) bad++;
-      console.log(`${ok ? "PASS" : "FAIL"}  ${name}, ${who}, ${to}: the menu is one size from the first frame${ok ? "" : `  — ${seen.map((x) => `${x.at} ms: ${x.s}`).join(" | ")}`}`);
+      console.log(`${ok ? "PASS" : "FAIL"}  ${name}, ${who}, ${to}: ${to === "/" ? "the home page" : "the world's card"} is one size from the first frame${ok ? "" : `  — ${seen.map((x) => `${x.at} ms: ${x.s}`).join(" | ")}`}`);
     }
     await ctx.close();
   }

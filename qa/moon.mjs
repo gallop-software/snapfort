@@ -10,7 +10,7 @@ import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 
-const base = new URL(process.argv[2] ?? (process.env.QA_BASE ?? (process.env.QA_BASE ?? "http://localhost:5173")) + "/");
+const base = new URL(process.argv[2] ?? (process.env.QA_BASE ?? (process.env.QA_BASE ?? "http://localhost:5173")) + "/earth");
 const world = `moon-${Date.now().toString(36)}`;
 const vars = Object.fromEntries(readFileSync(".dev.vars", "utf8").split("\n").filter(Boolean).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--enable-unsafe-webgpu", "--use-angle=metal", "--ignore-gpu-blocklist"] });
@@ -62,7 +62,7 @@ const key = await paidKey();
 check("(a Full Game key for the builder)", /^SNAP-/.test(key ?? ""), key);
 const b = await open("builder", "/moon", key);
 const v = await open("visitor", "/moon?testpay");
-const m = await open("earth", "/");
+const m = await open("earth", "/earth");
 
 // ── The look ─────────────────────────────────────────────────────────────
 const look = (page) => sf(page, () => { const s = window.snapfort.scene; const c = s.clearColor; return { dark: c.r + c.g + c.b < 0.4, earth: !!s.getMeshByName("earth"), clouds: s.getMeshByName("cloud")?.isEnabled() ?? false, ground: s.getMeshByName("ground")?.material?.diffuseTexture?.name }; });
@@ -73,26 +73,13 @@ await sf(b, () => { window.snapfort.rig.pitch = -0.2; }); await frames(b, 4);
 await b.screenshot({ path: "qa/shots/moon.png" });
 
 // ── Owners build; visitors watch ─────────────────────────────────────────
-check("with the Full Game you build on the Moon; without, you visit", (await sf(b, () => window.snapfort.builder)) && !(await sf(v, () => window.snapfort.builder)));
+check("everyone builds on the Moon now, with the Full Game or without", (await sf(b, () => window.snapfort.builder)) && (await sf(v, () => window.snapfort.builder)));
 check("…and on Earth everyone builds", await sf(m, () => window.snapfort.builder));
 await stand(b, 2.5, -10); await stand(v, 12.5, -10); await wait(400);
 const built = await put(b, [["wall", 0, 0, 0, 0], ["wall", 0, 1, 0, 0], ["wall", 1, 0, 0, 0]]);
 await wait(800);
-check("an owner's building appears for the visitor", built === 3 && (await ids(b)) === (await ids(v)) && (await ids(v)).split(",").length === 3);
-await v.mouse.down(); await v.mouse.up(); await frames(v, 2);
-await wait(400);
-check("a visitor clicking to build gets the unlock panel, with a big Unlock · $7 button", (await v.isVisible("#view-unlock")) && (await v.isVisible("#unlock-buy")) && (await v.textContent("#unlock-buy")).includes("$7"));
-await v.click("#unlock-later"); await wait(1300);
-check("…'Keep visiting' goes straight back to the Moon", await sf(v, () => window.snapfort.input.locked));
-check("…and while visiting, a bar with Unlock · $7 stays in sight", await v.isVisible("#visit-buy"));
-await v.keyboard.press("Digit1"); await wait(500);
-check("…a piece key does not pick a piece: it offers the unlock too", (await sf(v, () => document.querySelector("#hotbar .slot.selected"))) === null && (await v.isVisible("#view-unlock")));
-await v.click("#unlock-later"); await wait(1300);
-// Straight to the server, past the page's own check: refused.
-const before = await ids(b);
-await sf(v, () => window.snapfort.history.do({ kind: "place", piece: { type: "wall", x: 4, y: 0, z: 4, rot: 0, id: window.snapfort.nextId(), material: "wood", edit: 0 } }));
-await wait(900);
-check("the server refuses a visitor's piece sent straight to it, and the visitor's page takes it back", (await ids(b)) === before && (await ids(v)) === before);
+check("one builder's building appears for the other", built === 3 && (await ids(b)) === (await ids(v)) && (await ids(v)).split(",").length === 3);
+check("…and there is no visiting bar", !(await v.isVisible("#visit-bar")));
 // Chat is for everyone.
 await stand(v, 12.5, -10, -Math.PI / 2); await wait(300);
 await v.keyboard.press("Enter"); await frames(v, 2);

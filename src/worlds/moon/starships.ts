@@ -271,7 +271,7 @@ function liftoff(room: Room, pad: Pad): void {
   const riders = pad.riders.filter((r): r is string => r !== null);
   pad.count = 0;
   // Nobody aboard any more, or no longer whole: no launch.
-  if (riders.length === 0 || !whole(pad) || !room.worlds().some((w) => w.id === pad.to)) {
+  if (riders.length === 0 || !whole(pad) || !room.canGo(pad.to)) {
     tell(room, pad);
     return save(room);
   }
@@ -456,10 +456,11 @@ export function starMessage(room: Room, playerId: string, data: unknown): void {
     const pad = m.pads.find((p) => p.riders.includes(playerId));
     if (!pad || pad.flight || pad.pilot !== playerId) return;
     if (pad.count) return no(room, playerId, "counting");
-    const to = room.worlds().find((w) => w.id === msg.to);
+    // (Any world there is: a public one, or a private one, which the world checks is there.)
+    const to = typeof msg.to === "string" && room.canGo(msg.to) ? msg.to : null;
     if (!to) return no(room, playerId, "nowhere");
-    if (pad.to === to.id) return;
-    pad.to = to.id;
+    if (pad.to === to) return;
+    pad.to = to;
     save(room);
     return tell(room, pad);
   }
@@ -470,11 +471,11 @@ export function starMessage(room: Room, playerId: string, data: unknown): void {
     if (pad.count) return no(room, playerId, "counting");
     if (!whole(pad)) return no(room, playerId, "broken");
     if (now < pad.readyAt) return no(room, playerId, "fuelling");
-    // Where to: the world the pilot chose; with no choice made, the one asked for; else the first there is.
-    const to = room.worlds().find((w) => w.id === pad.to) ?? room.worlds().find((w) => w.id === msg.to) ?? room.worlds()[0];
+    // Where to: the world the pilot chose (on the dashboard); with no choice made, the one asked for; else the first there is.
+    const to = [pad.to, msg.to].find((t): t is string => typeof t === "string" && t !== "" && room.canGo(t)) ?? room.worlds()[0]?.id;
     if (!to) return no(room, playerId, "nowhere");
     pad.count = now;
-    pad.to = to.id;
+    pad.to = to;
     save(room);
     tell(room, pad);
     return wake(room, FLIGHT.count);

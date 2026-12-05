@@ -217,7 +217,7 @@ function castle() {
 async function earth() {
   console.log("Earth");
   const world = `art-m-${stamp}`;
-  const page = await open("/", world);
+  const page = await open("/earth", world);
   await build(page, castle());
   // Siege engines before the gate, and a wooden lookout off to the side.
   const more = new Plan();
@@ -229,17 +229,17 @@ async function earth() {
   // Builders: one in front looking on, one on a trebuchet, one up on the wall walk.
   await hover(page, -29, 0.95, 21);
   await page.evaluate(() => { const s = window.snapfort; s.rig.yaw = 0.9; s.rig.pitch = 0.1; });
-  const crew = await open("/", world, { width: 600, height: 400 });
+  const crew = await open("/earth", world, { width: 600, height: 400 });
   await hover(crew, 3.5, 0.95, 9);
   await crew.keyboard.press("KeyH");
-  const guard = await open("/", world, { width: 600, height: 400 });
+  const guard = await open("/earth", world, { width: 600, height: 400 });
   await hover(guard, 18.5, 0.95, 24);
   await guard.keyboard.press("KeyH");
   await frame(page, [16, 5, -34], [0, 34, 60]);
   await shoot(page, "earth-0");
   if (process.argv.includes("--still")) return;
   // A rider, so it can fly: seated, fuelled (20 s), then the countdown (10 s) and lift-off.
-  const rider = await open("/", world, { width: 600, height: 400 });
+  const rider = await open("/earth", world, { width: 600, height: 400 });
   const foot = await page.evaluate(async ([x, z, dir]) => (await import("/src/worlds/earth/starshipRules.ts")).mountFoot({ x, z, dir }), [12, 34, 3]);
   await hover(rider, foot[0], 0.95, foot[2] - 11);
   await send(rider, { k: "pad-sit", id: pad, on: true });

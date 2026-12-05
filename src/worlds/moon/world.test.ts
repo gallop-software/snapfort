@@ -70,8 +70,9 @@ describe("the Moon", () => {
     expect(planFall(new BuildState(), top, [0, 0, 0], MOON).time).toBeCloseTo(planFall(new BuildState(), top, [0, 0, 0], EARTHLY).time * Math.sqrt(3), 1);
   });
 
-  it("is a paid world at /moon, saved as it always was", () => {
-    expect(MOON.paid).toBe(true);
+  it("is free at /moon, saved as it always was, and can be owned", () => {
+    expect(MOON.paid).toBe(false);
+    expect(MOON.ownable).toBe(true);
     expect(MOON.path).toBe("/moon");
     expect(MOON.room).toBe("moon");
   });
@@ -181,6 +182,9 @@ function fakeRoom(build = new BuildState(), saved = new Map<string, unknown>(), 
     save: (name, value) => void saved.set(name, JSON.parse(JSON.stringify(value))),
     load: (name) => saved.get(name),
     worlds: () => [],
+    canGo(id: string) {
+      return this.worlds().some((w) => w.id === id);
+    },
     toWorld: async () => undefined,
   };
   room.memory = server.open!(room);

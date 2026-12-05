@@ -98,16 +98,13 @@ check("…the other told so", (await wait(900), a.news.includes("Blue Bear comma
 
 // ── Without the Full Game ────────────────────────────────────────────────
 const v = await open("Free Frog", null);
-check("without the Full Game: SnapWars may be visited", /Visit/.test(await v.textContent("#play-free")) && !(await v.isVisible("#touch-note")));
+check("without the Full Game: SnapWars is played, free", !/Visit/.test(await v.textContent("#play-free")) && !(await v.isVisible("#touch-note")));
 check("…on the menu, nothing is said of them", !b.news.some((n) => n.startsWith("Free Frog")));
 await play(v);
-check("…playing, they are a bystander, with Unlock in sight", (await until(v, () => window.snapfort.feature.why === "bystander")) && (await v.isVisible("#visit-bar")) && (await wait(900), (await row(v)).join() === "J:Join an army"), (await row(v)).join());
-check("…and everyone is told", b.news.includes("Free Frog is a bystander"), J(b.news));
-await v.screenshot({ path: "qa/shots/snapwars-visitor.png" });
-await v.keyboard.press("j"); await wait(400); await v.keyboard.press("3"); await wait(900);
-check("…taking a colour offers the Full Game", (await v.isVisible("#view-unlock")) && (await me(v)).slot === -1);
-await v.click("#unlock-later"); await wait(1600);
-check("…Keep visiting goes back to looking round", await sf(v, () => window.snapfort.input.locked && window.snapfort.feature.why === "bystander"));
+check("…Play goes to choosing a colour, as for anyone, with no visiting bar", (await until(v, () => window.snapfort.feature.why === "choose")) && !(await v.isVisible("#visit-bar")));
+await v.keyboard.press("3"); await wait(900);
+check("…a colour is theirs, and everyone is told", (await me(v)).slot !== -1 && (await wait(600), b.news).some((n) => n.startsWith("Free Frog commands")), J(b.news));
+await v.screenshot({ path: "qa/shots/snapwars-free.png" });
 b.news.length = 0;
 await v.reload(); await v.waitForSelector("body.ready"); await v.click("#play-free"); await wait(2500);
 check("a quick reload is not told of", !b.news.some((n) => n.startsWith("Free Frog")), J(b.news));
@@ -130,17 +127,17 @@ check("…and one of them is theirs", await until(ph, () => window.snapfort.feat
 for (const p of [a, b, ph]) await p.context().close();
 for (const d of ["iPhone SE landscape", "Galaxy S9+ landscape", "iPhone 13 landscape", "iPad Mini landscape"]) {
   const ctx = await browser.newContext({ ...devices[d] }); await ctx.addInitScript(() => localStorage.setItem("snapfort.tips", "done"));
-  const p = await ctx.newPage(); await p.goto(`${base}/snapwars?world=${world}`); await p.waitForSelector("body.ready"); await p.tap("#play-free"); await until(p, () => window.snapfort.feature.why === "bystander"); await wait(900);
+  const p = await ctx.newPage(); await p.goto(`${base}/snapwars?world=${world}`); await p.waitForSelector("body.ready"); await p.tap("#play-free"); await until(p, () => window.snapfort.feature.why === "choose"); await wait(900);
   const bad = () => sf(p, () => { const box = (id) => { const e = document.getElementById(id); if (!e || e.checkVisibility?.() === false) return null; const r = e.getBoundingClientRect(); return r.width ? { id, l: r.left, t: r.top, r: r.right, b: r.bottom } : null; }; const all = ["hotbar", "visit-bar", "t-settings", "t-chat", "t-stick", "t-jump", "t-up", "world-panel", "mj-map"].map(box).filter(Boolean), out = []; for (const x of all) { if (x.l < -1 || x.r > innerWidth + 1 || x.b > innerHeight + 1) out.push(`${x.id} off`); for (const y of all) if (x.id < y.id && x.l < y.r - 1 && y.l < x.r - 1 && x.t < y.b - 1 && y.t < x.b - 1) out.push(`${x.id}/${y.id}`); } return out; });
   const one = await bad(); const bright = await sf(p, () => getComputedStyle(document.getElementById("hotbar")).opacity);
-  await p.tap('#hotbar .slot[data-id="menu:army"]'); await wait(500); const two = await bad();
+  const two = [];
   await p.screenshot({ path: `qa/shots/snapwars-visitor-${d.replace(/ /g, "-")}.png` });
-  check(`${d}: without the Full Game, everything fits, nothing covers anything, the tile is bright`, one.length + two.length === 0 && bright === "1", J([one, two, bright]));
+  check(`${d}: without the Full Game, choosing a colour, everything fits, nothing covers anything, the row is bright`, one.length + two.length === 0 && bright === "1", J([one, two, bright]));
   await ctx.close();
 }
 
 // ── Everywhere else: who joins and leaves ────────────────────────────────
-for (const path of ["/", "/moon"]) {
+for (const path of ["/earth", "/moon"]) {
   const x = await open("Sunny Fox", null, path); await play(x); await wait(600);
   const y = await open("Blue Bear", null, path); await wait(1800);
   const before = [...x.news];

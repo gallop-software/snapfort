@@ -54,6 +54,9 @@ function fakeRoom(opts: { saved?: Map<string, unknown>; test?: boolean; visitors
     save: (name, value) => void saved.set(name, JSON.parse(JSON.stringify(value))),
     load: (name) => saved.get(name),
     worlds: () => [],
+    canGo(id: string) {
+      return this.worlds().some((w) => w.id === id);
+    },
     toWorld: async () => undefined,
     who: (id) => (at.has(id) ? { name: `General ${id}`, color: "#f07356" } : null),
     tabOf: (id) => tabs.get(id) ?? null,

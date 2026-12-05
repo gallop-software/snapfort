@@ -2,6 +2,7 @@ import type { BuildOp } from "../game/buildState";
 import { MATERIALS, PIECE_TYPES, type Piece, type Rot } from "../game/pieces";
 import type { ChatTo } from "./chat";
 import type { ReportReason } from "./moderation";
+import type { PlaceInfo } from "./places";
 
 /**
  * Messages between the game and the shared world (the World Durable Object).
@@ -118,7 +119,17 @@ export type ClientMessage =
   /** Reports builder `who` (their player id here) to the owner. */
   | { t: "report"; who: string; why: ReportReason }
   /** A world's own message, from its page half to its server half: the shared code only carries it. */
-  | { t: "w"; d: unknown };
+  | { t: "w"; d: unknown }
+  /**
+   * The owner of a private world, in it: lets player `who` (here, with the
+   * Full Game) build, or stops them (`on` false); or stops someone who is not
+   * here, by `bid` (see PlaceBuilder).
+   */
+  | { t: "let"; who?: string; bid?: string; on: boolean }
+  /** The owner of a private world renames it, and says what it is (`about`; left out: as it was). */
+  | { t: "rename"; name: string; about?: string }
+  /** The owner of a private world deletes it (everyone in it is sent home). */
+  | { t: "unmake" };
 
 export type ServerMessage =
   /** You joined: your id (also the prefix for ids of pieces you make), the whole world and who is here. */
@@ -191,8 +202,15 @@ export type ServerMessage =
   /** Something that happened here, said as a line of chat is: who (with their colour), and what ("joined"). No `who`: only what. */
   | { t: "news"; text: string; who?: string; color?: string; uid?: string }
   | { t: "moves"; m: WireMove[] }
-  /** `v`: the server's protocol version (with "version"); older servers did not send it. "banned": this device was removed by the owner. */
-  | { t: "error"; reason: "full" | "version" | "bad" | "banned"; v?: number };
+  /** About the private world you are in: on joining, and whenever its name or who may build there changes. */
+  | { t: "place"; place: PlaceInfo }
+  /** What became of the owner's change to their world (a rename, letting someone in): `error` says why it did not happen. */
+  | { t: "owned"; what: "rename" | "let" | "unmake"; error?: string }
+  /**
+   * `v`: the server's protocol version (with "version"); older servers did not send it. "banned": this device was
+   * removed by the owner. "closed": this private world is not there (deleted, or its owner was banned): back home.
+   */
+  | { t: "error"; reason: "full" | "version" | "bad" | "banned" | "closed"; v?: number };
 
 export function encodePiece(p: Piece): WirePiece {
   return [p.id, PIECE_TYPES.indexOf(p.type), p.x, p.y, p.z, p.rot, MATERIALS.indexOf(p.material), p.edit];

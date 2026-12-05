@@ -32,14 +32,11 @@
     <link rel="preconnect" href="https://cdn.snapfort.io" />
   </head>
   <body>
-    <!-- Arriving still playing (by rocket from another world, or a restart for a new version): no menu
-         while this page loads. The game takes the mark off once it has started (src/game.ts). -->
+    <!-- A world's page (anything but the home page, /): no panel while the world loads, only its "Loading". The game
+         takes the mark off once it has started (src/game.ts); the home page is marked "home" (src/main.ts). -->
     <script>
-      try {
-        var trip = sessionStorage.getItem("snapfort.travel");
-        var resume = JSON.parse(sessionStorage.getItem("snapfort.resume") || "null");
-        if (trip || (resume && resume.playing)) document.documentElement.classList.add("arriving");
-      } catch (e) {}
+      if (location.pathname.replace(/\/+$/, "") !== "") document.documentElement.classList.add("arriving");
+      else document.documentElement.classList.add("home");
     </script>
     <!-- What the page looks like depends on these: known before anything is drawn, so the menu does not change
          shape as the game loads. (The game decides them again, the same way: isTouchOnly in src/input.ts, inApp
@@ -86,6 +83,8 @@
       <!-- The hotbar stays centred; the material badge sits just to its right, however wide it is. -->
       <div id="hotbar-wrap"><div id="hotbar"></div><div id="material"></div></div>
     </div>
+    <!-- A world loading: that it is coming. -->
+    <div id="loading" role="status"><span class="spin" aria-hidden="true"></span><b id="loading-name">Loading</b></div>
     <div id="overlay">
       <div class="panel">
         <h1>Snap<span>Fort</span><small>.io</small></h1>
@@ -97,10 +96,11 @@
             <p>Keep it: it unlocks the Full Game on your other devices too (Settings, Have a key?). <span id="thanks-seats" hidden></span> <span id="thanks-emailed" hidden>We've emailed it to you as well.</span> <span id="thanks-switched" hidden>This device now uses your own key, not the one it had.</span></p>
             <div class="store-line"><a id="thanks-go" class="small" href="/" hidden>Go</a><button type="button" id="thanks-close" class="small ghost">OK</button></div>
           </div>
-          <!-- The world cards, written from the list of worlds (src/ui/worlds.ts). -->
+          <!-- The home page: every world to choose from, written from the list of worlds (src/ui/worlds.ts). -->
+          <div id="home-head"><h2>Pick a world</h2></div>
           <div id="worlds"></div>
-          <!-- Computers: one line on the world you are in, or the one pointed at. -->
-          <p id="world-line" class="desk"></p>
+          <!-- A world's page, opened by its address: its picture and name, on the card that starts it. -->
+          <div id="world-here" hidden><span class="pic"></span><span class="what"><b></b><small></small></span></div>
           <div id="paid-offer" hidden>
             <button type="button" id="offer-buy" class="buy-big">Unlock · $7</button>
             <span class="offer-note">One time, yours to keep · <button type="button" class="link" id="offer-more">Playing together?</button> · <button type="button" class="link" id="offer-key">Have a key?</button></span>
@@ -109,9 +109,12 @@
             <button id="play-free" class="primary" type="button" disabled>Loading…</button>
             <button id="play-siege" class="secondary" type="button" disabled hidden>Defend the fort</button>
           </div>
+          <p id="start-home-line"><a class="link" id="start-home" href="/">All worlds</a></p>
           <p id="touch-note" hidden>SnapFort needs a keyboard and mouse. Open snapfort.io on a computer to build.</p>
           <div id="menu-links">
             <button type="button" class="link me" id="playing-as"><b id="me-name"></b><i id="me-dot"></i></button>
+            <!-- Computers: one line on the world you are in, or the one pointed at. -->
+            <p id="world-line" class="desk"></p>
             <span class="links"><a class="link open-app" hidden>Open in the app</a><button type="button" class="link" id="open-controls" aria-label="How to play" title="How to play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 9a3.5 3.5 0 1 1 5.2 3c-1.2.7-1.7 1.3-1.7 2.6M12 18.5v.2"/></svg></button><button type="button" class="link" id="open-settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button><a class="link" href="/terms" target="_blank" rel="noopener">Terms</a></span>
           </div>
         </div>
@@ -172,10 +175,10 @@
         <div id="view-paused" hidden>
           <div class="buttons">
             <button id="resume" class="primary" type="button">Keep playing</button>
+            <button id="leave-world" class="secondary" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/></svg>Leave world</button>
             <span id="paused-extras" hidden></span>
           </div>
-          <div class="mini-worlds" id="mini-worlds" aria-label="Switch world"></div>
-          <p class="paused-links"><button type="button" class="link" id="paused-controls">How to play</button><button type="button" class="link" id="paused-players">Players</button><a class="link" href="/terms" target="_blank" rel="noopener">Terms</a></p>
+          <p class="paused-links"><button type="button" class="link" id="paused-controls">How to play</button><button type="button" class="link" id="paused-mine" hidden>Your world</button><button type="button" class="link" id="paused-players">Players</button><a class="link" href="/terms" target="_blank" rel="noopener">Terms</a></p>
           <p class="version"></p>
         </div>
 
@@ -185,6 +188,43 @@
           <div id="players-list"></div>
           <p id="players-blocked" hidden><span></span> · <button type="button" class="link" id="players-unblock-all">Unblock everyone</button></p>
           <div class="buttons"><button id="players-back" class="primary" type="button">Back</button></div>
+        </div>
+
+        <div id="view-dashboard" hidden>
+          <h2><span class="dash-light"></span>Where to?</h2>
+          <p class="dash-note">Pick a world. Everyone aboard goes with you.</p>
+          <div id="dashboard-list"></div>
+          <div class="buttons"><button id="dashboard-back" class="secondary" type="button">Not yet</button></div>
+        </div>
+
+        <div id="view-newworld" hidden>
+          <h2>Make a world</h2>
+          <div class="kinds" id="newworld-kinds" role="radiogroup" aria-label="What kind of world"></div>
+          <form class="store-line" id="newworld-form" autocomplete="off">
+            <input id="newworld-name" type="text" maxlength="24" placeholder="Name your world" spellcheck="false" aria-label="Your world's name" />
+            <button id="newworld-make" class="buy-big" type="submit">Make it</button>
+          </form>
+          <p id="newworld-message" class="note" hidden></p>
+          <p class="unlock-note"><span id="newworld-count"></span> · <button type="button" class="link" id="newworld-back">Back</button></p>
+        </div>
+
+        <div id="view-mine" hidden>
+          <div class="mine-head"><span class="pic" id="mine-pic"></span><span class="what"><h2>Your world</h2><small id="mine-kind"></small></span></div>
+          <form id="mine-form" class="mine-box" autocomplete="off">
+            <label class="mine-field"><span class="label">Name</span><input id="mine-name" type="text" maxlength="24" spellcheck="false" /></label>
+            <label class="mine-field"><span class="label">Description <i id="mine-about-count"></i></span><textarea id="mine-about" rows="2" maxlength="80" placeholder="What is it? What should visitors look for?"></textarea></label>
+            <div class="mine-save"><p id="mine-message" class="note" hidden></p><button type="submit" id="mine-rename" class="small" disabled>Save</button></div>
+          </form>
+          <div class="mine-box">
+            <h3>Who can build here</h3>
+            <div id="mine-builders"></div>
+            <p class="mine-how">To let someone build, open <button type="button" class="link" id="mine-players">Players</button> and tap <b>Let build</b>. They need the Full Game.</p>
+          </div>
+          <div class="mine-foot">
+            <div id="mine-delete-ask"><button type="button" class="link danger" id="mine-delete">Delete this world</button></div>
+            <div class="store-line" id="mine-delete-sure" hidden><span class="note">Delete it for good? Everything built here goes, and everyone here is sent home.</span><button type="button" id="mine-delete-yes" class="small danger">Delete</button><button type="button" id="mine-delete-no" class="small ghost" aria-label="Cancel">✕</button></div>
+            <div class="buttons"><button id="mine-back" class="primary" type="button">Back</button></div>
+          </div>
         </div>
 
         <div id="view-settings" hidden>

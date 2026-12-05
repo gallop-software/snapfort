@@ -316,7 +316,7 @@ export class Ledger extends DurableObject<LedgerEnv> {
    * Returns the new key and the email to send it to, or null for a used,
    * expired or unknown link.
    */
-  async replace(token: string, live: boolean): Promise<{ key: string; email: string; seats: number } | null> {
+  async replace(token: string, live: boolean): Promise<{ key: string; old: string; email: string; seats: number } | null> {
     const sql = this.ctx.storage.sql;
     const t = sql.exec<{ key: string; expires: number }>("SELECT key, expires FROM tokens WHERE token = ?", token).toArray()[0];
     sql.exec("DELETE FROM tokens WHERE token = ?", token);
@@ -330,7 +330,7 @@ export class Ledger extends DurableObject<LedgerEnv> {
     sql.exec("UPDATE keys SET status = 'retired' WHERE key = ?", old.key);
     sql.exec("DELETE FROM tokens WHERE key = ?", old.key);
     await this.unseat(this.seated(old.key));
-    return { key, email: old.email, seats: old.seats };
+    return { key, old: old.key, email: old.email, seats: old.seats };
   }
 
   /** Keys bought with this email, newest first (to help someone who lost theirs). */

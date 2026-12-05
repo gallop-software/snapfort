@@ -64,13 +64,13 @@ const stand = (p, x, y, z, yaw = 0, pitch = 0.1) => p.evaluate(([x, y, z, yaw, p
 const toolKey = async (p, re) => { const n = await p.evaluate((r) => [...document.querySelectorAll("#hotbar .slot")].findIndex((s) => new RegExp(r, "i").test(s.textContent)), re); if (n >= 0) await p.evaluate((n) => document.querySelectorAll("#hotbar .slot")[n].click(), n); return n >= 0; };
 
 if (want("menu", "first")) {
-  const { p, ctx } = await open("/", { paid: false, tips: true });
+  const { p, ctx } = await open("/earth", { paid: false, tips: true });
   await shot(p, "01-menu-first-visit");
   await play(p); await shot(p, "02-first-play-tip");
   await ctx.close();
 }
 if (want("menu", "build")) {
-  const { p, ctx } = await open("/");
+  const { p, ctx } = await open("/earth");
   await shot(p, "03-menu-owner");
   await p.click("#open-settings"); await wait(300); await shot(p, "04-menu-settings"); await p.click("#settings-back");
   await p.click("#open-controls"); await wait(300); await shot(p, "05-controls"); await p.click("#controls-back");
@@ -96,7 +96,7 @@ if (want("menu", "build")) {
   await ctx.close();
 }
 if (want("build", "starship")) {
-  const { p, ctx } = await open("/"); await play(p);
+  const { p, ctx } = await open("/earth"); await play(p);
   await stand(p, 2.5, 0.95, -6, 0, 0.35);
   if (await toolKey(p, "star")) { await wait(700); await shot(p, "14-starship-tool"); await p.mouse.down(); await p.mouse.up(); await wait(1200); await shot(p, "15-starship-begun"); }
   await ctx.close();

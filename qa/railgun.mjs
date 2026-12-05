@@ -71,7 +71,7 @@ const pick = async (page) => { if ((await sf(page, () => document.querySelector(
 const putAway = async (page) => { if ((await sf(page, () => document.querySelector("#hotbar .slot.selected .label")?.textContent)) === "Railgun") { await page.keyboard.press("KeyN"); await wait(300); } };
 
 const b = await open("builder", await paidKey(base, "/moon"));
-// A second builder with the Full Game (their own key), who does the riding; and a visitor without it.
+// A second builder with the Full Game (their own key), who does the riding; and a player without it (the Moon is free).
 const v = await open("rider", await paidKey(base, "/moon"));
 const w = await open("visitor");
 const vId = await sf(v, () => window.snapfort.myId);
@@ -83,8 +83,8 @@ const slots = await sf(b, () => [...document.querySelectorAll("#hotbar .slot .la
 check("Railgun is on the Moon's hotbar, next to Launcher", slots.indexOf("Railgun") === slots.indexOf("Launcher") + 1 && slots.includes("Launcher"), slots.join(" · "));
 await front(w);
 await w.keyboard.press("KeyN"); await wait(1200);
-check("a visitor picking it is offered the Full Game (building needs it)", await w.isVisible("#view-unlock"));
-await w.click("#unlock-later"); await wait(1300);
+check("a player without a key picks it too (the Moon is free): no offer of the Full Game", !(await w.isVisible("#view-unlock")));
+await w.keyboard.press("KeyN"); await wait(400);
 await front(b);
 
 await sf(b, () => { const s = window.snapfort; s.player.teleport(-60, 0.95, 60); s.rig.yaw = Math.PI / 2; s.rig.pitch = 0.35; });
@@ -169,20 +169,7 @@ await pick(b);
 for (let i = 0; i < 3; i++) { await sf(b, ([x, y, z]) => { const s = window.snapfort; const e = s.rig.pivot; s.rig.yaw = Math.atan2(x - e.x, z - e.z); s.rig.pitch = -Math.atan2(y - e.y, Math.hypot(x - e.x, z - e.z)); }, [spot(g, 11)[0] - 2.5, 0.7, spot(g, 11)[2]]); await wait(120); }
 await b.mouse.down({ button: "right" }); await b.mouse.up({ button: "right" }); await wait(600);
 check("…the right button takes a part off too", !(await guns(v))[0].parts.includes(11));
-// A visitor cannot take anything off.
-await front(w);
-await sf(w, ([x, z]) => { const s = window.snapfort; s.player.teleport(x - 2.5, 0.95, z - 7); }, [spot(g, 12)[0], spot(g, 12)[2]]);
-await wait(300);
-for (let i = 0; i < 3; i++) { await sf(w, ([x, y, z]) => { const s = window.snapfort; const e = s.rig.pivot; s.rig.yaw = Math.atan2(x - e.x, z - e.z); s.rig.pitch = -Math.atan2(y - e.y, Math.hypot(x - e.x, z - e.z)); }, [spot(g, 12)[0] - 2.5, 0.7, spot(g, 12)[2]]); await wait(120); }
-await w.mouse.down({ button: "right" }); await w.mouse.up({ button: "right" }); await wait(1300);
-check("…a visitor cannot", (await guns(b))[0].parts.includes(12));
-if (await w.isVisible("#view-unlock")) { await w.click("#unlock-later"); await wait(1300); }
-// Nor get in the capsule: riding it comes with the Full Game, and pressing H offers that.
-await sf(w, ([x, y, z]) => window.snapfort.player.teleport(x, y + 0.95, z + 2.5), spot(g, 22));
-for (let i = 0; i < 20 && !/capsule/.test(await w.textContent("#hint")); i++) await wait(150);
-await w.keyboard.press("KeyH"); await wait(1300);
-check("…nor get in the capsule: H offers the Full Game", (await w.isVisible("#view-unlock")) && (await sf(w, () => window.snapfort.feature.railgun.seated)) === null && (await guns(b))[0].rider === null);
-if (await w.isVisible("#view-unlock")) { await w.click("#unlock-later"); await wait(1300); }
+// (Visitors are only in private worlds now, where qa/places.mjs checks they cannot build: here everyone builds.)
 await sf(w, () => window.snapfort.player.teleport(-150, 0.95, -150));
 await front(b);
 // Put the two back.

@@ -13,7 +13,7 @@
  */
 import { chromium, devices } from "playwright-core";
 
-const base = new URL(process.argv[2] ?? (process.env.QA_BASE ?? (process.env.QA_BASE ?? "http://localhost:5173")) + "/");
+const base = new URL(process.argv[2] ?? (process.env.QA_BASE ?? (process.env.QA_BASE ?? "http://localhost:5173")) + "/earth");
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--enable-unsafe-webgpu", "--use-angle=metal", "--ignore-gpu-blocklist"] });
 const results = [];
 const check = (name, ok, detail = "") => { results.push({ name, ok }); console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? "  — " + detail : ""}`); };
@@ -67,9 +67,22 @@ const screens = [
 for (const [name, device] of screens) {
   const { p, ctx } = await open(device, `mfit-${Date.now().toString(36)}`);
   const size = `${device.viewport.width}x${device.viewport.height}`;
-  const menu = await layoutProblems(p, []);
-  const menuFits = await p.evaluate(() => { const o = document.getElementById("overlay"); return o.scrollHeight <= o.clientHeight + 1; });
-  check(`${name} ${size}: the menu fits, nothing off screen`, menu.length === 0 && menuFits, [...menu, menuFits ? "" : "menu needs scrolling"].filter(Boolean).slice(0, 4).join("; "));
+  // (The menu is as long as its worlds: it scrolls, its foot stays on screen, nothing goes off sideways.)
+  const menu = (await layoutProblems(p, [])).filter((x) => !/^panel off screen \(-?\d+,-?\d+,(\d+),/.test(x) || Number(/,(\d+),\d+\)$/.exec(x)?.[1]) > device.viewport.width + 1);
+  const menuFits = await p.evaluate(() => { const o = document.getElementById("overlay"), panel = document.querySelector(".panel").getBoundingClientRect(), menu = !document.getElementById("view-menu").hidden, foot = document.getElementById("menu-links").getBoundingClientRect(); const sideways = panel.left >= -0.5 && panel.right <= innerWidth + 0.5 && o.scrollWidth <= o.clientWidth + 1; return sideways && (menu ? panel.top >= -0.5 && foot.top >= -0.5 && foot.bottom <= innerHeight + 0.5 : o.scrollHeight <= o.clientHeight + 1 && panel.top >= 0 && panel.bottom <= innerHeight); });
+  check(`${name} ${size}: a world's card and Play fit across, scroll with the foot in sight, nothing off screen`, menu.length === 0 && menuFits, [...menu, menuFits ? "" : "foot or sides off screen"].filter(Boolean).slice(0, 4).join("; "));
+  {
+    // The home page: the whole screen, two worlds or more a row, the foot in sight; one tap plays.
+    const hp = await ctx.newPage();
+    const home = new URL("/", base); home.searchParams.set("world", `mfit-home-${Date.now().toString(36)}`);
+    await hp.goto(home.toString()); await hp.waitForSelector("body.ready", { timeout: 30000 }); await wait(500);
+    const homeBad = (await layoutProblems(hp, [])).filter((x) => !/^panel off screen/.test(x));
+    const homeFits = await hp.evaluate(() => { const o = document.getElementById("overlay"), panel = document.querySelector(".panel").getBoundingClientRect(), foot = document.getElementById("menu-links").getBoundingClientRect(), tops = [...document.querySelectorAll("#worlds > .world")].slice(0, 2).map((w) => Math.round(w.getBoundingClientRect().top)); return panel.width >= innerWidth - 2 && o.scrollWidth <= o.clientWidth + 1 && foot.top >= -0.5 && foot.bottom <= innerHeight + 0.5 && tops[0] === tops[1]; });
+    check(`${name} ${size}: the home page fills the screen, two worlds or more a row, its foot in sight`, homeBad.length === 0 && homeFits, homeBad.slice(0, 4).join("; "));
+    await hp.tap('.world[data-place="moon"]'); await hp.waitForSelector("body.ready", { timeout: 60000 }); await wait(800);
+    check(`${name} ${size}: …one tap on a world: playing`, await hp.evaluate(() => document.body.classList.contains("playing") && window.snapfort?.input.locked));
+    await hp.close();
+  }
   await p.tap("#play-free"); await wait(800);
   // Something built in the world.
   await p.evaluate(() => { const s = window.snapfort; for (let y = 0; y < 4; y++) s.history.do({ kind: "place", piece: { type: "wall", x: 8, y, z: 8, rot: 0, id: s.nextId(), material: "wood", edit: 0 } }); });
@@ -112,8 +125,9 @@ for (const [name, device] of [["iPhone SE landscape", devices["iPhone SE landsca
   const url = new URL("/moon", base); url.searchParams.set("world", "mfit-moon");
   await p.goto(url.toString()); await p.waitForSelector("body.ready", { timeout: 30000 });
   const menu = await layoutProblems(p, []);
-  const fits = await p.evaluate(() => { const o = document.getElementById("overlay"); return o.scrollHeight <= o.clientHeight + 1; });
-  check(`${name}: the Moon's menu (visit, Full Game) fits`, menu.length === 0 && fits && (await p.textContent("#play-free")) === "Visit the Moon", [...menu, fits ? "" : "menu needs scrolling"].filter(Boolean).join("; "));
+  const fits = await p.evaluate(() => { const o = document.getElementById("overlay"), panel = document.querySelector(".panel").getBoundingClientRect(), foot = document.getElementById("menu-links").getBoundingClientRect(); return o.scrollWidth <= o.clientWidth + 1 && panel.top >= -0.5 && foot.bottom <= innerHeight + 0.5; });
+  const menuBad = menu.filter((x) => !/^panel off screen/.test(x));
+  check(`${name}: the Moon's card (free: Play) fits, its foot in sight`, menuBad.length === 0 && fits && (await p.textContent("#play-free")) !== "Visit the Moon", [...menuBad, fits ? "" : "foot or sides off screen"].filter(Boolean).join("; "));
   await ctx.close();
 }
 

@@ -269,7 +269,7 @@ body:not(.painted) .panel, html.opening .panel { visibility: hidden; }
 /* The menu is wider, for the two world cards side by side; Controls too, for the key list. */
 .panel:has(#view-menu:not([hidden])), .panel:has(#view-controls:not([hidden])) { width: min(720px, calc(100vw - 32px)); }
 /* Wider again once there are three worlds or more, so their cards stay a good size in one row. */
-.panel:has(#view-menu:not([hidden]) #worlds > :nth-child(3)) { width: min(960px, calc(100vw - 32px)); }
+.panel:has(#view-menu:not([hidden]) #worlds > :nth-child(3)) { width: min(840px, calc(100vw - 32px)); }
 .panel:has(#view-unlock:not([hidden])) { width: min(600px, calc(100vw - 32px)); }
 .panel h1 {
   margin: 0;
@@ -715,8 +715,24 @@ body.visiting:not(.row-menu) #hotbar { opacity: 0.45; }
 
 
 /* ───────────── The menu: world cards, one button, links ───────────── */
-/* As many across as fit: two on a narrow phone, three or more on anything wider. */
-#worlds { display: grid; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); gap: 14px; margin: 18px 0 16px; }
+/* Every world, three to a row, in rows that scroll: "New world" first, then the busiest. */
+/* (They make the whole panel as tall as they need: the panel scrolls, its foot stays in sight.) */
+#worlds { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 16px 0 4px; }
+.mini-row::-webkit-scrollbar { width: 8px; }
+.mini-row::-webkit-scrollbar-thumb { border-radius: 4px; background: rgba(31, 42, 55, 0.28); }
+/* A card is one tap: the one you are in plays (its button says so), any other takes you there, playing. */
+.world { cursor: pointer; }
+.world.going { opacity: 0.6; pointer-events: none; }
+.world.going .pic::before { content: ""; position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px; border: 4px solid rgba(255, 255, 255, 0.5); border-top-color: #fff; border-radius: 50%; animation: going 0.8s linear infinite; }
+@keyframes going { to { transform: rotate(360deg); } }
+#view-menu > .buttons:not(:has(#play-free)) { display: none; }
+#worlds > .world { min-width: 0; }
+.world .info b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.world.new .pic { display: grid; place-items: center; background: linear-gradient(160deg, var(--teal), #1d6562); }
+.world.new .pic svg { width: 46%; max-width: 64px; fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; }
+.world .badge.own { display: block !important; left: 8px; top: 8px; width: 30px; height: 30px; padding: 0; border-radius: 50%; font-size: 0; background: rgba(255, 255, 255, 0.92); }
+.world .badge.own.mine { background: var(--sun); }
+.world .badge.own svg { width: 18px; height: 18px; margin: 6px; fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
 .world {
   position: relative;
   display: flex;
@@ -735,7 +751,9 @@ body.visiting:not(.row-menu) #hotbar { opacity: 0.45; }
 .world .pic { position: relative; display: block; aspect-ratio: 16 / 9; background: #ccc center / cover no-repeat; }
 .world .info { display: grid; gap: 3px; padding: 10px 13px 12px; }
 .world .info b { font-size: 18px; font-weight: 900; }
-.world .info .name { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.world .info .name { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+.world .info .name b { flex: 0 1 auto; }
+.world .info .name .builders { flex: none; }
 /* How many builders are in a world right now: a green dot and the number (grey when nobody is). */
 .builders { font-style: normal; font-size: 12.5px; font-weight: 800; color: #2c8a4b; white-space: nowrap; }
 .builders:empty { display: none; }
@@ -794,8 +812,10 @@ button.buy-big:disabled { background: #c9bfae; box-shadow: 0 4px 0 #a39a8a; curs
 /* On the Moon without the Full Game, Unlock is the big button and Visit the quieter one. */
 body.paid-world:not(.owned) #view-menu .buttons .primary:not(:disabled) { background: var(--teal); box-shadow: 0 4px 0 #1d6562; font-size: 17px; }
 
-#menu-links { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-top: 16px; font-size: 13px; }
-#menu-links .links { display: flex; gap: 14px; }
+/* The panel's foot: who you are, a word on the world, help and settings. It stays in sight while the worlds scroll. */
+#menu-links { position: sticky; bottom: -16px; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 10px -30px -26px; padding: 12px 30px 18px; border-radius: 0 0 24px 24px; background: var(--cream); box-shadow: 0 -1px 0 rgba(31, 42, 55, 0.1), 0 -12px 16px -12px rgba(31, 42, 55, 0.18); font-size: 13px; }
+#menu-links .links { display: flex; flex: none; gap: 14px; }
+#menu-links #world-line { flex: 1; min-width: 0; margin: 0; }
 .panel button.link, .panel a.link { padding: 0; border: 0; background: none; color: var(--teal); font: inherit; font-size: 13px; font-weight: 800; text-decoration: none; cursor: pointer; }
 .panel button.link:hover, .panel a.link:hover { text-decoration: underline; }
 #playing-as { color: var(--ink); font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
@@ -876,7 +896,7 @@ body.visiting.playing #visit-bar { display: flex; }
 #visit-buy { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--coral); color: #fff; font: inherit; font-size: 14px; font-weight: 900; cursor: pointer; }
 /* The key is in use on another device (a shared key): beside "Use it here", the way to your own. */
 #visit-own { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.14); color: var(--cream); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
-#visit-own[hidden] { display: none; }
+#visit-buy[hidden], #visit-own[hidden] { display: none; }
 #visit-buy kbd, #visit-own kbd { padding: 1px 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.9); color: var(--ink); font: inherit; font-size: 11px; font-weight: 800; }
 
 /* ───────────── First-game tips ───────────── */
@@ -908,6 +928,9 @@ body.chatting #tip { display: none; }
 
 /* Switching world while playing (in the Esc / gear panel). */
 .mini-worlds { display: flex; justify-content: center; align-items: center; gap: 10px; margin: 16px 0 4px; flex-wrap: wrap; }
+/* Three to a row, and the rows scroll: there can be a great many worlds. */
+.mini-row { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: max-content; align-content: start; gap: 8px; width: 100%; max-height: 182px; padding: 3px 3px 6px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(31, 42, 55, 0.28) transparent; }
+.mini-row > .mini-world { min-width: 0; }
 .mini-title { flex-basis: 100%; font-size: 12px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.6; }
 .mini-world {
   display: inline-flex;
@@ -978,3 +1001,166 @@ body.away:not(.touch) #away-note { display: block; }
 body:not(.touch) #chat-send, body:not(.touch) #chat-close { display: none; }
 body:not(.touch) #chat-box { grid-template-columns: auto minmax(0, 1fr); }
 body:not(.touch) #chat-to { cursor: default; }
+
+/* ───────────── Worlds of your own: making one, and the owner's panel ───────────── */
+.kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 14px 0; }
+.kind { display: flex; flex-direction: column; padding: 0; border: 0; border-radius: 16px; overflow: hidden; background: #fff; color: var(--ink); font: inherit; cursor: pointer; box-shadow: 0 0 0 2px rgba(31, 42, 55, 0.1), 0 4px 0 rgba(31, 42, 55, 0.12); }
+.kind .pic { display: block; aspect-ratio: 16 / 9; background: #ccc center / cover no-repeat; }
+.kind b { padding: 8px 10px 9px; font-size: 16px; font-weight: 900; text-align: left; }
+.kind.on { box-shadow: 0 0 0 4px var(--teal), 0 4px 0 rgba(42, 157, 143, 0.4); }
+#newworld-form { justify-content: center; flex-wrap: nowrap; gap: 10px; }
+#newworld-form #newworld-make { flex: none; }
+#view-newworld .unlock-note { margin: 12px 0 0; }
+#view-mine .link.danger, #view-mine .link.danger:hover { color: var(--coral); }
+#newworld-name {
+  flex: 1;
+  box-sizing: border-box;
+  max-width: 360px;
+  height: 40px;
+  padding: 0 14px;
+  border: 1.5px solid rgba(31, 42, 55, 0.14);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+#newworld-name:focus, #mine-name:focus, #mine-about:focus { border-color: var(--coral); box-shadow: 0 0 0 3px rgba(240, 118, 90, 0.2); }
+#newworld-name::placeholder { color: rgba(31, 42, 55, 0.4); font-weight: 600; }
+#mine-builders { text-align: left; }
+#mine-builders .player { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 10px; border-radius: 12px; background: rgba(31, 42, 55, 0.05); }
+#mine-builders .who b { overflow-wrap: anywhere; font-size: 15px; }
+#view-newworld .note.bad, #view-mine .note.bad { color: var(--coral); }
+.link.danger, button.danger { color: var(--coral); }
+button.small.danger { background: var(--coral); color: #fff; }
+.player .let { white-space: nowrap; }
+
+/* ───────────── The ship's dashboard: where to fly ───────────── */
+.panel:has(#view-dashboard:not([hidden])) { width: min(880px, calc(100vw - 32px)); background: radial-gradient(120% 90% at 50% 0%, #1b3150, #0b1424 70%); color: #dff6ff; box-shadow: inset 0 0 0 2px rgba(127, 245, 234, 0.45), 0 0 40px rgba(46, 230, 214, 0.18), 0 8px 0 #050a12; }
+.panel:has(#view-dashboard:not([hidden])) > h1 { display: none; }
+#view-dashboard h2 { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 0 4px; color: #7ff5ea; font-size: 22px; letter-spacing: 0.12em; text-transform: uppercase; text-shadow: 0 0 12px rgba(127, 245, 234, 0.6); }
+.dash-light { width: 10px; height: 10px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 10px #4ade80; animation: dash-blink 1.2s steps(2, start) infinite; }
+@keyframes dash-blink { to { opacity: 0.25; } }
+.dash-note { margin: 0 0 12px; font-size: 13.5px; font-weight: 700; opacity: 0.7; }
+#dashboard-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; max-height: min(52vh, 420px); padding: 4px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(127, 245, 234, 0.4) transparent; }
+#dashboard-list .players-empty { grid-column: 1 / -1; color: #dff6ff; }
+.dest { display: flex; flex-direction: column; padding: 0; border: 0; border-radius: 14px; overflow: hidden; background: #15253b; color: #e6f7ff; font: inherit; text-align: left; cursor: pointer; box-shadow: 0 0 0 2px rgba(127, 245, 234, 0.3); transition: box-shadow 0.12s, transform 0.12s; }
+.dest:hover, .dest:focus-visible { outline: none; transform: translateY(-2px); box-shadow: 0 0 0 3px #7ff5ea, 0 0 18px rgba(127, 245, 234, 0.45); }
+.dest:active { transform: scale(0.97); }
+.dest .pic { position: relative; display: block; aspect-ratio: 16 / 9; background: #223 center / cover no-repeat; }
+.dest .info { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 7px 10px 9px; }
+.dest .info b { overflow: hidden; font-size: 15px; font-weight: 900; text-overflow: ellipsis; white-space: nowrap; }
+.dest .builders { color: #6ee7a0; }
+.dest .builders.none { color: rgba(223, 246, 255, 0.45); }
+.dest .badge.own { display: block; position: absolute; left: 6px; top: 6px; width: 26px; height: 26px; padding: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.92); }
+.dest .badge.own.mine { background: var(--sun); }
+.dest .badge.own svg { width: 16px; height: 16px; margin: 5px; fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+#dashboard-back { background: transparent; color: #7ff5ea; box-shadow: inset 0 0 0 2px rgba(127, 245, 234, 0.5); }
+
+/* ── The home page (/): every world to choose from, full screen, nothing loaded behind it. ── */
+#loading { display: none; }
+#home-head, html.home #world-here, html.home #view-menu > .buttons, html.home #start-home-line { display: none !important; }
+html.home #home-head { display: block !important; }
+html.home #overlay {
+  padding: 0;
+  overflow-x: hidden;
+  background: radial-gradient(130% 70% at 50% 0%, #fff3d6 0%, #fbe9c8 55%, #f3d7a6 100%);
+}
+html.home .panel:has(#view-menu:not([hidden])) {
+  display: flex;
+  flex-direction: column;
+  width: 100% !important;
+  max-width: none !important;
+  min-height: 100%;
+  margin: 0 !important;
+  padding: 0 !important;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+html.home .panel:has(#view-menu:not([hidden])) > h1 { padding: max(34px, env(safe-area-inset-top)) 24px 0; font-size: 54px; }
+html.home .panel:has(#view-menu:not([hidden])) > h1 small { font-size: 26px; }
+html.home #view-menu { display: flex; flex: 1; flex-direction: column; }
+html.home #view-menu > :not(#menu-links) { width: min(1180px, calc(100% - 48px)); margin-left: auto; margin-right: auto; }
+html.home #home-head h2 { margin: 18px 0 18px; font-size: 22px; color: var(--ink); opacity: 0.8; }
+html.home #worlds { flex: 1 0 auto; align-content: start; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 22px; margin-top: 0; margin-bottom: 30px; }
+html.home #worlds .world .info b { font-size: 19px; }
+html.home #thanks { margin-top: 18px; }
+html.home #touch-note { margin: 14px auto 0; text-align: center; }
+html.home #menu-links {
+  bottom: 0;
+  margin: auto 0 0;
+  padding: 14px max(24px, calc((100% - 1180px) / 2)) max(14px, env(safe-area-inset-bottom));
+  border-radius: 0;
+}
+/* Graphics are chosen in a world: they need it drawn. */
+html.home .setting:has(#graphics) { display: none; }
+/* Each world's picture carries a play mark: the card is one tap. */
+.world .go { position: absolute; right: 10px; bottom: 10px; width: 40px; height: 40px; border-radius: 50%; background: var(--coral); box-shadow: 0 3px 0 #b9492f; transition: transform 0.12s; }
+.world .go::before { content: ""; position: absolute; left: 15px; top: 12px; border-left: 14px solid #fff; border-top: 8px solid transparent; border-bottom: 8px solid transparent; }
+.world:hover .go { transform: scale(1.12); }
+.world.going .go { display: none; }
+
+/* A world's page opened by its address: its card, then Play. */
+.panel:has(#view-menu:not([hidden]) #world-here:not([hidden])) { width: min(560px, calc(100vw - 32px)); }
+#world-here { display: flex; flex-direction: column; margin: 18px 0 16px; border-radius: 18px; overflow: hidden; background: #fff; text-align: left; cursor: pointer; box-shadow: 0 0 0 2px rgba(31, 42, 55, 0.1), 0 4px 0 rgba(31, 42, 55, 0.12); }
+#world-here .pic { display: block; aspect-ratio: 16 / 9; background: #ccc center / cover no-repeat; }
+#world-here .what { display: grid; gap: 3px; padding: 12px 15px 14px; }
+#world-here b { font-size: 22px; font-weight: 900; }
+#world-here small { font-size: 13.5px; font-weight: 600; line-height: 1.35; opacity: 0.72; }
+#start-home-line { margin: 12px 0 0 !important; opacity: 1 !important; }
+#view-paused #leave-world svg { width: 20px; height: 20px; margin: 0 8px -4px 0; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* A world loading: its name and a spinner, in place of everything. */
+html.arriving #loading {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background: radial-gradient(130% 70% at 50% 0%, #fff3d6 0%, #fbe9c8 55%, #f3d7a6 100%);
+  font-size: 22px;
+}
+#loading .spin { width: 52px; height: 52px; border: 6px solid rgba(240, 118, 90, 0.22); border-top-color: var(--coral); border-radius: 50%; animation: going 0.8s linear infinite; }
+/* (Its line is on its card already.) */
+#view-menu:has(#world-here:not([hidden])) #world-line { visibility: hidden; }
+
+/* Your own world: its picture and what it is, then its name and description, who builds, and Back. */
+.panel:has(#view-mine:not([hidden])) { width: min(600px, calc(100vw - 32px)); }
+.panel:has(#view-mine:not([hidden])) > h1 { display: none; }
+#view-mine { text-align: left; }
+.mine-head { display: flex; align-items: center; gap: 16px; margin: 0 0 16px; }
+.mine-head .pic { flex: none; width: 132px; aspect-ratio: 16 / 9; border-radius: 14px; background: #ccc center / cover no-repeat; box-shadow: 0 0 0 2px rgba(31, 42, 55, 0.1), 0 3px 0 rgba(31, 42, 55, 0.12); }
+.mine-head .what { display: grid; gap: 4px; min-width: 0; }
+.panel .mine-head h2 { margin: 0; font-size: 28px; }
+.mine-head small { font-size: 14px; font-weight: 600; line-height: 1.35; opacity: 0.7; }
+.mine-box { display: block; margin: 0 0 12px; padding: 14px 16px; border: 1px solid rgba(31, 42, 55, 0.08); border-radius: 18px; background: #fffdf8; }
+.mine-field { display: grid; gap: 6px; margin: 0 0 12px; }
+.mine-field .label { display: flex; justify-content: space-between; font-size: 13px; font-weight: 800; color: rgba(31, 42, 55, 0.72); }
+.mine-field .label i { font-style: normal; font-weight: 700; opacity: 0.7; }
+#mine-name, #mine-about { box-sizing: border-box; width: 100%; padding: 0 14px; border: 1.5px solid rgba(31, 42, 55, 0.14); border-radius: 12px; background: #fff; color: var(--ink); font: inherit; font-size: 16px; font-weight: 700; outline: none; transition: border-color 0.15s, box-shadow 0.15s; user-select: text; -webkit-user-select: text; }
+#mine-name { height: 44px; }
+#mine-about { min-height: 64px; padding: 10px 14px; font-size: 15px; font-weight: 600; line-height: 1.4; resize: none; }
+#mine-about::placeholder { color: rgba(31, 42, 55, 0.4); }
+.mine-save { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+.panel .mine-save #mine-message { flex: 1; margin: 0; font-size: 13.5px; text-align: left; }
+#mine-rename { height: 40px; padding: 0 22px; }
+#mine-rename:disabled { opacity: 0.45; cursor: default; }
+.panel #view-mine h3 { margin: 0 0 10px; font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.6; }
+#mine-builders { display: grid; gap: 6px; max-height: 30vh; overflow-y: auto; }
+#mine-builders .players-empty { margin: 0; padding: 10px 12px; border-radius: 12px; background: rgba(31, 42, 55, 0.05); font-size: 14px; font-weight: 700; opacity: 0.75; }
+.panel p.mine-how { margin: 10px 0 0; font-size: 13px; line-height: 1.45; opacity: 0.75; }
+.mine-how .link { font-size: inherit !important; min-height: 0 !important; padding: 0 !important; display: inline !important; }
+.mine-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+.mine-foot .buttons { margin: 0; }
+.mine-foot #mine-back { min-width: 150px; }
+#mine-delete-sure { flex: 1 1 100%; justify-content: flex-start; gap: 10px; margin: 0; }
+#mine-delete-sure .note { flex: 1; text-align: left; }
+.mine-foot:has(#mine-delete-sure:not([hidden])) .buttons { margin-left: auto; }

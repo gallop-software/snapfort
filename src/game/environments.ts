@@ -83,6 +83,8 @@ export interface Environment {
   room: string;
   /** Needs the Full Game to build in (anyone may visit). */
   paid: boolean;
+  /** Anyone with the Full Game can make private worlds of this kind (see src/net/places.ts). */
+  ownable?: boolean;
   /** Its card on the menu, and what unlocking it promises. */
   /** (`closed`: said on the menu to someone without the Full Game, in a world they cannot even visit.) */
   card: { blurb: string; picture: string; perks: readonly string[]; closed?: string };

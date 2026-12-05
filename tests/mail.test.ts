@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { keyEmail, looksLikeEmail, maskEmail, replaceEmail, seatsEmail, sendKeyEmail, unlockLink } from "../worker/mail";
 
 describe("key emails", () => {
-  it("after buying: the key, how to use it elsewhere, a link to the Moon, and support", () => {
+  it("after buying: the key, how to use it elsewhere, a link to the game, and support", () => {
     const { subject, html, text } = keyEmail([{ key: "SNAP-7K2M-Q9XD-4RTW", seats: 1 }], "bought", "https://snapfort.io");
     expect(subject).toContain("SnapFort key");
     for (const part of [html, text]) {
       expect(part).toContain("SNAP-7K2M-Q9XD-4RTW");
-      expect(part).toContain("https://snapfort.io/moon");
+      expect(part).toContain("https://snapfort.io/#key=");
       expect(part).toContain("dev@webplant.media");
       expect(part).toContain("https://snapfort.io/terms");
       expect(part).toContain("Have a key?");
@@ -18,7 +18,7 @@ describe("key emails", () => {
   it("a key with several seats: says how many can play, that it is one key for all, and how the others get in", () => {
     const { html, text } = keyEmail([{ key: "SNAP-7K2M-Q9XD-4RTW", seats: 3 }], "bought", "https://snapfort.io");
     for (const part of [html, text]) {
-      expect(part).toContain("3 of you can now build");
+      expect(part).toContain("3 of you can now play");
       expect(part).toContain("3 players at a time");
       expect(part).toContain("For everyone else");
       expect(part).toContain("SNAP-7K2M-Q9XD-4RTW");
@@ -32,7 +32,7 @@ describe("key emails", () => {
     expect(seatsEmail("SNAP-7K2M-Q9XD-4RTW", 2, 4, "https://snapfort.io").subject).toContain("2 seats were added");
     for (const part of [html, text]) {
       expect(part).toContain("Your key now has 4 seats");
-      expect(part).toContain("https://snapfort.io/moon#key=SNAP-7K2M-Q9XD-4RTW");
+      expect(part).toContain("https://snapfort.io/#key=SNAP-7K2M-Q9XD-4RTW");
     }
     expect(text).not.toMatch(/<[a-z]/i);
   });
@@ -64,7 +64,7 @@ describe("key emails", () => {
 describe("email links", () => {
   it("key emails carry a button that unlocks the device it is tapped on, with the key after the #", () => {
     const link = unlockLink("https://snapfort.io", "SNAP-7K2M-Q9XD-4RTW");
-    expect(link).toBe("https://snapfort.io/moon#key=SNAP-7K2M-Q9XD-4RTW");
+    expect(link).toBe("https://snapfort.io/#key=SNAP-7K2M-Q9XD-4RTW");
     for (const kind of ["bought", "asked", "replaced", "given"] as const) {
       const { html, text } = keyEmail([{ key: "SNAP-7K2M-Q9XD-4RTW", seats: 1 }], kind, "https://snapfort.io");
       expect(html).toContain(`href="${link}"`);

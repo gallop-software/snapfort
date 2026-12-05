@@ -83,6 +83,10 @@ export class PlayersView {
   onReport: (id: string, why: ReportReason) => void = () => {};
   /** Someone was blocked or unblocked: what is on screen should follow. */
   onBlocksChange: () => void = () => {};
+  /** The owner of this private world lets player `id` build, or stops them. */
+  onLet: (id: string, on: boolean) => void = () => {};
+  /** In your own private world: who here has the Full Game (could be let build), and who has been let build. */
+  private owner: { paid: Set<string>; letIn: Set<string> } | null = null;
 
   private readonly listEl = document.getElementById("players-list")!;
   private readonly noteEl = document.getElementById("players-blocked")!;
@@ -109,6 +113,12 @@ export class PlayersView {
     this.paint();
   }
 
+  /** In your own private world, who could build and who does (null: not your world). */
+  setOwner(owner: { paid: readonly string[]; letIn: readonly string[] } | null): void {
+    this.owner = owner ? { paid: new Set(owner.paid), letIn: new Set(owner.letIn) } : null;
+    this.paint();
+  }
+
   /** The world answered a report. */
   reported(id: string, ok: boolean): void {
     this.reports.set(id, ok ? "sent" : "refused");
@@ -132,6 +142,7 @@ export class PlayersView {
       this.onBlocksChange();
     } else if (act === "report") this.asking = this.asking === player.id ? null : player.id;
     else if (act === "cancel") this.asking = null;
+    else if (act === "let") this.onLet(player.id, !this.owner?.letIn.has(player.id));
     else if (act === "why") {
       const why = button.dataset.why as ReportReason;
       this.asking = null;
@@ -170,7 +181,10 @@ export class PlayersView {
       : report === "sending" ? `<span class="note">Sending…</span>`
       : report === "refused" ? `<span class="note">Not sent: already reported, or too many reports just now</span>`
       : `<button type="button" class="small ghost" data-act="report">Report</button>`;
-    return `<div class="player" data-id="${p.id}"><div class="who">${name}</div><div class="acts">${said}<button type="button" class="small${blocked ? "" : " ghost"}" data-act="block">${blocked ? "Unblock" : "Block"}</button></div></div>`;
+    // In your own world: a player with the Full Game can be let build (and stopped).
+    const builds = this.owner?.letIn.has(p.id) ?? false;
+    const let_ = this.owner?.paid.has(p.id) ? `<button type="button" class="small${builds ? "" : " ghost"} let" data-act="let" title="${builds ? "They can build here: tap to stop them" : "Let them build here"}">${builds ? "✓ Builds here" : "Let build"}</button>` : "";
+    return `<div class="player" data-id="${p.id}"><div class="who">${name}</div><div class="acts">${let_}${said}<button type="button" class="small${blocked ? "" : " ghost"}" data-act="block">${blocked ? "Unblock" : "Block"}</button></div></div>`;
   }
 }
 

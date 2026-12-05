@@ -4,6 +4,7 @@ import { BUILD_ID } from "../src/net/protocol";
 import { WORLDS } from "../src/worlds";
 import type { KeyRecord } from "./ledger";
 import type { Ban, Report } from "./moderation";
+import { cleanPlaceId } from "../src/net/places";
 import { cleanUid } from "../src/net/moderation";
 import { looksLikeEmail, sendKeyEmail } from "./mail";
 import { cleanSeats } from "./seats";
@@ -63,9 +64,18 @@ export interface AdminOverview {
 const ledger = (env: Env) => env.LEDGER.get(env.LEDGER.idFromName("keys"));
 const moderation = (env: Env) => env.MODERATION.get(env.MODERATION.idFromName("moderation"));
 
-/** Every world's own room, and any other with someone in it (a dev server's test worlds). */
+const atlas = (env: Env) => env.ATLAS.get(env.ATLAS.idFromName("atlas"));
+
+/** Every world's own room, and any other with someone in it (private worlds, a dev server's test worlds). */
 async function allRooms(env: Env): Promise<string[]> {
-  return [...new Set([...WORLDS.map((w) => w.room), ...(await ledger(env).rooms())])];
+  return [...new Set([...WORLDS.map((w) => w.room), ...(await atlas(env).rooms())])];
+}
+
+/** Lifts a ban: the device can join again, and the private worlds its ban closed are open again. */
+export async function unban(env: Env, uid: string): Promise<{ ok: boolean; reopened: number }> {
+  const ok = await moderation(env).unban(uid);
+  const reopened = await atlas(env).unbanned(uid).catch(() => [] as string[]);
+  return { ok, reopened: reopened.length };
 }
 
 /**
@@ -73,11 +83,13 @@ async function allRooms(env: Env): Promise<string[]> {
  * now, in every world. `name` is only for the list of bans (the name it last
  * had in a report when not given).
  */
-export async function ban(env: Env, rawUid: string, why: string, name = ""): Promise<{ ban: Ban; kicked: number } | { error: string }> {
+export async function ban(env: Env, rawUid: string, why: string, name = ""): Promise<{ ban: Ban; kicked: number; closed: number } | { error: string }> {
   const uid = cleanUid(rawUid);
   if (!uid) return { error: "That is not a player id (12 letters and digits, from a report or the list of who is here)." };
   const book = moderation(env);
   const done = await book.ban(uid, name || (await book.nameOf(uid)), why || "");
+  // Every private world of every key this device has used: off the list, and everyone in them sent home.
+  const closed = await atlas(env).banned(uid).catch(() => [] as string[]);
   const kicked = await Promise.all(
     (await allRooms(env)).map(async (room) => {
       try {
@@ -87,7 +99,7 @@ export async function ban(env: Env, rawUid: string, why: string, name = ""): Pro
       }
     }),
   );
-  return { ban: done, kicked: kicked.reduce((a, b) => a + b, 0) };
+  return { ban: done, kicked: kicked.reduce((a, b) => a + b, 0), closed: closed.length };
 }
 
 /** Who is where, who is paid, and the totals. Light on every world: one short question each. */
@@ -112,7 +124,7 @@ export async function overview(env: Env): Promise<AdminOverview> {
     return {
       room: r.room,
       id: known?.id ?? r.env,
-      name: known?.name ?? r.env,
+      name: r.room.startsWith("place-") ? `${known?.name ?? r.env} · private (${r.room.slice("place-".length)})` : (known?.name ?? r.env),
       paid: known?.paid ?? false,
       pieces: r.pieces,
       joins: r.joins,
@@ -182,14 +194,25 @@ export class AdminApi extends WorkerEntrypoint<Env> {
   }
 
   /** Bans a device by its public id (from a report, or the list of who is here): it is let go now, and can no longer join. */
-  ban(uid: string, why = "", name = ""): Promise<{ ban: Ban; kicked: number } | { error: string }> {
+  ban(uid: string, why = "", name = ""): Promise<{ ban: Ban; kicked: number; closed: number } | { error: string }> {
     return ban(this.env, uid, why, name);
   }
 
   /** Lifts a ban. */
-  async unban(uid: string): Promise<{ ok: boolean }> {
+  async unban(uid: string): Promise<{ ok: boolean; reopened?: number }> {
     const clean = cleanUid(uid);
-    return { ok: !!clean && (await moderation(this.env).unban(clean)) };
+    return clean ? unban(this.env, clean) : { ok: false };
+  }
+
+  /** Every private world, newest first, with its owner's key (and whether a ban closed it). */
+  places(limit = 200) {
+    return atlas(this.env).all(limit);
+  }
+
+  /** Renames a private world (a name that should not have got past the filter). */
+  async renamePlace(id: string, name: string): Promise<{ ok: boolean }> {
+    const clean = cleanPlaceId(id);
+    return { ok: !!clean && (await atlas(this.env).setName(clean, name)) };
   }
 
   /** Every banned device, newest first. */

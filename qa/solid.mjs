@@ -22,7 +22,7 @@ const errors = [];
 const check = (name, ok, detail = "") => { results.push({ name, ok }); console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? "  — " + detail : ""}`); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function open(label, path = "/", key = null) {
+async function open(label, path = "/earth", key = null) {
   const context = await browser.newContext({ viewport: { width: 1000, height: 640 } });
   await context.addInitScript((k) => { if (k) localStorage.setItem("snapfort.key", k); localStorage.setItem("snapfort.tips", "done"); }, key);
   const page = await context.newPage();

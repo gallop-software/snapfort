@@ -1,0 +1,218 @@
+import { OWNABLE, worldOf } from "../worlds";
+import { herePicture } from "./worlds";
+import { site } from "../net/site";
+import { kindOf, MOST_PLACES, PLACE_ABOUT_MAX, type PlaceInfo, type PlaceKind } from "../net/places";
+
+const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** Typing in these boxes must not steer the builder or pick tools; Enter does what the box is for. */
+function quietBox(input: HTMLInputElement, enter: () => void): void {
+  input.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.key === "Enter") {
+      e.preventDefault();
+      enter();
+    } else if (e.key === "Escape") input.blur();
+  });
+}
+
+/**
+ * The panel that makes a private world: a picture for each world that can be
+ * owned, a name, and one button. Made, the page goes to the new world.
+ */
+export class NewWorldPanel {
+  /** Made: where it is. (The home page opens it there and then.) */
+  onMade: (path: string) => void = (path) => location.assign(path);
+  private kind: PlaceKind = OWNABLE[0]?.id ?? "";
+  private busy = false;
+
+  constructor(private readonly key: () => string | null) {
+    const kinds = el("newworld-kinds");
+    kinds.innerHTML = OWNABLE.map((w) => {
+      return `<button type="button" class="kind" role="radio" data-kind="${w.id}" aria-label="${escape(w.name)}"><span class="pic" style="background-image: url(${escape(w.card.picture)})"></span><b>${escape(w.name)}</b></button>`;
+    }).join("");
+    kinds.addEventListener("click", (e) => {
+      const button = (e.target as HTMLElement).closest<HTMLElement>("[data-kind]");
+      if (!button) return;
+      this.kind = button.dataset.kind as PlaceKind;
+      this.paintKinds();
+    });
+    el("newworld-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      void this.make();
+    });
+    quietBox(el<HTMLInputElement>("newworld-name"), () => void this.make());
+  }
+
+  /** Ready to make one: the kind of world you are in, if it can be one. */
+  reset(current: string): void {
+    this.kind = OWNABLE.some((w) => w.id === current) ? current : (OWNABLE[0]?.id ?? "");
+    this.paintKinds();
+    el<HTMLInputElement>("newworld-name").value = "";
+    this.say("");
+    el("newworld-count").textContent = `Up to ${MOST_PLACES} worlds each`;
+    void this.count();
+  }
+
+  private paintKinds(): void {
+    for (const b of el("newworld-kinds").querySelectorAll<HTMLElement>("[data-kind]")) {
+      const on = b.dataset.kind === this.kind;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-checked", String(on));
+    }
+  }
+
+  private say(text: string): void {
+    const m = el("newworld-message");
+    m.textContent = text;
+    m.hidden = !text;
+    m.classList.toggle("bad", !!text);
+  }
+
+  /** "You have 1 of 3 worlds". */
+  private async count(): Promise<void> {
+    const key = this.key();
+    if (!key) return;
+    try {
+      const response = await fetch(site("/api/places/mine"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) });
+      const { places } = (await response.json()) as { places?: unknown[] };
+      if (places) el("newworld-count").textContent = `You have ${places.length} of ${MOST_PLACES} worlds`;
+    } catch {
+      // The line stays as it was.
+    }
+  }
+
+  private async make(): Promise<void> {
+    if (this.busy) return;
+    const key = this.key();
+    const name = el<HTMLInputElement>("newworld-name").value;
+    if (!key) return this.say("Making a world comes with the Full Game.");
+    if (name.trim().length < 2) {
+      el("newworld-name").focus();
+      return this.say("Give your world a name.");
+    }
+    this.busy = true;
+    const button = el<HTMLButtonElement>("newworld-make");
+    button.disabled = true;
+    try {
+      const response = await fetch(site("/api/places/new"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key, kind: this.kind, name }) });
+      const data = (await response.json()) as { path?: string; error?: string };
+      if (data.path) return this.onMade(data.path);
+      this.say(data.error ?? "That did not work. Try again.");
+    } catch {
+      this.say("Could not reach SnapFort. Try again in a moment.");
+    } finally {
+      this.busy = false;
+      button.disabled = false;
+    }
+  }
+}
+
+/**
+ * The owner's panel in their own world: its name (and Rename), who they have
+ * let build (each with Stop), and Delete, which asks once more first.
+ */
+export class MinePanel {
+  /** Save: its name, and what it says about itself. */
+  onRename: (name: string, about: string) => void = () => {};
+  onStop: (bid: string) => void = () => {};
+  onDelete: () => void = () => {};
+  private info: PlaceInfo | null = null;
+
+  constructor() {
+    const name = el<HTMLInputElement>("mine-name");
+    const about = el<HTMLTextAreaElement>("mine-about");
+    el("mine-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      this.save();
+    });
+    quietBox(name, () => this.save());
+    // (Typing the description must not steer the builder either; Enter saves, as a line has no breaks.)
+    about.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter") {
+        e.preventDefault();
+        this.save();
+      } else if (e.key === "Escape") about.blur();
+    });
+    for (const box of [name, about]) box.addEventListener("input", () => this.paintSave());
+    el("mine-builders").addEventListener("click", (e) => {
+      const button = (e.target as HTMLElement).closest<HTMLElement>("[data-bid]");
+      if (button) this.onStop(button.dataset.bid!);
+    });
+    el("mine-delete").addEventListener("click", () => this.asking(true));
+    el("mine-delete-no").addEventListener("click", () => this.asking(false));
+    el("mine-delete-yes").addEventListener("click", () => {
+      this.asking(false);
+      this.onDelete();
+    });
+  }
+
+  private typed(): { name: string; about: string } {
+    return { name: el<HTMLInputElement>("mine-name").value.trim(), about: el<HTMLTextAreaElement>("mine-about").value.replace(/\s+/g, " ").trim() };
+  }
+
+  private save(): void {
+    const { name, about } = this.typed();
+    if (!this.info || (name === this.info.name && about === this.info.about)) return;
+    this.say("Saving…");
+    this.onRename(name, about);
+  }
+
+  /** Save is pressable once something is changed; the count of what is left to type. */
+  private paintSave(): void {
+    const { name, about } = this.typed();
+    el<HTMLButtonElement>("mine-rename").disabled = !this.info || (name === this.info.name && about === this.info.about) || name.length < 2;
+    const left = PLACE_ABOUT_MAX - el<HTMLTextAreaElement>("mine-about").value.length;
+    el("mine-about-count").textContent = left <= 20 ? String(left) : "";
+  }
+
+  private asking(on: boolean): void {
+    el("mine-delete-ask").hidden = on;
+    el("mine-delete-sure").hidden = !on;
+  }
+
+  /** What the world says about itself now. */
+  show(info: PlaceInfo): void {
+    const before = this.info;
+    this.info = info;
+    const name = el<HTMLInputElement>("mine-name");
+    const about = el<HTMLTextAreaElement>("mine-about");
+    if (document.activeElement !== name || before?.name !== info.name) name.value = info.name;
+    if (document.activeElement !== about || before?.about !== info.about) about.value = info.about;
+    const kind = worldOf(kindOf(info.id));
+    el("mine-pic").style.backgroundImage = `url(${herePicture() ?? kind.card.picture})`;
+    el("mine-kind").textContent = `A private ${kind.name} · anyone can visit, you choose who builds`;
+    const list = info.builders ?? [];
+    el("mine-builders").innerHTML =
+      list.length === 0
+        ? `<p class="players-empty">Only you, for now.</p>`
+        : list.map((b) => `<div class="player"><div class="who"><b>${escape(b.name)}</b></div><div class="acts"><button type="button" class="small ghost" data-bid="${escape(b.bid)}">Stop</button></div></div>`).join("");
+    this.paintSave();
+  }
+
+  /** Opening it: nothing left over from last time. */
+  reset(): void {
+    this.asking(false);
+    this.say("");
+    if (this.info) {
+      el<HTMLInputElement>("mine-name").value = this.info.name;
+      el<HTMLTextAreaElement>("mine-about").value = this.info.about;
+    }
+    this.paintSave();
+  }
+
+  /** What became of a save. */
+  renamed(error?: string): void {
+    this.say(error ?? "Saved.", !!error);
+    this.paintSave();
+  }
+
+  private say(text: string, bad = false): void {
+    const m = el("mine-message");
+    m.textContent = text;
+    m.hidden = !text;
+    m.classList.toggle("bad", bad);
+  }
+}

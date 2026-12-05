@@ -145,8 +145,18 @@ export interface PageGame {
   mayBuild(): boolean;
   /** Shows a few words of the world's own above the hotbar (HTML), or takes them away (null). */
   panel(html: string | null): void;
-  /** The other worlds there are: somewhere to go. `said` is the name as it goes in a sentence ("the Moon", "Mars"). */
+  /**
+   * The other worlds there are: somewhere to go, public and private (the
+   * private ones this page has heard of: the busiest first). `said` is the
+   * name as it goes in a sentence ("the Moon", "Mars").
+   */
   worlds(): { id: string; name: string; said?: string }[];
+  /**
+   * The ship's dashboard: every world there is to fly to (public and private,
+   * the busiest first). The player picks one, and `pick` is told which (its
+   * id, for `travel` and the server's `toWorld`); nothing, if they close it.
+   */
+  chooseWorld(pick: (id: string) => void): void;
   /**
    * Leaves for another world, still playing: its page opens in place of this
    * one, and is handed `note` (plain data) as its `arrival`.

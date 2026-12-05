@@ -26,7 +26,9 @@ export const world: Environment = {
   said: "Mars",
   path: "/mars",
   room: "mars",
-  paid: true,
+  paid: false,
+  // Anyone with the Full Game can make a private one.
+  ownable: true,
   card: {
     blurb: "Build the machine that gives the red planet air, then spread your wings and fly.",
     picture: "https://cdn.snapfort.io/worlds/mars.jpg",

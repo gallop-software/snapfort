@@ -8,9 +8,11 @@ import { cutsIntoBody, type Box } from "../src/game/solids";
 import { checkRange, findImpact, hitPoints, launchPoint, pieceBounds, planFlight, strike, throwVelocity, trebuchetBase, type Flight, type Vec } from "../src/game/trebuchet";
 import { materialAllowed, type Piece } from "../src/game/pieces";
 import { halfCellsOf, saidName, type Environment } from "../src/game/environments";
-import { DEFAULT_WORLD, serverOf, worldOf, WORLDS } from "../src/worlds";
+import { DEFAULT_WORLD, OWNABLE, serverOf, worldOf, WORLDS } from "../src/worlds";
 import { cleanKey } from "../src/net/keys";
 import type { Ledger } from "./ledger";
+import type { Atlas, PlaceRecord } from "./atlas";
+import { cleanPlaceId, kindOf, placeRoom, type PlaceInfo } from "../src/net/places";
 import type { Moderation, SaidLine } from "./moderation";
 import { stripeLive, type StripeEnv } from "./stripe";
 import type { MailBinding } from "./mail";
@@ -40,12 +42,16 @@ import {
 export interface Env extends StripeEnv {
   WORLD: DurableObjectNamespace<World>;
   LEDGER: DurableObjectNamespace<Ledger>;
+  /** Every private world, and how many are in each world (see worker/atlas.ts). */
+  ATLAS: DurableObjectNamespace<Atlas>;
   /** Reports and bans (see worker/moderation.ts). */
   MODERATION: DurableObjectNamespace<Moderation>;
   ASSETS: Fetcher;
   ADMIN_SECRET?: string;
   /** Cloudflare Email Service: sends buyers their keys. */
   EMAIL?: MailBinding;
+  /** The Studio bucket behind cdn.snapfort.io: private worlds' pictures. */
+  MEDIA?: R2Bucket;
 }
 
 /** Kept with each socket, so it survives the object hibernating. */
@@ -71,6 +77,8 @@ interface Attachment extends WirePlayer {
   here?: boolean;
   /** When they joined (ms): until their first heartbeat, that counts as heard from. */
   joined?: number;
+  /** In a private world: builds there because its owner let their key in. */
+  letIn?: boolean;
 }
 
 /** How often silent connections are looked for, and how long silence lasts before one is dropped, ms. */
@@ -104,6 +112,8 @@ const FLUSH_MS = 5_000;
 const TICK_MS = 100;
 /** The position broadcast stops after this many quiet ticks. */
 const IDLE_TICKS = 20;
+/** A private world's facts (owner, who may build) are asked for again when someone joins this long after they were last had, ms. */
+const PLACE_FRESH_MS = 60_000;
 /** How long the change log is kept, for rolling back vandalism. */
 const LOG_MS = 7 * 24 * 3600_000;
 /** Positions accepted, in centimetres: the building area plus a margin, and as high as a world's own flying can take a builder. */
@@ -191,6 +201,16 @@ export class World extends DurableObject<Env> {
   private environmentKnown = false;
   /** This world's name ("main", "moon", a test world's): set once, by the Worker, and saved. */
   private name = "";
+  /**
+   * A private world (see worker/atlas.ts): its id, set once by the Worker and
+   * saved; and its facts (name, owner, who may build) as the Atlas last said,
+   * null when it has none (no such world, or deleted). Null id: a public world.
+   */
+  private place: string | null = null;
+  private placeRecord: PlaceRecord | null = null;
+  private placeAt = 0;
+  /** Deleted by its owner: everything of it is gone, and nobody gets in. */
+  private gone = false;
   /** When each socket last sent anything (heartbeats aside, which Cloudflare answers and times itself). */
   private readonly heard = new Map<WebSocket, number>();
   /** Sockets whose hello is being answered (their key is being checked). */
@@ -235,6 +255,7 @@ export class World extends DurableObject<Env> {
     if (url.pathname === "/ws") {
       this.learnEnvironment(request.headers.get("x-snapfort-env"));
       this.learnName(request.headers.get("x-snapfort-world"));
+      this.learnPlace(request.headers.get("x-snapfort-place"));
       const pair = new WebSocketPair();
       const [client, server] = [pair[0], pair[1]];
       this.ctx.acceptWebSocket(server);
@@ -285,6 +306,7 @@ export class World extends DurableObject<Env> {
         // it was removed from this device, so its seat is free and they play free from here on.
         const before = player.key;
         const access = await this.mayBuild(msg.key, player.id, player.tab, msg.take === true);
+        if (this.place) this.placeAccess(player, access);
         // Switched to another key (their own, after sharing one): the old one is free for whoever
         // else plays with it, and taking it over there no longer sends this player back to visiting.
         if (before && before !== access.key) this.ledger().release(before, this.name, player.id).catch(() => {});
@@ -297,8 +319,16 @@ export class World extends DurableObject<Env> {
         if (!player.builder) this.release(player.id);
         send(ws, { t: "access", builder: player.builder, ...(access.full ? { reason: "full" as const } : {}), ...(access.seats ? { seats: access.seats } : {}) });
         serverOf(this.environment).access?.(this.room(), player.id);
+        if (player.uid && (access.key ?? access.spare)) this.atlas().saw(player.uid, (access.key ?? access.spare)!).catch(() => {});
+        if (this.place) this.tellPlace();
         return;
       }
+      case "let":
+        return this.letIn(ws, player, msg.who, msg.bid, msg.on === true);
+      case "rename":
+        return this.rename(ws, player, msg.name, msg.about);
+      case "unmake":
+        return this.unmake(ws, player);
       case "move":
         // An outdated page stands still where it is, until it restarts.
         if (player.outdated) return;
@@ -351,6 +381,8 @@ export class World extends DurableObject<Env> {
       return ws.close(1008, "Another version: reload the page");
     }
     if (this.players.has(ws) || this.greeting.has(ws)) return;
+    // A private world that is not there (never was, deleted, or closed with its owner's ban): back home.
+    if (this.place && !(await this.placeOpen())) return closed(ws);
     this.greeting.add(ws);
     // A fresh id on every join, never used before, so piece ids made with it never clash.
     const n = this.ctx.storage.sql.exec<{ value: number }>(
@@ -372,6 +404,7 @@ export class World extends DurableObject<Env> {
       send(ws, { t: "error", reason: "banned" });
       return ws.close(4003, "Removed by the owner");
     }
+    if (this.place) this.placeAccess(null, access);
     const builder = access.builder;
     if (this.players.has(ws) || ws.readyState !== WebSocket.OPEN) {
       if (access.key) this.ledger().release(access.key, this.name, id).catch(() => {});
@@ -396,8 +429,11 @@ export class World extends DurableObject<Env> {
     if (uid) player.uid = uid;
     if (access.key) player.key = access.key;
     if (access.spare) player.spare = access.spare;
+    if (this.place && builder && access.key && access.key !== this.placeRecord?.owner) player.letIn = true;
     ws.serializeAttachment(player);
     this.players.set(ws, player);
+    // The device a key is used on, so that banning the device closes the key's worlds.
+    if (uid && (access.key ?? access.spare)) this.atlas().saw(uid, (access.key ?? access.spare)!).catch(() => {});
     const others = [...this.players.values()].filter((p) => p !== player);
     send(ws, {
       t: "welcome",
@@ -417,6 +453,7 @@ export class World extends DurableObject<Env> {
     void this.keepWatch();
     this.broadcast({ t: "join", player: publicPlayer(player) }, ws);
     this.tellCount();
+    if (this.place) this.tellPlace();
     serverOf(this.environment).joined?.(this.room(), player.id);
   }
 
@@ -479,6 +516,7 @@ export class World extends DurableObject<Env> {
       }, BACK_WITHIN_MS));
     }
     this.tellCount();
+    if (this.place) this.tellPlace();
     if (this.players.size === 0) this.flush();
   }
 
@@ -632,9 +670,13 @@ export class World extends DurableObject<Env> {
     this.ctx.storage.sql.exec("INSERT OR REPLACE INTO state (key, value) VALUES ('environment', ?)", this.environment.id);
   }
 
-  /** Tells the ledger how many builders are here now, for the world cards on everyone's menu. */
+  /** Tells the Atlas how many are here now, for the list of worlds on everyone's menu. */
   private tellCount(): void {
-    if (this.name) this.ledger().present(this.name, this.players.size).catch(() => {});
+    if (this.name && !this.gone) this.atlas().present(this.name, this.players.size).catch(() => {});
+  }
+
+  private atlas() {
+    return this.env.ATLAS.get(this.env.ATLAS.idFromName("atlas"));
   }
 
   private ledger() {
@@ -651,7 +693,8 @@ export class World extends DurableObject<Env> {
    * who is paid (`key`) and who plays free.
    */
   private async mayBuild(rawKey: unknown, playerId: string, tab: string | undefined, take: boolean): Promise<Access> {
-    const free = !this.environment.paid;
+    // (In a private world, who builds is then decided by placeAccess.)
+    const free = !this.environment.paid && !this.place;
     const key = cleanKey(rawKey);
     if (!key) return { builder: free };
     try {
@@ -690,7 +733,8 @@ export class World extends DurableObject<Env> {
   async demote(playerId: string): Promise<void> {
     for (const [ws, player] of this.players) {
       if (player.id !== playerId) continue;
-      player.builder = !this.environment.paid;
+      player.builder = !this.environment.paid && !this.place;
+      delete player.letIn;
       // (Still theirs, without a seat. If the key was replaced instead, their page asks again in a moment and this is put right.)
       if (player.key) player.spare = player.key;
       delete player.key;
@@ -699,6 +743,7 @@ export class World extends DurableObject<Env> {
       send(ws, { t: "access", builder: player.builder, reason: "elsewhere" });
       serverOf(this.environment).access?.(this.room(), player.id);
     }
+    if (this.place) this.tellPlace();
   }
 
   /** An outdated page tried to build: everything in the action is refused (it is told to restart). */
@@ -706,6 +751,172 @@ export class World extends DurableObject<Env> {
     if (!Number.isInteger(seq) || !Array.isArray(list)) return;
     send(ws, { t: "ack", seq: seq as number, rejected: list.map((_, i) => i), extra: [] });
     send(ws, { t: "update" });
+  }
+
+  // ── A private world ────────────────────────────────────────────────────
+
+  /** Takes the private world the Worker says this is, the first time, and saves it. */
+  private learnPlace(id: string | null): void {
+    const clean = cleanPlaceId(id);
+    if (this.place || !clean) return;
+    this.place = clean;
+    this.ctx.storage.sql.exec("INSERT OR REPLACE INTO state (key, value) VALUES ('place', ?)", clean);
+  }
+
+  /** Whether this private world is there to join: its facts asked of the Atlas when they are old. */
+  private async placeOpen(): Promise<boolean> {
+    if (this.gone || !this.place) return false;
+    if (Date.now() - this.placeAt > PLACE_FRESH_MS || !this.placeRecord) {
+      try {
+        this.placeRecord = await this.atlas().place(this.place);
+        this.placeAt = Date.now();
+      } catch {
+        // The Atlas could not be asked: what was known before stands (nothing, the first time: not open).
+      }
+    }
+    return !!this.placeRecord && !this.placeRecord.hidden && kindOf(this.place) === this.environment.id;
+  }
+
+  /** Whether a key may build in this private world: its owner's, or one the owner let in. */
+  private mayBuildHere(key: string | undefined): boolean {
+    const record = this.placeRecord;
+    return !!key && !!record && !record.hidden && (key === record.owner || record.builders.some((b) => b.key === key));
+  }
+
+  /** In a private world, a player's access is the owner's say: seated on a key the owner let in (or the owner's own), or visiting. */
+  private placeAccess(player: Attachment | null, access: Access): void {
+    access.builder = this.mayBuildHere(access.key);
+    if (!player) return;
+    if (access.builder && access.key !== this.placeRecord?.owner) player.letIn = true;
+    else delete player.letIn;
+  }
+
+  /** What a page here is told about this private world: the owner hears who builds, and who could. */
+  private placeInfoFor(player: Attachment): PlaceInfo | null {
+    const record = this.placeRecord;
+    if (!record || !this.place) return null;
+    const owner = !!player.key && player.key === record.owner;
+    // The one here who takes the world's picture now and then: its owner if here, or else whoever has been building here longest.
+    const camera = this.cameraHere() === player;
+    if (!owner) return { id: record.id, name: record.name, about: record.about, owner: false, ...(camera ? { camera } : {}) };
+    const here = [...this.players.values()].filter((p) => p !== player);
+    return {
+      id: record.id,
+      name: record.name,
+      about: record.about,
+      owner: true,
+      ...(camera ? { camera } : {}),
+      builders: record.builders.map((b) => ({ bid: b.bid, name: b.name })),
+      paid: here.filter((p) => p.key && p.key !== record.owner).map((p) => p.id),
+      letIn: here.filter((p) => p.letIn).map((p) => p.id),
+    };
+  }
+
+  /** Who takes this private world's picture: its owner if here, or else the builder let in who came first. */
+  private cameraHere(): Attachment | null {
+    const record = this.placeRecord;
+    if (!record) return null;
+    const here = [...this.players.values()];
+    return here.find((p) => p.key === record.owner) ?? here.find((p) => p.letIn && p.builder) ?? null;
+  }
+
+  /** Tells everyone here about this private world (each as they may hear it). */
+  private tellPlace(): void {
+    for (const [ws, player] of this.players) {
+      const place = this.placeInfoFor(player);
+      if (place) send(ws, { t: "place", place });
+    }
+  }
+
+  /**
+   * The Atlas says this private world's facts changed (its name, who may
+   * build): everyone's access is worked out again, those it changed for are
+   * told, and everyone hears the new facts.
+   */
+  async placeChanged(record: PlaceRecord): Promise<void> {
+    if (this.gone || !this.place || record.id !== this.place) return;
+    this.placeRecord = record;
+    this.placeAt = Date.now();
+    if (record.hidden) return this.placeGone(false);
+    for (const [ws, player] of this.players) {
+      const was = player.builder === true;
+      const now = this.mayBuildHere(player.key);
+      if (now && player.key !== record.owner) player.letIn = true;
+      else delete player.letIn;
+      if (now === was) continue;
+      player.builder = now;
+      ws.serializeAttachment(player);
+      if (!now) this.release(player.id);
+      send(ws, { t: "access", builder: now });
+      serverOf(this.environment).access?.(this.room(), player.id);
+    }
+    this.tellPlace();
+  }
+
+  /**
+   * This private world is closed (its owner was banned) or deleted: everyone
+   * in it is told, and sent home. Deleted, everything of it is wiped.
+   */
+  async placeGone(deleted: boolean): Promise<void> {
+    if (this.placeRecord) this.placeRecord = { ...this.placeRecord, hidden: true };
+    for (const [ws] of [...this.players]) {
+      closed(ws);
+      this.drop(ws);
+    }
+    if (!deleted) return;
+    this.gone = true;
+    this.placeRecord = null;
+    this.dirty.clear();
+    this.unsavedLog = [];
+    this.damageDirty = false;
+    if (this.flushTimer) clearTimeout(this.flushTimer);
+    this.flushTimer = null;
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+  }
+
+  /** The owner lets a player here build (or stops them), or stops someone who is not here (`bid`). */
+  private async letIn(ws: WebSocket, player: Attachment, who: unknown, bid: unknown, on: boolean): Promise<void> {
+    const record = this.placeRecord;
+    if (!this.place || !record || !player.key || player.key !== record.owner) return send(ws, { t: "owned", what: "let", error: "Only the owner can do that." });
+    const target = typeof who === "string" ? [...this.players.values()].find((p) => p.id === who) : undefined;
+    let ok = false;
+    try {
+      if (target) {
+        if (!target.key) return send(ws, { t: "owned", what: "let", error: `${target.name} needs the Full Game to build.` });
+        ok = on ? await this.atlas().letIn(this.place, record.owner, target.key, target.name) : await this.atlas().letOut(this.place, record.owner, { key: target.key });
+      } else if (!on && typeof bid === "string" && /^[a-z0-9]{10}$/.test(bid)) {
+        ok = await this.atlas().letOut(this.place, record.owner, { bid });
+      }
+    } catch {
+      ok = false;
+    }
+    send(ws, { t: "owned", what: "let", ...(ok ? {} : { error: "That did not work. Try again." }) });
+  }
+
+  /** The owner renames this world. */
+  private async rename(ws: WebSocket, player: Attachment, name: unknown, about?: unknown): Promise<void> {
+    const record = this.placeRecord;
+    if (!this.place || !record || !player.key || player.key !== record.owner) return send(ws, { t: "owned", what: "rename", error: "Only the owner can rename this world." });
+    try {
+      const done = await this.atlas().rename(this.place, record.owner, name, about);
+      send(ws, { t: "owned", what: "rename", ...("error" in done ? { error: done.error } : {}) });
+    } catch {
+      send(ws, { t: "owned", what: "rename", error: "That did not work. Try again." });
+    }
+  }
+
+  /** The owner deletes this world: everyone is sent home, and it is gone. */
+  private async unmake(ws: WebSocket, player: Attachment): Promise<void> {
+    const record = this.placeRecord;
+    if (!this.place || !record || !player.key || player.key !== record.owner) return send(ws, { t: "owned", what: "unmake", error: "Only the owner can delete this world." });
+    let ok = false;
+    try {
+      ok = await this.atlas().remove(this.place, record.owner);
+    } catch {
+      ok = false;
+    }
+    if (!ok) send(ws, { t: "owned", what: "unmake", error: "That did not work. Try again." });
   }
 
   // ── Who is really here ─────────────────────────────────────────────────
@@ -734,7 +945,9 @@ export class World extends DurableObject<Env> {
       }
       this.drop(ws);
     }
-    if (this.players.size > 0) await this.ctx.storage.setAlarm(now + SWEEP_MS);
+    // (Said again now and then, so the list of worlds knows this one is still busy.)
+    this.tellCount();
+    if (this.players.size > 0 && !this.gone) await this.ctx.storage.setAlarm(now + SWEEP_MS);
   }
 
   /** A visitor tried to build: everything in the action is refused. */
@@ -1142,7 +1355,14 @@ export class World extends DurableObject<Env> {
           return undefined;
         }
       },
-      worlds: () => WORLDS.filter((w) => w !== this.environment && !w.apart).map((w) => ({ id: w.id, name: w.name, said: saidName(w) })),
+      // (From a private world, the public world it was made from is somewhere else to go.)
+      worlds: () => WORLDS.filter((w) => (w !== this.environment || this.place) && !w.apart).map((w) => ({ id: w.id, name: w.name, said: saidName(w) })),
+      canGo: (id) => {
+        if (id === this.place || this.environment.apart) return false;
+        const place = cleanPlaceId(id);
+        if (place) return OWNABLE.some((w) => w.id === kindOf(place));
+        return WORLDS.some((w) => w.id === id && !w.apart && (w !== this.environment || !!this.place));
+      },
       who: (id) => {
         const p = find(id)?.player;
         return p ? { name: p.name, color: p.color } : null;
@@ -1159,8 +1379,22 @@ export class World extends DurableObject<Env> {
       test: () => this.name.startsWith("test-"),
       solidThings: () => this.solidThings(),
       toWorld: async (worldId, data) => {
+        // A private world: only one the Atlas has, and open (nothing is woken for a world that is not there).
+        const place = cleanPlaceId(worldId);
+        if (place) {
+          if (place === this.place) return undefined;
+          try {
+            const record = await this.atlas().place(place);
+            if (!record || record.hidden) return undefined;
+            const name = placeRoom(place);
+            return await this.env.WORLD.get(this.env.WORLD.idFromName(name)).fromWorld(record.kind, name, this.environment.id, data, place);
+          } catch (error) {
+            console.error(error);
+            return undefined;
+          }
+        }
         const to = WORLDS.find((w) => w.id === worldId);
-        if (!to || to === this.environment) return undefined;
+        if (!to || (to === this.environment && !this.place)) return undefined;
         try {
           const name = this.roomNameOf(to);
           return await this.env.WORLD.get(this.env.WORLD.idFromName(name)).fromWorld(to.id, name, this.environment.id, data);
@@ -1192,9 +1426,10 @@ export class World extends DurableObject<Env> {
    * It says which world this is and what it is called, as the Worker does when
    * someone joins, in case nobody has been here yet.
    */
-  fromWorld(envId: string, name: string, fromId: string, data: unknown): unknown {
+  fromWorld(envId: string, name: string, fromId: string, data: unknown, place?: string): unknown {
     this.learnEnvironment(envId);
     this.learnName(name);
+    if (place) this.learnPlace(place);
     const answer = serverOf(this.environment).fromWorld?.(this.room(), fromId, data);
     return answer === undefined ? undefined : JSON.parse(JSON.stringify(answer));
   }
@@ -1241,6 +1476,7 @@ export class World extends DurableObject<Env> {
       this.build.halfCells = halfCellsOf(this.environment);
     }
     this.name = sql.exec<{ value: string }>("SELECT value FROM state WHERE key = 'name'").toArray()[0]?.value ?? "";
+    this.place = cleanPlaceId(sql.exec<{ value: string }>("SELECT value FROM state WHERE key = 'place'").toArray()[0]?.value);
     // Hits taken by pieces that have not broken yet.
     const saved = sql.exec<{ value: string }>("SELECT value FROM state WHERE key = 'damage'").toArray()[0];
     if (saved) for (const [id, hits] of JSON.parse(saved.value) as [string, number][]) this.damage.set(id, hits);
@@ -1292,6 +1528,7 @@ export class World extends DurableObject<Env> {
   private flush(): void {
     if (this.flushTimer) clearTimeout(this.flushTimer);
     this.flushTimer = null;
+    if (this.gone) return;
     if (this.dirty.size === 0 && this.unsavedLog.length === 0 && !this.damageDirty) return;
     const sql = this.ctx.storage.sql;
     const now = Date.now();
@@ -1385,6 +1622,16 @@ function put(ws: WebSocket, text: string): void {
 function send(ws: WebSocket, msg: ServerMessage): void {
   flush(ws);
   put(ws, JSON.stringify(msg));
+}
+
+/** This private world is not there: the page is told, and goes home. */
+function closed(ws: WebSocket): void {
+  send(ws, { t: "error", reason: "closed" });
+  try {
+    ws.close(4004, "This world is closed");
+  } catch {
+    // Already closing.
+  }
 }
 
 const publicPlayer = (p: Attachment): WirePlayer => ({ id: p.id, name: p.name, color: p.color, ...(p.uid ? { uid: p.uid } : {}) });

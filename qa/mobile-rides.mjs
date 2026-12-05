@@ -1,6 +1,6 @@
 /**
  * Riding and launching on a phone, by touch alone: the rover, the helicopter,
- * the Starship's seat and visiting a paid world. The thumbs have what the ride
+ * the Starship's seat and visiting someone's private world. The thumbs have what the ride
  * needs and nothing for building; every offer to get on has its button.
  * Needs the Gallop dev server with Stripe test keys in .dev.vars.
  * Run: npm run qa:mobile-rides
@@ -79,18 +79,12 @@ const none = (shown, ids) => ids.every((id) => !shown.includes(id));
   check("opening the menu with Up held lets go of it", !(await g.sf(() => window.snapfort.input.isDown("Space"))));
   await g.ctx.close();
 }
-// ── Visiting ─────────────────────────────────────────────────────────────
+// ── Visiting someone's private world ─────────────────────────────────────
 {
-  const g = await open("/moon", false);
+  const made = await fetch(new URL("/api/places/new", base), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key, kind: "moon", name: `Rides ${Date.now().toString(36)}` }) }).then((r) => r.json());
+  const g = await open(`/w/${made.id}`, false);
   const s = await g.shown();
-  check("visiting: walk, jump, look, and Unlock; nothing for building", s.includes("visit-bar") && s.includes("t-jump") && none(s, BUILDING), s.join(" "));
-  await g.p.tap("#visit-buy"); await wait(600);
-  check("Unlock opens what the Full Game is", await g.p.isVisible("#view-unlock"));
-  const fits = await g.sf(() => { const o = document.getElementById("overlay"); return o.scrollHeight <= o.clientHeight + 1; });
-  check("…and it fits", fits);
-  await g.p.screenshot({ path: "qa/shots/mobile-unlock.png" });
-  await g.p.tap("#unlock-later"); await wait(500);
-  check("Keep visiting goes back", await g.sf(() => window.snapfort.input.locked));
+  check("visiting a private world: walk, jump, look; nothing for building, nothing to buy", s.includes("visit-bar") && s.includes("t-jump") && none(s, BUILDING) && (await g.sf(() => !document.getElementById("visit-buy").checkVisibility())), s.join(" "));
   await g.ctx.close();
 }
 check("no errors", errors.length === 0, errors.slice(0, 3).join(" | "));

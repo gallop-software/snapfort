@@ -542,13 +542,15 @@ export function startStarships(game: PageGame): WorldFeature & { pads: Map<numbe
   };
 
   /** Where a site's rocket is bound: where it is flying to, else what its pilot chose, else the first other world there is. Null when there is nowhere. */
-  const destinationOf = (pad: Pad) => game.worlds().find((w) => w.id === (pad.flight?.to || pad.to)) ?? game.worlds()[0] ?? null;
+  const destinationOf = (pad: Pad) => {
+    const id = pad.flight?.to || pad.to;
+    // (A private world this page has not heard of yet: named as one.)
+    return game.worlds().find((w) => w.id === id) ?? (id ? { id, name: "a private world", said: "a private world" } : (game.worlds()[0] ?? null));
+  };
   /** A world's name as it goes in a sentence: "the Moon", "Mars". */
   const said = (w: { name: string; said?: string }) => w.said ?? `the ${w.name}`;
-  /** Whether this player chooses where a site's rocket goes: the pilot, with more than one place to go, before the countdown. */
-  const choosing = (pad: Pad) => pad.pilot === game.myId() && game.worlds().length > 1 && !pad.count && !pad.flight;
-  /** The move key (left or right) as it was last frame, so one press changes the destination once. */
-  let turned = 0;
+  /** Whether this player chooses where a site's rocket goes: the pilot, before the countdown (on the ship's dashboard, as they launch). */
+  const choosing = (pad: Pad) => pad.pilot === game.myId() && !pad.count && !pad.flight;
   const fuelling = (pad: Pad) => Math.max(0, Math.ceil((pad.readyAt - serverNow()) / 1000));
 
   /** A line about a site for the panel. */
@@ -803,7 +805,7 @@ export function startStarships(game: PageGame): WorldFeature & { pads: Map<numbe
     },
 
     /** In a seat, the ship carries the player; getting out sets them down. */
-    drive(_dt: number, input: DriveInput): boolean {
+    drive(_dt: number, _input: DriveInput): boolean {
       if (putDown) {
         // (Wherever it is meant to be, on clear ground: a piece, a pad or a ship may stand on the spot.)
         game.player.seat(...(game.clearSpot(...putDown) ?? putDown));
@@ -813,15 +815,6 @@ export function startStarships(game: PageGame): WorldFeature & { pads: Map<numbe
       if (game.player.knockedDown) return false;
       const s = mine(), incoming = myShip();
       if (!s && !incoming) return false;
-      // The pilot's move keys, left and right, go through the places it can fly to.
-      const turn = input.strafe > 0.5 ? 1 : input.strafe < -0.5 ? -1 : 0;
-      if (s && turn !== 0 && turned === 0 && choosing(s.pad)) {
-        const list = game.worlds();
-        const at = Math.max(0, list.findIndex((w) => w.id === destinationOf(s.pad)?.id));
-        send({ k: "pad-to", to: list[(at + turn + list.length) % list.length]!.id });
-        game.sound.tone("sine", 620, 820, 0.07, 0.14);
-      }
-      turned = turn;
       const c = s ? cabinOf(s.pad) : cabinOfShip(incoming!.ship);
       game.player.seat(c[0], Math.min(1490, c[1] + 0.9), c[2]);
       return true;
@@ -929,7 +922,7 @@ export function startStarships(game: PageGame): WorldFeature & { pads: Map<numbe
           const at = s ?? nearLift();
           // In a seat: where it is bound, who chooses, and how to change it.
           const to = s && !s.pad.flight && !s.pad.count ? destinationOf(s.pad) : null;
-          const bound = !to || !s ? "" : choosing(s.pad) ? game.touch ? `<small>◀ Push left or right to pick where ▶</small>` : `<small>Going to ${said(to)} · <kbd>A</kbd> <kbd>D</kbd> to change</small>` : game.worlds().length > 1 ? `<small>Going to ${said(to)}: the pilot picks</small>` : "";
+          const bound = !to || !s ? "" : choosing(s.pad) ? `<small>${game.touch ? "Tap Launch" : "Click"} to choose where to go</small>` : `<small>Going to ${said(to)}: the pilot picks</small>`;
           panel(at ? statusOf(at) + bound : null);
         }
       }
@@ -988,7 +981,15 @@ export function startStarships(game: PageGame): WorldFeature & { pads: Map<numbe
       if (wait > 0) return game.toast(`Still fuelling: ${wait} s`);
       const to = destinationOf(s.pad);
       if (!to) return game.toast("There is nowhere to fly to yet");
-      send({ k: "pad-launch", to: to.id });
+      if (!choosing(s.pad)) return send({ k: "pad-launch", to: to.id });
+      // The pilot: the ship's dashboard, with every world there is (the busiest first); the one chosen is where it goes.
+      game.chooseWorld((id) => {
+        const now = mine();
+        if (!now || now.pad.flight || now.pad.count) return;
+        send({ k: "pad-to", to: id });
+        send({ k: "pad-launch", to: id });
+        game.sound.tone("sine", 620, 820, 0.07, 0.14);
+      });
     },
 
     /** The Starship tool is picked: show the plan of the site being aimed at and the part that would go on, or where a new one would start. */

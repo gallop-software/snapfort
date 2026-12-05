@@ -3,7 +3,7 @@ import { join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import { MATERIALS, PIECE_TYPES } from "../src/game/pieces";
 import { ROOF_SHAPES } from "../src/game/environments";
-import { DEFAULT_WORLD, WORLDS, worldAtPath, worldOf } from "../src/worlds";
+import { DEFAULT_WORLD, WORLDS, worldAtPath, worldOf, worldPageAt } from "../src/worlds";
 
 /**
  * The guard rails around worlds. The building core is shared and frozen; each
@@ -32,8 +32,12 @@ describe("the list of worlds", () => {
     for (const key of ["id", "path", "room"] as const) expect(new Set(WORLDS.map((w) => w[key])).size).toBe(WORLDS.length);
   });
 
-  it("starts with a free world at the front door, where anything unknown ends up", () => {
-    expect(DEFAULT_WORLD.path).toBe("/");
+  it("starts with a free world, what a world is taken to be when none is named; the front door is the home page", () => {
+    expect(DEFAULT_WORLD.path).not.toBe("/");
+    expect(worldPageAt("/")).toBeNull();
+    expect(worldPageAt("/no-such-world")).toBeNull();
+    for (const w of WORLDS) expect(worldPageAt(w.path)).toEqual({ env: w, place: null });
+    expect(worldPageAt(`/w/${DEFAULT_WORLD.id}-abcd2345`)?.place).toBe(`${DEFAULT_WORLD.id}-abcd2345`);
     expect(DEFAULT_WORLD.paid).toBe(false);
     expect(worldOf("no-such-world")).toBe(DEFAULT_WORLD);
     expect(worldOf(undefined)).toBe(DEFAULT_WORLD);

@@ -225,6 +225,19 @@ export class Input {
   }
 
   /**
+   * The mouse was captured for this canvas before this game began listening
+   * (the home page did it, on the click that chose the world): taken as this
+   * game's capture. False if it is not captured now.
+   */
+  adopt(): boolean {
+    if (this.touch || this.locked || document.pointerLockElement !== this.canvas) return this.locked;
+    this.locked = true;
+    this.lockedAt = performance.now();
+    this.onLockChange(true);
+    return true;
+  }
+
+  /**
    * Captures the mouse. Browsers refuse for about a second after the player
    * presses Esc, so a refused request is tried once more a moment later (the
    * click that asked still counts as permission for a few seconds).

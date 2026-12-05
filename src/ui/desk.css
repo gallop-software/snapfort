@@ -132,10 +132,12 @@ body:not(.touch) .buttons button, body:not(.touch) button.buy-big { height: 56px
 body:not(.touch) .panel :is(button, a).link { font-size: 15px; }
 
 /* The menu: the worlds, one line, one button, and who you are. */
-body:not(.touch) #worlds { gap: 16px; margin: 18px 0 0; }
+body:not(.touch) #worlds { margin: 14px 0 4px; }
+body:not(.touch) #newworld-name { height: 56px; border-radius: 16px; font-size: 18px; }
+body:not(.touch) .panel:has(#view-newworld:not([hidden])) { width: min(640px, calc(100vw - 32px)); }
 body:not(.touch) .world { cursor: pointer; }
 body:not(.touch) .world:not([href]):hover { transform: translateY(-2px); }
-body:not(.touch) .world .pic { aspect-ratio: 4 / 3; }
+body:not(.touch) .world .pic { aspect-ratio: 16 / 9; }
 body:not(.touch) .world .info { padding: 9px 13px 11px; }
 body:not(.touch) .world .info b { font-size: 20px; }
 body:not(.touch) .world .info small, body:not(.touch) .world.current .pic::after { display: none; }
@@ -144,23 +146,17 @@ body:not(.touch) .builders.none { display: none; }
 body:not(.touch) .builders { font-size: 13.5px; }
 body:not(.touch) .world .badge { display: none; }
 body:not(.touch):not(.owned) .world .badge.paid { display: block; left: 10px; top: 10px; width: 36px; height: 36px; padding: 0; border-radius: 50%; font-size: 0; background: var(--sun) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231f2a37' stroke-width='2.6' stroke-linejoin='round'%3E%3Crect x='6' y='11' width='12' height='9' rx='2' fill='%231f2a37'/%3E%3Cpath d='M8.5 11V8.5a3.5 3.5 0 0 1 7 0V11'/%3E%3C/svg%3E") center / 24px no-repeat; }
-body:not(.touch) #world-line { min-height: 20px; margin: 14px 0; font-size: 16px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0.8; }
-body:not(.touch) #view-menu:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; }
-body:not(.touch) #view-menu > * { grid-column: 1 / -1; }
-body:not(.touch) #view-menu > .buttons { grid-column: 2; grid-row: 6; }
-body:not(.touch) #view-menu > #touch-note { grid-row: 5; margin: 0 0 12px; }
-body:not(.touch) #view-menu > #paid-offer { grid-row: 4; margin: 0 0 16px; }
-body:not(.touch) #view-menu > #menu-links { display: contents; }
-body:not(.touch) #playing-as { grid-column: 1; grid-row: 6; justify-self: start; max-width: calc(100% - 12px); height: 48px; padding: 0 18px 0 10px; border-radius: 999px; background: #fff; box-shadow: 0 0 0 2px rgba(31, 42, 55, 0.1); font-size: 16px; text-decoration: none; }
+body:not(.touch) #world-line { font-size: 15px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0.8; }
+body:not(.touch) #view-menu > #touch-note { margin: 0 0 12px; }
+body:not(.touch) #view-menu > #paid-offer { margin: 0 0 16px; }
+body:not(.touch) #playing-as { flex: none; max-width: 34%; height: 48px; padding: 0 18px 0 10px; border-radius: 999px; background: #fff; box-shadow: 0 0 0 2px rgba(31, 42, 55, 0.1); font-size: 16px; text-decoration: none; }
 body:not(.touch) #playing-as b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body:not(.touch) #me-dot { order: -1; flex: none; width: 26px; height: 26px; }
-body:not(.touch) #menu-links .links { grid-column: 3; grid-row: 6; justify-self: end; align-items: center; gap: 8px; }
+body:not(.touch) #menu-links .links { align-items: center; gap: 8px; }
 body:not(.touch) :is(#open-controls, #open-settings) { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px rgba(31, 42, 55, 0.1); color: var(--ink); }
 body:not(.touch) :is(#open-controls, #open-settings, #playing-as):hover { box-shadow: 0 0 0 3px var(--coral); }
 body:not(.touch) :is(#open-controls, #open-settings) svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 body:not(.touch) #menu-links .links a { margin-left: 6px; }
-body:not(.touch) #play-free { min-width: 220px; font-size: 25px; height: 60px; }
-body:not(.touch) #play-free:not(:disabled)::before { content: "▶"; margin-right: 12px; font-size: 0.75em; }
 body:not(.touch) #paid-offer { gap: 8px; }
 body:not(.touch).paid-world:not(.owned) #view-menu .buttons .primary { height: 52px; font-size: 18px; }
 
@@ -200,14 +196,6 @@ body:not(.touch) .panel > #view-paused { grid-column: 1; grid-row: 2; align-self
 body:not(.touch) .panel:has(#view-paused:not([hidden])) > #settings { grid-column: 2; grid-row: 1 / span 2; margin: 0; }
 body:not(.touch) #view-paused .buttons { flex-direction: column; align-items: stretch; gap: 10px; margin: 18px 0 16px; }
 body:not(.touch) #paused-extras button { height: 48px; font-size: 17px; }
-body:not(.touch) .mini-title { display: none; }
-body:not(.touch) .mini-worlds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; }
-body:not(.touch) .mini-world { position: relative; display: block; height: 74px; padding: 0; overflow: hidden; }
-body:not(.touch) .mini-world:hover { box-shadow: 0 0 0 3px var(--coral); }
-body:not(.touch) .mini-world .pic { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; }
-body:not(.touch) .mini-world b { position: absolute; left: 0; right: 0; bottom: 0; padding: 16px 11px 6px; background: linear-gradient(transparent, rgba(15, 22, 33, 0.85)); color: #fff; font-size: 16px; text-align: left; }
-body:not(.touch) .mini-world .builders { position: absolute; right: 10px; bottom: 8px; color: #fff; }
-body:not(.touch) .mini-world.current b::after { content: ""; }
 body:not(.touch) .paused-links { margin: 14px 0 0; opacity: 1; }
 body:not(.touch) .panel:has(#view-settings:not([hidden])) { display: flex; flex-direction: column; width: min(560px, calc(100vw - 32px)); }
 body:not(.touch) .panel > #view-settings { display: contents; }
@@ -255,9 +243,8 @@ body:not(.touch) #unlock-later { margin-top: 10px; }
   body:not(.touch) .panel h1 { font-size: 32px; }
   body:not(.touch) .world .pic { aspect-ratio: 16 / 9; }
   body:not(.touch) #worlds { margin-top: 12px; }
-  body:not(.touch) #world-line { margin: 10px 0; }
   body:not(.touch) .setting { min-height: 50px; }
-  body:not(.touch) .mini-world { height: 60px; }
+  body:not(.touch) #menu-links { bottom: -14px; margin: 8px -24px -16px; padding: 10px 24px 12px; }
   body:not(.touch) .how { min-height: 58px; padding: 5px 12px; }
   body:not(.touch) #desk-help { gap: 8px; }
 }
@@ -265,4 +252,29 @@ body:not(.touch) #unlock-later { margin-top: 10px; }
 @media (min-width: 1500px) and (min-height: 850px) {
   body:not(.touch) :is(#hotbar-wrap, #keys-now, #words, #words-top, #online, #chat-chip) { zoom: 1.2; }
   body:not(.touch) .panel { zoom: 1.2; }
+}
+
+/* The home page: room for each world's line under its name. */
+html.home body:not(.touch) .world .info small { display: block; }
+
+/* (After the computer's own spacing for the list: room under the last row, over the foot.) */
+html.home body #worlds { margin-top: 0; margin-bottom: 32px; }
+/* (Short windows too: the home page stays edge to edge.) */
+html.home body:not(.touch) #overlay { padding: 0; }
+html.home body:not(.touch) #menu-links { bottom: 0; margin: auto 0 0; padding: 12px max(24px, calc((100% - 1180px) / 2)); }
+
+/* A narrow window: the paused panel in one column (the logo, what to do, then the settings). */
+@media (max-width: 760px) {
+  body:not(.touch) .panel:has(#view-paused:not([hidden])) { display: flex; flex-direction: column; width: min(520px, calc(100vw - 24px)); padding: 22px 18px 20px; }
+  body:not(.touch) .panel:has(#view-paused:not([hidden])) > h1 { order: 0; margin-top: 0; }
+  body:not(.touch) .panel > #view-paused { order: 1; }
+  body:not(.touch) .panel:has(#view-paused:not([hidden])) > #settings { order: 2; margin: 4px 0 0; }
+  body:not(.touch) #view-paused .buttons { margin: 14px 0 10px; }
+  body:not(.touch) .panel:has(#view-settings:not([hidden])) { padding: 22px 18px 20px; }
+  body:not(.touch) .setting { grid-template-columns: 96px minmax(0, 1fr); }
+}
+/* Narrower still: each setting's name over its control. */
+@media (max-width: 420px) {
+  body:not(.touch) .setting { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 0; }
+  body:not(.touch) #settings { padding: 2px 14px; }
 }

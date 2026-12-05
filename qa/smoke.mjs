@@ -16,8 +16,8 @@ const check = (name, ok, detail = "") => { if (!ok) failed++; console.log(`${ok 
 const first = await (await browser.newContext()).newPage();
 await first.goto(base);
 await first.waitForSelector("#worlds .world");
-const worlds = await first.$$eval("#worlds .world", (list) => list.map((a) => ({ id: a.dataset.env, /* The card of the world you are in is not a link: it is where you are. */ href: a.getAttribute("href") ?? location.pathname + location.search, name: a.querySelector("b").textContent, paid: a.classList.contains("paid") })));
-check("the menu lists the worlds", worlds.length >= 2, worlds.map((w) => w.name).join(", "));
+const worlds = await first.$$eval("#worlds .world:not(.new):not(.private)", (list) => list.map((a) => ({ id: a.dataset.env, href: a.getAttribute("href"), name: a.querySelector("b").textContent, paid: a.classList.contains("paid") })));
+check("the home page lists the worlds", worlds.length >= 2, worlds.map((w) => w.name).join(", "));
 const build = await first.evaluate(() => fetch("/api/store").then((r) => r.json()).then((j) => j.build));
 console.log(`build ${build}`);
 await first.context().close();
@@ -32,7 +32,7 @@ for (const w of worlds) {
   page.on("request", (r) => requests.push(r.url()));
   await page.goto(`${base}${w.href}${local ? `${w.href.includes("?") ? "&" : "?"}world=smoke${Date.now().toString(36)}` : ""}`);
   await page.waitForSelector("body.ready", { timeout: 45000 });
-  check(`${w.name}: loads and is marked as the world you are in`, (await page.evaluate(() => document.body.dataset.env)) === w.id && (await page.$eval(".world.current", (a) => a.dataset.env)) === w.id);
+  check(`${w.name}: loads, with its own card and name`, (await page.evaluate(() => document.body.dataset.env)) === w.id && (await page.isVisible("#world-here")) && (await page.textContent("#world-here b")) === w.name);
   check(`${w.name}: connected to its shared world`, !(await page.isVisible("#net")) || !/offline|reconnect/i.test(await page.textContent("#net")), await page.textContent("#play-free"));
   check(`${w.name}: the play button is ready`, await page.isEnabled("#play-free"), await page.textContent("#play-free"));
   const pages = requests.filter((u) => /\/assets\/page-[\w-]+\.js/.test(u));

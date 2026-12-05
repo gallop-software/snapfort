@@ -9,7 +9,7 @@
  */
 import { chromium } from "playwright-core";
 
-const base = new URL(process.argv[2] ?? (process.env.QA_BASE ?? (process.env.QA_BASE ?? "http://localhost:5173")) + "/");
+const base = new URL(process.argv[2] ?? (process.env.QA_BASE ?? (process.env.QA_BASE ?? "http://localhost:5173")) + "/earth");
 const world = `pres-${Date.now().toString(36)}`;
 const wsUrl = `${base.protocol === "https:" ? "wss" : "ws"}://${base.host}/ws?world=${world}`;
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--enable-unsafe-webgpu", "--use-angle=metal", "--ignore-gpu-blocklist"] });
@@ -18,7 +18,7 @@ const errors = [];
 const check = (name, ok, detail = "") => { results.push({ name, ok }); console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? "  — " + detail : ""}`); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function open(path = "/", play = true) {
+async function open(path = "/earth", play = true) {
   const context = await browser.newContext({ viewport: { width: 1100, height: 700 } });
   await context.addInitScript(() => localStorage.setItem("snapfort.tips", "done"));
   const page = await context.newPage();
@@ -46,7 +46,7 @@ function bot(name, tab, ping = false) {
   });
 }
 
-const watcher = await open("/");
+const watcher = await open("/earth");
 check("one builder: the count says 1", (await online(watcher)) === 1);
 
 // ── The same tab joining twice ──────────────────────────────────────────
@@ -60,7 +60,7 @@ second.close(); await wait(700);
 check("leaving properly: back to 1 at once", (await online(watcher)) === 1);
 
 // ── A reload leaves no ghost ────────────────────────────────────────────
-const reloader = await open("/");
+const reloader = await open("/earth");
 await wait(500);
 const names = () => sf(watcher, () => [...window.snapfort.remotes.remotes.values()].map((r) => r.player.name));
 const before = await names();
@@ -71,7 +71,7 @@ check("a builder who reloads three times is still one builder to the others", (a
 // World switch and back.
 await reloader.goto(new URL(`/moon?world=${world}`, base).toString()); await reloader.waitForSelector("body.ready"); await wait(800);
 check("…switching to the Moon leaves Earth at once", (await online(watcher)) === 1);
-await reloader.goto(new URL(`/?world=${world}`, base).toString()); await reloader.waitForSelector("body.ready"); await wait(800);
+await reloader.goto(new URL(`/earth?world=${world}`, base).toString()); await reloader.waitForSelector("body.ready"); await wait(800);
 check("…and coming back counts once", (await online(watcher)) === 2);
 await reloader.context().close();
 await wait(800);
@@ -92,7 +92,7 @@ alive.close();
 await wait(700);
 
 // ── A page from an older version ────────────────────────────────────────
-const old = await open("/?build=20000101000000", false);
+const old = await open("/earth?build=20000101000000", false);
 // (Playing, as someone would be when a new version goes live.)
 await sf(old, () => window.snapfort.startMode("free"));
 await wait(800);

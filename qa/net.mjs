@@ -8,7 +8,7 @@
 import { chromium } from "playwright-core";
 const base = process.env.QA_BASE ?? "http://localhost:5173", results = [], wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const b = await chromium.launch({ channel: "chrome", headless: true, args: ["--enable-unsafe-webgpu", "--use-angle=metal", "--ignore-gpu-blocklist"] });
-const open = async (world, path = "/") => { const ctx = await b.newContext({ viewport: { width: 1000, height: 640 } }); await ctx.addInitScript(() => localStorage.setItem("snapfort.tips", "done")); const p = await ctx.newPage(); p.errs = []; p.on("pageerror", (e) => p.errs.push(e.message.slice(0, 140))); await p.goto(`${base}${path}?world=${world}`); await p.waitForSelector("body.ready", { timeout: 60000 }); await p.click("#play-free"); await wait(700); return p; };
+const open = async (world, path = "/earth") => { const ctx = await b.newContext({ viewport: { width: 1000, height: 640 } }); await ctx.addInitScript(() => localStorage.setItem("snapfort.tips", "done")); const p = await ctx.newPage(); p.errs = []; p.on("pageerror", (e) => p.errs.push(e.message.slice(0, 140))); await p.goto(`${base}${path}?world=${world}`); await p.waitForSelector("body.ready", { timeout: 60000 }); await p.click("#play-free"); await wait(700); return p; };
 const check = (name, ok, detail = "") => { results.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? "  — " + detail : ""}`); };
 const size = (p) => p.evaluate(() => window.snapfort.state.size);
 const dump = (p) => p.evaluate(() => [...window.snapfort.state.all()].map((x) => `${x.id}:${x.type}:${x.x},${x.y},${x.z},${x.rot}:${x.edit}:${x.material}`).sort().join("|"));

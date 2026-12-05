@@ -5,7 +5,7 @@ const browser = await chromium.launch({ channel: "chrome", headless: true, args:
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let bad = 0;
 const say = (ok, text) => { if (!ok) bad++; console.log(`${ok ? "PASS" : "FAIL"}  ${text}`); };
-for (const path of ["/", "/moon", "/mars", "/snapwars"]) {
+for (const path of ["/earth", "/moon", "/mars", "/snapwars"]) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 760 } });
   await context.addInitScript(() => localStorage.setItem("snapfort.tips", "done"));
   const page = await context.newPage();

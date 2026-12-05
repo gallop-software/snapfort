@@ -77,7 +77,7 @@ export function clock(seconds: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-type View = "menu" | "paused" | "captured" | "controls" | "settings" | "unlock" | "update" | "players";
+type View = "menu" | "paused" | "captured" | "controls" | "settings" | "unlock" | "update" | "players" | "newworld" | "mine" | "dashboard";
 
 /** The plain HTML overlay: hotbar, crosshair, readouts, messages and the menu panel. */
 export class Hud {
@@ -96,6 +96,9 @@ export class Hud {
     unlock: el("view-unlock"),
     update: el("view-update"),
     players: el("view-players"),
+    newworld: el("view-newworld"),
+    mine: el("view-mine"),
+    dashboard: el("view-dashboard"),
   };
   /** Where Back goes from Controls (the menu, or the settings while playing). */
   private controlsFrom: View = "menu";
@@ -137,7 +140,7 @@ export class Hud {
     this.overlay.addEventListener("click", (e) => {
       const beside = pressedBeside && e.target === this.overlay;
       pressedBeside = false;
-      if (beside && (this.view === "paused" || this.view === "unlock" || this.view === "players")) actions.resume();
+      if (beside && (this.view === "paused" || this.view === "unlock" || this.view === "players" || this.view === "mine" || this.view === "dashboard" || (this.view === "newworld" && document.body.classList.contains("in-game")))) actions.resume();
     });
     el("captured-menu").addEventListener("click", () => actions.menu());
     // The menu's links: Controls and Settings are panels of their own, with a way back.
@@ -152,9 +155,9 @@ export class Hud {
     el("players-back").addEventListener("click", () => (this.playersFromPlay ? actions.resume() : this.show("paused")));
     el("open-settings").addEventListener("click", () => this.show("settings"));
     // The card of the world you are in plays it.
-    el("worlds").addEventListener("click", (e) => {
+    el("world-here").addEventListener("click", () => {
       const free = el<HTMLButtonElement>("play-free");
-      if ((e.target as HTMLElement).closest(".world.current") && !free.disabled) free.click();
+      if (!free.disabled) free.click();
     });
     el("playing-as").addEventListener("click", () => this.show("settings"));
     // Computers: Enter presses the panel's big button, and Esc goes back.
@@ -166,12 +169,13 @@ export class Hud {
         if (on?.closest("input, select")) return on.blur();
         if (this.view === "controls") this.show(this.controlsFrom);
         else if (this.view === "settings") this.show("menu");
-        else if (this.view === "unlock" && !document.body.classList.contains("in-game")) this.show("menu");
+        else if ((this.view === "unlock" || this.view === "newworld") && !document.body.classList.contains("in-game")) this.show("menu");
+        else if (this.view === "mine") this.show("paused");
         else return;
         return e.stopImmediatePropagation();
       }
       if ((e.code !== "Enter" && e.code !== "NumpadEnter") || on?.closest("input, select, textarea, button, a, summary")) return;
-      const big = { menu: "play-free", paused: "resume", controls: "controls-back", settings: "settings-back", players: "players-back", captured: "retry", update: "update-restart", unlock: null }[this.view as View];
+      const big = { menu: "play-free", paused: "resume", controls: "controls-back", settings: "settings-back", players: "players-back", captured: "retry", update: "update-restart", unlock: null, newworld: "newworld-make", mine: "mine-back", dashboard: null }[this.view as View];
       const button = big ? el<HTMLButtonElement>(big) : null;
       if (!button || button.disabled) return;
       e.preventDefault();

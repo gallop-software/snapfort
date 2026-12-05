@@ -7,9 +7,9 @@ import { world as EARTH } from "./world";
 const piece = (type: Piece["type"], material: Piece["material"]): Piece => ({ id: "p", type, x: 0, y: 0, z: 0, rot: 0, material, edit: 0 });
 
 describe("Earth", () => {
-  it("is the free world at the front door, saved as it always was", () => {
+  it("is free, at /earth (the front door is the home page of worlds), saved as it always was", () => {
     expect(EARTH.paid).toBe(false);
-    expect(EARTH.path).toBe("/");
+    expect(EARTH.path).toBe("/earth");
     expect(EARTH.room).toBe("main");
   });
 

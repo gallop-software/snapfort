@@ -8,10 +8,13 @@ export const world: Environment = {
   id: "earth",
   name: "Earth",
   said: "Earth",
-  path: "/",
+  // (The site's front door, /, is the page of worlds to choose from.)
+  path: "/earth",
   // The first world ever saved, from before worlds had names of their own.
   room: "main",
   paid: false,
+  // Anyone with the Full Game can make a private one.
+  ownable: true,
   card: {
     blurb: "Build castles, fire trebuchets, and fly a Starship to the Moon.",
     picture: "https://cdn.snapfort.io/worlds/meadow.jpg",

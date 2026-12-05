@@ -11,7 +11,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 
-const base = new URL(process.argv[2] ?? (process.env.QA_BASE ?? (process.env.QA_BASE ?? "http://localhost:5173")) + "/");
+const base = new URL(process.argv[2] ?? (process.env.QA_BASE ?? (process.env.QA_BASE ?? "http://localhost:5173")) + "/earth");
 const world = `pay-${Date.now().toString(36)}`;
 /** A fresh buyer address each run (one email per address every 5 minutes). */
 const buyerEmail = `qa-buyer-${Date.now().toString(36)}@example.com`;
@@ -20,6 +20,7 @@ const browser = await chromium.launch({ channel: "chrome", headless: true, args:
 const results = [];
 const errors = [];
 const check = (name, ok, detail = "") => { results.push({ name, ok }); console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? "  — " + detail : ""}`); };
+const until = async (fn, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn().catch(() => false)) return true; await wait(200); } return false; };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const api = (path, body) => fetch(new URL(path, base), body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, ...(await r.json().catch(() => ({}))) }));
 const stripeGet = (path) => fetch(`https://api.stripe.com/v1/${path}`, { headers: { Authorization: `Bearer ${vars.STRIPE_SECRET_KEY}` } }).then((r) => r.json());
@@ -70,7 +71,7 @@ check("…so is an old one (a replay)", (await webhook(event, sign(event, Math.f
 check("…and one with no signature", (await webhook(event, "")).status === 400);
 check("a genuine 'paid' webhook makes the key valid (a buyer who closed the tab still gets it)", (await webhook(event, sign(event))).status === 200 && (await api("/api/key", { key: pendingKey })).valid === true);
 const mailed = sentEmails().filter((m) => m.includes(pendingKey));
-check("…and the buyer is emailed the key, once, branded SnapFort with how to use it elsewhere", mailed.length === 1 && mailed[0].includes("Thanks! The Full Game is yours.") && mailed[0].includes("Have a key?") && mailed[0].includes("/moon"), `${mailed.length} emails with the key`);
+check("…and the buyer is emailed the key, once, branded SnapFort with how to use it elsewhere", mailed.length === 1 && mailed[0].includes("Thanks! The Full Game is yours.") && mailed[0].includes("Have a key?") && mailed[0].includes("/#key="), `${mailed.length} emails with the key`);
 await webhook(event, sign(event));
 check("Stripe sending the same webhook again does not email again", sentEmails().filter((m) => m.includes(pendingKey)).length === 1);
 // Seats: several players on one key, bought together or added later.
@@ -122,15 +123,14 @@ check("finding keys by email is for the admin only", (await fetch(new URL(`/admi
 
 // ── Visiting and buying in the browser ───────────────────────────────────
 const plain = await open("/moon");
-check("on the Moon without the Full Game, you visit: no building", (await builder(plain)) === false && (await plain.textContent("#play-free")) === "Visit the Moon");
-check("…and while Stripe is in test mode the public sees that it is not for sale, and cannot buy", await sf(plain, () => { const b = document.getElementById("offer-buy"); return b.disabled && b.textContent === "Not for sale right now"; }));
+check("on the Moon without the Full Game, you build: it is free", await until(async () => (await builder(plain)) === true) && (await plain.textContent("#play-free")) !== "Visit the Moon");
+check("…and while Stripe is in test mode the public sees that it is not for sale, and cannot buy", await sf(plain, () => { const b = document.getElementById("unlock-buy"); return b.disabled && b.textContent === "Not for sale right now"; }));
 await plain.context().close();
 
-const page = await open("/moon?testpay");
-check("with ?testpay, the Moon's menu has a big Unlock the Moon · $7 button", (await page.isVisible("#offer-buy")) && (await page.textContent("#offer-buy")) === "Unlock the Moon · $7" && !(await sf(page, () => document.getElementById("offer-buy").disabled)));
-// Playing together: the unlock panel counts the players.
-await page.click("#offer-more"); await wait(400);
-check("'Playing together?' opens the unlock panel, with Players − 1 +", (await page.isVisible("#view-unlock")) && (await page.textContent("#seats-count")) === "1" && (await page.textContent("#unlock-buy")) === "Unlock · $7" && (await sf(page, () => document.getElementById("seats-less").disabled)));
+const page = await open("/?testpay");
+// New world on the home page, without the Full Game: the unlock panel, which counts the players.
+await page.click(".world.new"); await wait(400);
+check("with ?testpay, New world opens the unlock panel, with Players − 1 + and Unlock · $7 to press", (await page.isVisible("#view-unlock")) && (await page.textContent("#seats-count")) === "1" && (await page.textContent("#unlock-buy")) === "Unlock · $7" && (await sf(page, () => document.getElementById("seats-less").disabled)));
 await page.click("#seats-more"); await page.click("#seats-more");
 check("…+ twice: 'Unlock for 3 players · $21'", (await page.textContent("#unlock-buy")) === "Unlock for 3 players · $21" && (await page.textContent("#seats-count")) === "3");
 await page.screenshot({ path: "qa/shots/pay-players.png" });
@@ -178,14 +178,16 @@ if (back) {
   await page.waitForSelector("body.ready", { timeout: 30000 });
   await wait(2500);
   const after = await sf(page, () => ({ thanks: !document.getElementById("thanks").hidden, key: document.getElementById("thanks-key").textContent, saved: localStorage.getItem("snapfort.key"), url: location.href }));
-  check("paying brings you back to the Moon with a thank-you and your key", after.thanks && /^SNAP-/.test(after.key) && after.saved === after.key && !after.url.includes("paid="), JSON.stringify(after));
+  check("paying brings you back to the home page with a thank-you and your key", after.thanks && /^SNAP-/.test(after.key) && after.saved === after.key && !after.url.includes("paid="), JSON.stringify(after));
   const said = await sf(page, () => ({ title: document.getElementById("thanks-title").textContent, seats: document.getElementById("thanks-seats").textContent, store: document.getElementById("store-seats").textContent }));
   check("…the thank-you says it is for 3 players, all on this one key; Settings shows 3 seats", said.title === "Thanks! The Full Game is yours, for 3 players." && said.seats.includes("same key") && said.store === "3 seats" && (await api("/api/key", { key: after.key })).seats === 3, JSON.stringify(said));
   // Stripe's webhook for the same purchase (it arrives as well as the page coming back): counted once.
   const late = JSON.stringify({ id: "evt_late", type: "checkout.session.completed", livemode: false, data: { object: { id: checkoutId, client_reference_id: after.key, payment_status: "paid", livemode: false, customer_details: { email: "qa-late@example.com" } } } });
   await webhook(late, sign(late));
   check("…Stripe's webhook for the same purchase changes nothing: still 3 seats", (await api("/api/key", { key: after.key })).seats === 3);
-  check("…and building is open at once", await builder(page));
+  await page.click(".world.new"); await wait(500);
+  check("…and New world now opens the panel to make one", await page.isVisible("#view-newworld"));
+  await page.click("#newworld-back"); await wait(200);
   check("…the key is in Settings with a Copy button", (await sf(page, () => !document.getElementById("store-owned").hidden)) && (await page.textContent("#store-key")) === after.key);
   await page.screenshot({ path: "qa/shots/pay-thanks.png" });
   boughtKey = after.key;
@@ -205,10 +207,10 @@ await owner.context().close();
 
 // Another device: type the key in.
 const other = await open("/moon");
-await other.click("#offer-key");
+await other.click("#open-settings"); await other.click("#store-have-key");
 await other.fill("#store-key-input", "snap-0000-0000-0000");
 await other.click("#store-enter button[type=submit]"); await wait(800);
-check("another device: a wrong key is turned down", (await other.textContent("#store-message")).includes("not") && !(await builder(other)));
+check("another device: a wrong key is turned down", (await other.textContent("#store-message")).includes("not"));
 await other.fill("#store-key-input", ownedKey.toLowerCase());
 await other.click("#store-enter button[type=submit]"); await wait(1500);
 check("…the bought key unlocks it, with no reload", (await builder(other)) && (await sf(other, () => !document.getElementById("store-owned").hidden)), await other.textContent("#store-message"));
@@ -216,15 +218,15 @@ await other.context().close();
 
 // "Lost your key?" in Settings.
 const asker = await open("/moon");
-await asker.click("#offer-key");
+await asker.click("#open-settings"); await asker.click("#store-have-key");
 await asker.click("#store-lost-open");
 await asker.fill("#store-lost-email", "someone@example.com");
 await asker.click("#store-lost button[type=submit]"); await wait(800);
-check("Settings: 'Lost your key?' takes an email and says the key is on its way, without showing it", (await asker.textContent("#store-message")).includes("on its way") && !(await builder(asker)));
+check("Settings: 'Lost your key?' takes an email and says the key is on its way, without showing it", (await asker.textContent("#store-message")).includes("on its way"));
 await asker.context().close();
 
 // The free Earth world needs nothing.
-const earth = await open("/");
+const earth = await open("/earth");
 check("Earth: everyone builds, no key needed", await builder(earth));
 await earth.context().close();
 

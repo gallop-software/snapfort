@@ -19,7 +19,7 @@ const browser = await chromium.launch({ channel: "chrome", headless: true, args:
 const results = [], errors = [];
 const check = (name, ok, detail = "") => { results.push({ name, ok }); console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? "  — " + detail : ""}`); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-async function open(label, key, path = "/") {
+async function open(label, key, path = "/earth") {
   const context = await browser.newContext({ viewport: { width: 1100, height: 680 } });
   await context.addInitScript((k) => { if (k) localStorage.setItem("snapfort.key", k); localStorage.setItem("snapfort.tips", "done"); }, key ?? null);
   const page = await context.newPage();
@@ -130,6 +130,10 @@ await sf(r, () => new MutationObserver(() => { if (!document.getElementById("vie
 // The builder stands by the mount, to be blown away.
 await stand(b, MOUNT[0] + 11, 0.95, MOUNT[2]);
 await click(r); await wait(700);
+check("the pilot's click opens the ship's dashboard: every world to fly to, with pictures", await sf(r, () => !document.getElementById("view-dashboard").hidden && ["moon", "mars"].every((w) => document.querySelector(`#dashboard-list [data-place="${w}"]`)) && !document.querySelector('#dashboard-list [data-place="snapwars"]') && !document.querySelector('#dashboard-list [data-place="earth"]')));
+const privates = await sf(r, async () => { const list = await (await fetch("/api/places", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).json(); return list.places.filter((p) => p.private).length; });
+check("…private worlds too, when there are any", privates === 0 || (await sf(r, () => document.querySelectorAll("#dashboard-list .dest.private").length > 0)), `${privates} private`);
+await r.click('#dashboard-list [data-place="moon"]'); await wait(700);
 check("a click from a seat starts the countdown, for everyone to see", /Lift-off in \d+/.test(await panel(r)) && (await star(b)).pads[0].count > 0, await panel(r));
 await wait(10200);
 s = await star(b);
@@ -186,6 +190,7 @@ await stand(r, -107.5 - 10, 0.95, -137.5 - 6); await wait(21000);
 await r.keyboard.press("KeyH"); await wait(900);
 check("...and rides it", (await star(r)).seated === 1, await toast(r));
 await click(r); await wait(600);
+await r.click('#dashboard-list [data-place="earth"]'); await wait(600);
 check("its countdown is for Earth", /Lift-off in/.test(await panel(r)) && (await star(r)).pads[0].to === "earth", await panel(r));
 await r.waitForURL((u) => !/\/moon/.test(u.pathname), { timeout: 50000 }).catch(() => {});
 check("the rider's page follows the ship back to Earth", !/\/moon/.test(r.url()), r.url());
@@ -242,7 +247,9 @@ await b.keyboard.press("KeyH"); await wait(900);
 check("(the builder rides this time)", (await star(b)).seated === 1, await toast(b));
 check("the panel warns that something is built in its way", /built in its way/.test(await panel(b)), await panel(b));
 await wait(Math.max(0, 20500 - (Date.now() - rebuilt)));
-await click(b); await wait(10400);
+await click(b); await wait(500);
+await b.click('#dashboard-list [data-place="moon"]');
+await wait(9900);
 let thrown = false, high = 0, boomSeen = false;
 for (let i = 0; i < 80; i++) {
   await wait(100);

@@ -8,6 +8,7 @@ import { world as snapwars } from "./snapwars/world";
 import { server as moonServer } from "./moon/server";
 import { world as moon } from "./moon/world";
 import type { WorldServer } from "./serverDoors";
+import { kindOf, placeAtPath } from "../net/places";
 
 /**
  * The list of worlds. This is the one shared file that names them: everything
@@ -20,6 +21,9 @@ import type { WorldServer } from "./serverDoors";
  */
 export const WORLDS: readonly Environment[] = [earth, moon, mars, snapwars];
 
+/** The worlds anyone with the Full Game can make private ones of. */
+export const OWNABLE: readonly Environment[] = WORLDS.filter((w) => w.ownable);
+
 /** Each world's own rules on the server, by world id. */
 const SERVERS: Readonly<Record<string, WorldServer>> = { [earth.id]: earthServer, [moon.id]: moonServer, [mars.id]: marsServer, [snapwars.id]: snapwarsServer };
 
@@ -28,7 +32,7 @@ export function serverOf(env: Environment): WorldServer {
   return SERVERS[env.id] ?? {};
 }
 
-/** Where anything unknown ends up: the first world, at the site's front door. */
+/** The first world: what a world is taken to be when none is named. (The site's front door, /, is the home page of worlds.) */
 export const DEFAULT_WORLD: Environment = WORLDS[0]!;
 
 /** The world with this id, or the default one for anything else. */
@@ -38,8 +42,31 @@ export function worldOf(id: unknown): Environment {
 
 /** The world at this address ("/moon"), or the default one for anything else. */
 export function worldAtPath(path: unknown): Environment {
+  return worldWithPath(path) ?? DEFAULT_WORLD;
+}
+
+/** The public world at this address ("/moon"), or null (the home page, or anything unknown). */
+export function worldWithPath(path: unknown): Environment | null {
   const clean = typeof path === "string" ? path.replace(/\/+$/, "") || "/" : "/";
-  return WORLDS.find((w) => w.path === clean) ?? DEFAULT_WORLD;
+  return WORLDS.find((w) => w.path === clean) ?? null;
+}
+
+/** What an address opens: a world (public or private), or null for the home page (/, or anything unknown). */
+export function worldPageAt(path: unknown): { env: Environment; place: string | null } | null {
+  const place = placeAtPath(path);
+  if (place) return { env: worldOf(kindOf(place)), place };
+  const env = worldWithPath(path);
+  return env ? { env, place: null } : null;
+}
+
+/**
+ * What an address opens: a public world ("/moon"), or a private one
+ * ("/w/mars-x7k2m9qa", with the world it is made from). Anything unknown is
+ * the default world.
+ */
+export function hereAtPath(path: unknown): { env: Environment; place: string | null } {
+  const place = placeAtPath(path);
+  return place ? { env: worldOf(kindOf(place)), place } : { env: worldAtPath(path), place: null };
 }
 
 /** The first world that needs the Full Game: what buying it is shown to unlock. */

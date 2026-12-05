@@ -20,14 +20,19 @@
       { "name": "WORLD", "class_name": "World" },
       // Who owns the Full Game: one instance holding every SnapFort key.
       { "name": "LEDGER", "class_name": "Ledger" },
-      { "name": "MODERATION", "class_name": "Moderation" }
+      { "name": "MODERATION", "class_name": "Moderation" },
+      // Every private world, who owns it and who may build there, and how many are in each world.
+      { "name": "ATLAS", "class_name": "Atlas" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["World"] },
     { "tag": "v2", "new_sqlite_classes": ["Ledger"] },
-    { "tag": "v3", "new_sqlite_classes": ["Moderation"] }
+    { "tag": "v3", "new_sqlite_classes": ["Moderation"] },
+    { "tag": "v4", "new_sqlite_classes": ["Atlas"] }
   ],
+  // The Studio bucket behind cdn.snapfort.io: each private world's picture is kept there (places/<id>.jpg).
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "snapfort-io" }],
   // Cloudflare Email Service: buyers' keys, from keys@snapfort.io (snapfort.io is onboarded for Email Sending).
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["keys@snapfort.io"] }],
   // The Full Game's price in Stripe (live; the sandbox price is price_1Uf2XoCyWClSfIgHYvxYH7vn, for .dev.vars testing).

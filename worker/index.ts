@@ -1,10 +1,11 @@
 import type { Environment } from "../src/game/environments";
-import { DEFAULT_WORLD, worldAtPath, worldOf, WORLDS } from "../src/worlds";
+import { DEFAULT_WORLD, OWNABLE, worldOf, worldWithPath, WORLDS } from "../src/worlds";
+import { cleanPlaceId, kindOf, PICTURE_HEIGHT, PICTURE_MAX_BYTES, PICTURE_WIDTH, picturePath, placeAtPath, placePath, placeRoom, PLACES_PAGE } from "../src/net/places";
 import { cleanKey } from "../src/net/keys";
 import { BUILD_ID } from "../src/net/protocol";
 import { APP_LINKS, APP_LINKS_PATH } from "../src/net/appLinks";
 import { isAppOrigin } from "../src/net/appOrigins";
-import { ban, overview } from "./admin";
+import { ban, overview, unban } from "./admin";
 import { cleanUid } from "../src/net/moderation";
 import type { Paid } from "./ledger";
 import { cleanSeats, MOST_SEATS } from "./seats";
@@ -13,14 +14,16 @@ import { stripe, stripeLive, stripeReady, verifyWebhook, type CheckoutSession } 
 import type { Env } from "./world";
 
 export { AdminApi } from "./admin";
+export { Atlas } from "./atlas";
 export { Ledger } from "./ledger";
 export { Moderation } from "./moderation";
 export { World } from "./world";
 
 /**
  * SnapFort.io on Cloudflare: the game's files are served as static assets; /ws
- * joins a shared world (?env=<world id>; the first world when none is named), each its own
- * World Durable Object; /api/* sells and checks the Full Game (Stripe Checkout
+ * joins a shared world (?env=<world id>; the first world when none is named; or
+ * ?place=<id>, a private world: see src/net/places.ts), each its own World
+ * Durable Object; /api/* sells and checks the Full Game (Stripe Checkout
  * and the Ledger of keys); /admin/* lets the owner reset or roll back a world
  * and look up keys, with the ADMIN_SECRET. The owner's admin panel (a project
  * of its own, admin.snapfort.io) calls AdminApi instead, through a service
@@ -86,7 +89,28 @@ export default {
           return Response.json(done, { status: "error" in done ? 400 : 200 });
         }
         const uid = cleanUid(url.searchParams.get("uid"));
-        return Response.json({ ok: !!uid && (await moderation(env).unban(uid)) });
+        return Response.json(uid ? await unban(env, uid) : { ok: false });
+      }
+      // Private worlds: GET /admin/places (newest first, with owners' keys); a name that should not have got
+      // past the filter: POST /admin/place-name?id=…&name=…
+      // Lets a key build in a private world, as its owner could (support, and the browser QA): POST /admin/place-let?id=…&key=…
+      if (url.pathname === "/admin/place-let") {
+        if (request.method !== "POST") return new Response("Use POST", { status: 405 });
+        const id = cleanPlaceId(url.searchParams.get("id"));
+        const key = cleanKey(url.searchParams.get("key"));
+        return Response.json({ ok: !!id && !!key && (await atlas(env).adminLetIn(id, key)) });
+      }
+      if (url.pathname === "/admin/places") return Response.json(await atlas(env).all(Number(url.searchParams.get("limit") ?? 200)));
+      if (url.pathname === "/admin/place-unpicture") {
+        if (request.method !== "POST") return new Response("Use POST", { status: 405 });
+        const id = cleanPlaceId(url.searchParams.get("id"));
+        if (id) await atlas(env).unpicture(id);
+        return Response.json({ ok: !!id });
+      }
+      if (url.pathname === "/admin/place-name") {
+        if (request.method !== "POST") return new Response("Use POST", { status: 405 });
+        const id = cleanPlaceId(url.searchParams.get("id"));
+        return Response.json({ ok: !!id && (await atlas(env).setName(id, url.searchParams.get("name") ?? "")) });
       }
       return forward(world(env, request), request);
     }
@@ -96,26 +120,30 @@ export default {
 
 const ledger = (env: Env) => env.LEDGER.get(env.LEDGER.idFromName("keys"));
 const moderation = (env: Env) => env.MODERATION.get(env.MODERATION.idFromName("moderation"));
+const atlas = (env: Env) => env.ATLAS.get(env.ATLAS.idFromName("atlas"));
 
-/** Passes a request on to a world, telling it which environment it is. */
-function forward(target: { stub: DurableObjectStub; name: string }, request: Request): Promise<Response> {
+/** Passes a request on to a world, telling it which environment it is (and which private world, for one). */
+function forward(target: { stub: DurableObjectStub; name: string; place: string | null }, request: Request): Promise<Response> {
   const url = new URL(request.url);
   const headers = new Headers(request.headers);
-  headers.set("x-snapfort-env", worldOf(url.searchParams.get("env")).id);
+  headers.set("x-snapfort-env", target.place ? kindOf(target.place) : worldOf(url.searchParams.get("env")).id);
   // Its own name, so the key ledger can reach it (one player at a time per key).
   headers.set("x-snapfort-world", target.name);
+  if (target.place) headers.set("x-snapfort-place", target.place);
   return target.stub.fetch(new Request(request, { headers }));
 }
 
 /**
- * The world to join: the room of the world named by ?env= (see Environment.room),
- * except on a local dev server, where ?world=<name> opens a separate one (the
- * browser QA uses a fresh world per run).
+ * The world to join: a private world's room (?place=), or the room of the
+ * world named by ?env= (see Environment.room), except on a local dev server,
+ * where ?world=<name> opens a separate one (the browser QA uses a fresh world
+ * per run).
  */
 function world(env: Env, request: Request) {
   const url = new URL(request.url);
-  const id = roomOf(url, worldOf(url.searchParams.get("env")));
-  return { stub: env.WORLD.get(env.WORLD.idFromName(id)), name: id };
+  const place = cleanPlaceId(url.searchParams.get("place"));
+  const id = place ? placeRoom(place) : roomOf(url, worldOf(url.searchParams.get("env")));
+  return { stub: env.WORLD.get(env.WORLD.idFromName(id)), name: id, place };
 }
 
 /** The name of a world's room for this request: its own, or on a dev server with ?world=<name>, that test world's. */
@@ -145,17 +173,77 @@ async function markPaid(env: Env, ctx: ExecutionContext, url: URL, session: Chec
 
 async function api(url: URL, request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const live = stripeLive(env);
+  // A private world's picture, from the bucket (the site uses cdn.snapfort.io; a dev server, this).
+  const pic = /^\/api\/places\/pic\/([a-z0-9-]+)\.jpg$/.exec(url.pathname);
+  if (pic) {
+    const id = cleanPlaceId(pic[1]);
+    const object = id && (await env.MEDIA?.get(picturePath(id)));
+    if (!object) return new Response("Not found", { status: 404 });
+    return new Response(object.body, { headers: { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=31536000, immutable" } });
+  }
   switch (url.pathname) {
+    // A private world's picture, taken by the page its World chose (its owner's, or a builder's): the JPEG
+    // itself, with the key and the world in headers (never in the address, so they are never logged).
+    case "/api/places/picture": {
+      if (request.method !== "POST") return new Response("Use POST", { status: 405 });
+      const key = cleanKey(request.headers.get("X-Snapfort-Key"));
+      const id = cleanPlaceId(request.headers.get("X-Snapfort-Place"));
+      if (!key || !id || !env.MEDIA) return Response.json({ ok: false }, { status: 400 });
+      const length = Number(request.headers.get("Content-Length") ?? 0);
+      if (length > PICTURE_MAX_BYTES) return Response.json({ ok: false }, { status: 413 });
+      const book = atlas(env);
+      const may = await book.mayPicture(id, key);
+      if (may !== "yes") return Response.json({ ok: false }, { status: may === "no" ? 403 : 429 });
+      const bytes = new Uint8Array(await request.arrayBuffer());
+      const size = jpegSize(bytes);
+      if (bytes.length > PICTURE_MAX_BYTES || !size || size.width > PICTURE_WIDTH || size.height > PICTURE_HEIGHT) return Response.json({ ok: false }, { status: 400 });
+      await env.MEDIA.put(picturePath(id), bytes, { httpMetadata: { contentType: "image/jpeg", cacheControl: "public, max-age=31536000, immutable" } });
+      return Response.json({ ok: true, pic: await book.pictured(id) });
+    }
+
     // Whether the Full Game can be bought here now: always on a live site; in
     // Stripe's test mode only for whoever asks with ?testpay (so the public
     // never meets a test checkout).
     case "/api/store":
       return Response.json({ ready: stripeReady(env), live, build: BUILD_ID });
 
-    // How many builders are in each world right now, for the world cards.
+    // How many builders are in each public world right now (for pages from before private worlds).
     case "/api/worlds": {
-      const counts = await ledger(env).builders(WORLDS.map((w) => roomOf(url, w)));
+      const counts = await atlas(env).counts(WORLDS.map((w) => roomOf(url, w)));
       return Response.json({ worlds: WORLDS.map((w, i) => ({ id: w.id, builders: counts[i] })) }, { headers: { "Cache-Control": "no-store" } });
+    }
+
+    // The list of worlds, public and private, the busiest first: POST { offset, key? } (with a key,
+    // its own worlds are marked; it goes in the body, not the address, so it is never logged).
+    case "/api/places": {
+      if (request.method !== "POST") return new Response("Use POST", { status: 405 });
+      const body = (await request.json().catch(() => ({}))) as { offset?: unknown; key?: unknown; limit?: unknown };
+      const offset = Number.isInteger(body.offset) ? Math.max(0, Math.min(5_000, body.offset as number)) : 0;
+      const limit = Number.isInteger(body.limit) ? Math.max(1, Math.min(PLACES_PAGE, body.limit as number)) : PLACES_PAGE;
+      const publics = WORLDS.map((w) => ({ id: w.id, name: w.name, room: roomOf(url, w) }));
+      const list = await atlas(env).list(publics, offset, limit, cleanKey(body.key));
+      return Response.json(list, { headers: { "Cache-Control": "no-store" } });
+    }
+
+    // A paid player makes a private world: POST { key, kind, name }. Answers with its id and address.
+    case "/api/places/new": {
+      if (request.method !== "POST") return new Response("Use POST", { status: 405 });
+      const body = (await request.json().catch(() => ({}))) as { key?: unknown; kind?: unknown; name?: unknown };
+      const key = cleanKey(body.key);
+      if (!key || (await ledger(env).seatsOf(key, live)) === 0) return Response.json({ error: "Making a world comes with the Full Game." }, { status: 403 });
+      const kind = OWNABLE.find((w) => w.id === body.kind);
+      if (!kind) return Response.json({ error: `Choose a world to make: ${OWNABLE.map((w) => w.name).join(", ")}.` }, { status: 400 });
+      const made = await atlas(env).create(key, kind.id, body.name);
+      if ("error" in made) return Response.json(made, { status: 400 });
+      return Response.json({ id: made.id, path: placePath(made.id) });
+    }
+
+    // The worlds a key has made: POST { key }.
+    case "/api/places/mine": {
+      if (request.method !== "POST") return new Response("Use POST", { status: 405 });
+      const body = (await request.json().catch(() => ({}))) as { key?: unknown };
+      const key = cleanKey(body.key);
+      return Response.json({ places: key ? await atlas(env).mine(key) : [] }, { headers: { "Cache-Control": "no-store" } });
     }
 
     case "/api/buy": {
@@ -170,8 +258,9 @@ async function api(url: URL, request: Request, env: Env, ctx: ExecutionContext):
       const adds = body.key !== undefined;
       const addTo = adds ? cleanKey(body.key) : null;
       if (adds && (!addTo || (await book.seatsOf(addTo, live)) === 0)) return Response.json({ error: "That key cannot have seats added here." }, { status: 400 });
-      // Back to the world they bought from.
-      const path = worldAtPath(body.path).path;
+      // Back to where they bought: the home page, or the world they were in.
+      const place = placeAtPath(body.path);
+      const path = place ? placePath(place) : (worldWithPath(body.path)?.path ?? "/");
       const back = `${url.origin}${path}`;
       const key = addTo ?? (await book.create(live, seats));
       const what = adds
@@ -246,6 +335,8 @@ async function api(url: URL, request: Request, env: Env, ctx: ExecutionContext):
       const token = typeof body.token === "string" && /^[0-9a-f]{48}$/.test(body.token) ? body.token : null;
       const done = token ? await ledger(env).replace(token, live) : null;
       if (!done) return Response.json({ error: "That link has already been used or has expired." }, { status: 400 });
+      // Its private worlds, and the worlds it was let build in, go with it to the new key.
+      await atlas(env).rekey(done.old, done.key);
       ctx.waitUntil(sendKeyEmail(env.EMAIL, done.email, [{ key: done.key, seats: done.seats }], "replaced", siteOf(url)));
       return withKeyCookie(Response.json({ key: done.key, seats: done.seats }), done.key);
     }
@@ -298,7 +389,7 @@ function forApp(request: Request, response: Response): Response {
   headers.append("Vary", "Origin");
   if (request.method === "OPTIONS") {
     headers.set("Access-Control-Allow-Methods", "GET, POST");
-    headers.set("Access-Control-Allow-Headers", "Content-Type");
+    headers.set("Access-Control-Allow-Headers", "Content-Type, X-Snapfort-Key, X-Snapfort-Place");
     headers.set("Access-Control-Max-Age", "86400");
   }
   return new Response(response.body, { status: response.status, headers });
@@ -325,4 +416,20 @@ async function isAdmin(request: Request, env: Env): Promise<boolean> {
   const digest = async (s: string) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
   const [a, b] = await Promise.all([digest(secret), digest(given)]);
   return crypto.subtle.timingSafeEqual(a, b);
+}
+
+/** A JPEG's width and height (from its frame header), or null if these bytes are not a JPEG. */
+function jpegSize(bytes: Uint8Array): { width: number; height: number } | null {
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+  let i = 2;
+  while (i + 9 < bytes.length) {
+    if (bytes[i] !== 0xff) return null;
+    const marker = bytes[i + 1]!;
+    // Start of frame (baseline, progressive, and the rest; not DHT, JPG or DAC): its size is here.
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return { height: (bytes[i + 5]! << 8) | bytes[i + 6]!, width: (bytes[i + 7]! << 8) | bytes[i + 8]! };
+    }
+    i += 2 + ((bytes[i + 2]! << 8) | bytes[i + 3]!);
+  }
+  return null;
 }

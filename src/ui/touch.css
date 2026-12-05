@@ -218,6 +218,7 @@ body.touch .panel [hidden] { display: none !important; }
   body.touch #overlay { padding-top: calc(var(--sat) + 5px); padding-bottom: calc(var(--sab) + 8px); }
   body.touch .panel { padding: 8px 14px; border-radius: 20px; }
   body.touch .panel > h1 { font-size: 26px !important; }
+  body.touch .panel #menu-links { bottom: calc(-8px - var(--sab)); margin: 6px -14px -8px; padding: 8px 14px calc(8px + var(--sab)) !important; }
   body.touch .buttons button, body.touch button.buy-big { height: 46px !important; }
   body.touch .mini-world { height: 46px !important; }
   body.touch #view-paused .buttons { margin: 6px 0; }
@@ -227,10 +228,10 @@ body.touch .panel [hidden] { display: none !important; }
   body.touch .seats-pick { margin: 0 0 4px; }
   body.touch .unlock-note { font-size: 12px !important; line-height: 1.2; }
 }
-body.touch #worlds { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: calc(10px * var(--u)); margin: calc(10px * var(--u)) 0 calc(12px * var(--u)); }
+body.touch #worlds { --pic: min(calc(84px * var(--u)), 21vh); gap: calc(10px * var(--u)); margin: calc(6px * var(--u)) 0 calc(4px * var(--u)); }
 body.touch .world { flex-direction: column; border-radius: 18px; }
 body.touch .world:active { transform: scale(0.97); }
-body.touch .world .pic { width: 100%; aspect-ratio: auto; height: min(calc(112px * var(--u)), 27vh); }
+body.touch .world .pic { width: 100%; aspect-ratio: auto; height: var(--pic, min(calc(84px * var(--u)), 21vh)); }
 body.touch .world .info { padding: 6px 10px 8px; }
 body.touch .world .info b { font-size: calc(17px * var(--u)); }
 body.touch .world .info small, body.touch .world.current .pic::after { display: none; }
@@ -242,21 +243,15 @@ body.touch .world .builders::before { width: 10px; height: 10px; margin: 0; }
 /* A lock, not words, on what comes with the Full Game; nothing once it is theirs. */
 body.touch .world .badge { display: none; }
 body.touch:not(.owned) .world .badge.paid { display: block; left: 8px; top: 8px; width: 32px; height: 32px; padding: 0; border-radius: 50%; font-size: 0; background: var(--sun) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231f2a37' stroke-width='2.6' stroke-linejoin='round'%3E%3Crect x='6' y='11' width='12' height='9' rx='2' fill='%231f2a37'/%3E%3Cpath d='M8.5 11V8.5a3.5 3.5 0 0 1 7 0V11'/%3E%3C/svg%3E") center / 22px no-repeat; }
-body.touch #view-menu { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; row-gap: 4px; }
-body.touch #view-menu[hidden] { display: none; }
-body.touch #view-menu > * { grid-column: 1 / -1; }
-body.touch #view-menu > .buttons { grid-column: 2; grid-row: 5; }
 body.touch #view-menu > #touch-note { margin: 4px 0 0; }
-body.touch #view-menu > #menu-links { display: contents; }
-body.touch #playing-as { grid-column: 1; grid-row: 5; justify-self: start; max-width: 100%; height: calc(48px * var(--u)); padding: 0 16px 0 10px !important; border-radius: 999px; background: #fff; box-shadow: 0 0 0 2px rgba(31, 42, 55, 0.1); font-size: calc(15px * var(--u)) !important; }
+body.touch #menu-links { bottom: calc(-10px - var(--sab)); padding-bottom: calc(12px * var(--u) + var(--sab)) !important; margin: calc(8px * var(--u)) calc(-18px * var(--u)) calc(-14px * var(--u)); padding: calc(10px * var(--u)) calc(18px * var(--u)) calc(12px * var(--u)); }
+body.touch #playing-as { flex: none; max-width: 50%; height: calc(48px * var(--u)); padding: 0 16px 0 10px !important; border-radius: 999px; background: #fff; box-shadow: 0 0 0 2px rgba(31, 42, 55, 0.1); font-size: calc(15px * var(--u)) !important; }
 body.touch #playing-as b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body.touch #me-dot { order: -1; flex: none; width: calc(24px * var(--u)); height: calc(24px * var(--u)); }
-body.touch #menu-links .links { grid-column: 3; grid-row: 5; justify-self: end; align-items: center; gap: 6px; }
+body.touch #menu-links .links { align-items: center; gap: 6px; }
 body.touch #open-controls, body.touch #open-settings { justify-content: center; width: calc(48px * var(--u)); height: calc(48px * var(--u)); padding: 0 !important; border-radius: 50%; background: #fff !important; box-shadow: 0 0 0 2px rgba(31, 42, 55, 0.1); color: var(--ink) !important; }
 body.touch #open-controls svg, body.touch #open-settings svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-body.touch #play-free { min-width: calc(210px * var(--u)); font-size: calc(24px * var(--u)); }
-body.touch #play-free:not(:disabled)::before { content: "▶"; margin-right: 10px; font-size: 0.8em; }
-body.touch #paid-offer { grid-row: 4; flex-direction: row; justify-content: center; gap: 12px; margin: 0 0 4px; }
+body.touch #paid-offer { flex-direction: row; justify-content: center; gap: 12px; margin: 0 0 4px; }
 body.touch .offer-note { font-size: 0; }
 body.touch .offer-note .link { margin: 0 2px; }
 body.touch.paid-world:not(.owned) #view-menu .buttons .primary { height: calc(48px * var(--u)); min-width: calc(210px * var(--u)); font-size: calc(17px * var(--u)); }
@@ -286,11 +281,12 @@ body.touch .panel p.version { margin: 2px 0 0; font-size: calc(12px * var(--u));
 /* (The shortest phones have no room for it while playing.) */
 @media (max-height: 385px) { body.touch #view-paused .version { display: none; } }
 body.touch .mini-title { display: none; }
-body.touch .mini-worlds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 0; }
-body.touch .mini-world { position: relative; display: block; height: calc(52px * var(--u)); padding: 0; border-radius: 13px; overflow: hidden; }
+body.touch .mini-worlds { display: block; margin: 10px 0 0; }
+body.touch .mini-world { position: relative; display: block; height: calc(50px * var(--u)); padding: 0; border-radius: 13px; overflow: hidden; }
+body.touch .mini-row { gap: calc(7px * var(--u)); max-height: min(calc(116px * var(--u)), 27vh); }
 body.touch .mini-world .pic { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; }
-body.touch .mini-world b { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 9px 4px; background: linear-gradient(transparent, rgba(15, 22, 33, 0.8)); color: #fff; font-size: calc(14px * var(--u)); text-align: left; }
-body.touch .mini-world .builders { position: absolute; right: 8px; bottom: 6px; color: #fff; }
+body.touch .mini-world b { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 7px 4px; background: linear-gradient(transparent, rgba(15, 22, 33, 0.8)); color: #fff; font-size: calc(12.5px * var(--u)); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.touch .mini-world .builders { position: absolute; right: 5px; top: 5px; padding: 0 6px 0 5px; border-radius: 999px; background: rgba(15, 22, 33, 0.62); color: #fff; font-size: calc(11px * var(--u)); }
 body.touch .mini-world.current b::after { content: ""; }
 body.touch .setting { min-height: min(calc(50px * var(--u)), 13.4vh); padding: 3px 0; grid-template-columns: calc(78px * var(--u)) minmax(0, 1fr); column-gap: 10px; }
 body.touch .setting > label, body.touch .setting > .label { font-size: calc(13.5px * var(--u)); }
@@ -346,3 +342,38 @@ body.touch .unlock-note { margin: 4px 0 0 !important; opacity: 1; }
 body.touch:not(.app) .unlock-note .price { display: block; }
 body.touch #unlock-later { grid-column: 1; grid-row: 5; justify-self: center; align-self: center; }
 body.touch #unlock-add { margin-bottom: 8px !important; }
+body.touch .world.new .info b { font-size: calc(17px * var(--u)); }
+/* Making a world: the three pictures low, the name and the button on one line. */
+body.touch .panel:has(#view-newworld:not([hidden])), body.touch .panel:has(#view-mine:not([hidden])) { width: min(calc(640px * var(--u)), 100%); }
+body.touch .panel:has(#view-newworld:not([hidden])) > h1, body.touch .panel:has(#view-mine:not([hidden])) > h1 { display: none; }
+body.touch #view-newworld h2, body.touch #view-mine h2 { margin: 0 0 4px; }
+body.touch .kinds { gap: calc(10px * var(--u)); margin: calc(8px * var(--u)) 0; }
+body.touch .kind { border-radius: 16px; }
+body.touch .kind .pic { aspect-ratio: auto; height: min(calc(78px * var(--u)), 20vh); }
+body.touch .kind b { padding: 5px 9px 6px; font-size: calc(15px * var(--u)); }
+body.touch .kind:active { transform: scale(0.97); }
+body.touch #newworld-name, body.touch #mine-name { height: calc(48px * var(--u)); font-size: 16px; }
+body.touch #mine-about { font-size: 16px; min-height: calc(56px * var(--u)); }
+body.touch .mine-head { margin-bottom: calc(10px * var(--u)); }
+body.touch .mine-head .pic { width: calc(104px * var(--u)); }
+body.touch .mine-box { padding: calc(10px * var(--u)) calc(12px * var(--u)); margin-bottom: calc(8px * var(--u)); }
+body.touch .mine-field { margin-bottom: calc(8px * var(--u)); }
+body.touch #newworld-make { height: calc(48px * var(--u)) !important; padding: 0 calc(22px * var(--u)) !important; }
+body.touch #mine-rename { height: calc(48px * var(--u)); padding: 0 16px; font-size: calc(15px * var(--u)); }
+body.touch #view-newworld .unlock-note { margin: 6px 0 0 !important; }
+body.touch .mine-foot { margin-top: calc(10px * var(--u)); }
+
+/* The home page on phones and tablets: two or more worlds a row, big pictures, the play mark on each. */
+html.home body.touch #overlay { padding: 0 !important; }
+html.home body.touch .panel:has(#view-menu:not([hidden])) { padding: 0 !important; box-shadow: none; }
+html.home body.touch .panel:has(#view-menu:not([hidden])) > h1 { padding: calc(var(--sat) + 10px) 16px 0; font-size: calc(30px * var(--u)) !important; }
+html.home body.touch #view-menu > :not(#menu-links) { width: calc(100% - 24px - var(--sal) - var(--sar)); }
+html.home body.touch #home-head h2 { margin: calc(4px * var(--u)) 0 calc(10px * var(--u)); font-size: calc(16px * var(--u)); }
+html.home body.touch #worlds { grid-template-columns: repeat(auto-fill, minmax(min(calc(170px * var(--u)), calc(50% - 6px)), 1fr)); gap: 12px; margin-bottom: 16px; }
+html.home body.touch .world .pic { height: auto; aspect-ratio: 16 / 9; }
+html.home body.touch .world .go { right: 8px; bottom: 8px; width: 34px; height: 34px; }
+html.home body.touch .world .go::before { left: 13px; top: 10px; border-left-width: 12px; border-top-width: 7px; border-bottom-width: 7px; }
+html.home body.touch #menu-links { bottom: 0 !important; margin: auto 0 0 !important; padding: 8px calc(12px + var(--sar)) calc(8px + var(--sab)) calc(12px + var(--sal)) !important; border-radius: 0; }
+body.touch #world-here { margin: calc(8px * var(--u)) 0 calc(10px * var(--u)); }
+body.touch #world-here .pic { aspect-ratio: auto; height: min(calc(110px * var(--u)), 24vh); }
+body.touch #world-here small { display: none; }

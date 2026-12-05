@@ -1,4 +1,4 @@
-import { DEFAULT_WORLD, FIRST_PAID_WORLD } from "../src/worlds";
+import { MOST_PLACES } from "../src/net/places";
 /**
  * The emails SnapFort sends: a buyer's key (right after paying, again when
  * they ask for a link, and after replacing a leaked one), and the link that
@@ -37,10 +37,8 @@ interface Mail {
 }
 
 /** The link that unlocks the device it is opened on. */
-export const unlockLink = (site: string, key: string) => `${site}${SHOWN.path === "/" ? "/" : SHOWN.path}#key=${encodeURIComponent(key)}`;
+export const unlockLink = (site: string, key: string) => `${site}/#key=${encodeURIComponent(key)}`;
 
-/** The world a key email talks about and its link opens: the first one that needs the Full Game. */
-const SHOWN = FIRST_PAID_WORLD ?? DEFAULT_WORLD;
 
 /** A key in an email, with how many can build with it at once. */
 export interface MailKey {
@@ -65,10 +63,10 @@ export function keyEmail(owned: readonly MailKey[], kind: KeyMailKind, site: str
   const intro =
     kind === "bought"
       ? shared
-        ? `${seats} of you can now build on the ${SHOWN.name} at the same time, and in every paid world we add, all with this one key. The browser you bought in is already unlocked.`
-        : `You can now build on the ${SHOWN.name}, and in every paid world we add. The browser you bought in is already unlocked.`
+        ? `${seats} of you can now play with this one key at the same time, and make up to ${MOST_PLACES} worlds of your own, where you choose who builds. The browser you bought in is already unlocked.`
+        : `You can now make up to ${MOST_PLACES} worlds of your own, where you choose who builds. The browser you bought in is already unlocked.`
       : kind === "given"
-        ? `You've been given the SnapFort Full Game: you can build on the ${SHOWN.name}, and in every paid world we add. Tap the button on the device you play on.`
+        ? `You've been given the SnapFort Full Game: you can make up to ${MOST_PLACES} worlds of your own, where you choose who builds. Tap the button on the device you play on.`
       : kind === "replaced"
         ? "Your old key no longer works, so nobody who saw it can use it. The device where you confirmed is already unlocked."
         : "You asked for a link to unlock SnapFort with the key bought with this email address. If that wasn't you, you can ignore this email: nobody else can see it.";

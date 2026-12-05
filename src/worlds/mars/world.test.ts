@@ -58,8 +58,9 @@ describe("Mars", () => {
     expect(fall.land[1]).toBeCloseTo(0.9, 1);
   });
 
-  it("is a paid world at /mars, with a room of its own", () => {
-    expect(MARS.paid).toBe(true);
+  it("is free at /mars, with a room of its own, and can be owned", () => {
+    expect(MARS.paid).toBe(false);
+    expect(MARS.ownable).toBe(true);
     expect(MARS.path).toBe("/mars");
     expect(MARS.room).toBe("mars");
   });
@@ -146,6 +147,9 @@ function fakeRoom(build = new BuildState(), saved = new Map<string, unknown>(), 
     save: (name, value) => void saved.set(name, JSON.parse(JSON.stringify(value))),
     load: (name) => saved.get(name),
     worlds: () => [{ id: "earth", name: "Earth" }, { id: "moon", name: "Moon" }],
+    canGo(id: string) {
+      return this.worlds().some((w) => w.id === id);
+    },
     toWorld: async () => undefined,
   };
   room.memory = server.open?.(room);

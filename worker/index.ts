@@ -108,6 +108,14 @@ export default {
         const key = cleanKey(url.searchParams.get("key"));
         return Response.json({ ok: !!id && !!key && (await atlas(env).adminLetIn(id, key)) });
       }
+      // Worlds made before worlds belonged to players go to their key's first player (once, after the deploy that brought players): POST /admin/migrate-seats
+      if (url.pathname === "/admin/migrate-seats") {
+        if (request.method !== "POST") return new Response("Use POST", { status: 405 });
+        const book = atlas(env);
+        const keys = await book.unseated();
+        const seats = await ledger(env).firstSeats(keys);
+        return Response.json({ keys: keys.length, moved: await book.ownerSeats(seats), left: keys.filter((k) => !seats[k]).length });
+      }
       if (url.pathname === "/admin/places") return Response.json(await atlas(env).all(Number(url.searchParams.get("limit") ?? 200)));
       if (url.pathname === "/admin/place-unpicture") {
         if (request.method !== "POST") return new Response("Use POST", { status: 405 });
@@ -199,8 +207,10 @@ async function api(url: URL, request: Request, env: Env, ctx: ExecutionContext):
       if (!key || !id || !env.MEDIA) return Response.json({ ok: false }, { status: 400 });
       const length = Number(request.headers.get("Content-Length") ?? 0);
       if (length > PICTURE_MAX_BYTES) return Response.json({ ok: false }, { status: 413 });
+      const seat = await ledger(env).playerOf(key, live, cleanSeatId(request.headers.get("X-Snapfort-Seat")));
+      if (!seat) return Response.json({ ok: false }, { status: 403 });
       const book = atlas(env);
-      const may = await book.mayPicture(id, key);
+      const may = await book.mayPicture(id, { key, seat });
       if (may !== "yes") return Response.json({ ok: false }, { status: may === "no" ? 403 : 429 });
       const bytes = new Uint8Array(await request.arrayBuffer());
       const size = jpegSize(bytes);
@@ -225,23 +235,26 @@ async function api(url: URL, request: Request, env: Env, ctx: ExecutionContext):
     // its own worlds are marked; it goes in the body, not the address, so it is never logged).
     case "/api/places": {
       if (request.method !== "POST") return new Response("Use POST", { status: 405 });
-      const body = (await request.json().catch(() => ({}))) as { offset?: unknown; key?: unknown; limit?: unknown };
+      const body = (await request.json().catch(() => ({}))) as { offset?: unknown; key?: unknown; seat?: unknown; limit?: unknown };
       const offset = Number.isInteger(body.offset) ? Math.max(0, Math.min(5_000, body.offset as number)) : 0;
       const limit = Number.isInteger(body.limit) ? Math.max(1, Math.min(PLACES_PAGE, body.limit as number)) : PLACES_PAGE;
       const publics = WORLDS.map((w) => ({ id: w.id, name: w.name, room: roomOf(url, w) }));
-      const list = await atlas(env).list(publics, offset, limit, cleanKey(body.key));
+      const key = cleanKey(body.key);
+      const seat = key ? await ledger(env).playerOf(key, live, cleanSeatId(body.seat)) : null;
+      const list = await atlas(env).list(publics, offset, limit, key ? { key, seat } : null);
       return Response.json(list, { headers: { "Cache-Control": "no-store" } });
     }
 
-    // A paid player makes a private world: POST { key, kind, name }. Answers with its id and address.
+    // A paid player makes a private world: POST { key, seat, kind, name } (seat: which player of the key; each has worlds of their own). Answers with its id and address.
     case "/api/places/new": {
       if (request.method !== "POST") return new Response("Use POST", { status: 405 });
-      const body = (await request.json().catch(() => ({}))) as { key?: unknown; kind?: unknown; name?: unknown };
+      const body = (await request.json().catch(() => ({}))) as { key?: unknown; seat?: unknown; kind?: unknown; name?: unknown };
       const key = cleanKey(body.key);
-      if (!key || (await ledger(env).seatsOf(key, live)) === 0) return Response.json({ error: "Making a world comes with the Full Game." }, { status: 403 });
+      const seat = key ? await ledger(env).playerOf(key, live, cleanSeatId(body.seat)) : null;
+      if (!key || !seat) return Response.json({ error: "Making a world comes with the Full Game." }, { status: 403 });
       const kind = OWNABLE.find((w) => w.id === body.kind);
       if (!kind) return Response.json({ error: `Choose a world to make: ${OWNABLE.map((w) => w.name).join(", ")}.` }, { status: 400 });
-      const made = await atlas(env).create(key, kind.id, body.name);
+      const made = await atlas(env).create(key, seat, kind.id, body.name);
       if ("error" in made) return Response.json(made, { status: 400 });
       return Response.json({ id: made.id, path: placePath(made.id) });
     }
@@ -265,12 +278,13 @@ async function api(url: URL, request: Request, env: Env, ctx: ExecutionContext):
       return Response.json(named, { status: "error" in named ? (named.error === "taken" ? 409 : 400) : 200 });
     }
 
-    // The worlds a key has made: POST { key }.
+    // The worlds a player has made: POST { key, seat }.
     case "/api/places/mine": {
       if (request.method !== "POST") return new Response("Use POST", { status: 405 });
-      const body = (await request.json().catch(() => ({}))) as { key?: unknown };
+      const body = (await request.json().catch(() => ({}))) as { key?: unknown; seat?: unknown };
       const key = cleanKey(body.key);
-      return Response.json({ places: key ? await atlas(env).mine(key) : [] }, { headers: { "Cache-Control": "no-store" } });
+      const seat = key ? await ledger(env).playerOf(key, live, cleanSeatId(body.seat)) : null;
+      return Response.json({ places: key && seat ? await atlas(env).mine({ key, seat }) : [] }, { headers: { "Cache-Control": "no-store" } });
     }
 
     case "/api/buy": {

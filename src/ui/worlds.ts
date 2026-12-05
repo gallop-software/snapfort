@@ -1,3 +1,4 @@
+import { loadSeat } from "../net/seat";
 import type { Environment } from "../game/environments";
 import { MATERIALS, type MaterialId } from "../game/pieces";
 import { pieceLabel } from "../game/environments";
@@ -237,7 +238,7 @@ function savedKey(): string | null {
 async function fetchPlaces(offset: number, limit = PLACES_PAGE): Promise<{ places: PlaceCard[]; more: boolean } | null> {
   try {
     const query = here?.testWorld ? `?world=${encodeURIComponent(here.testWorld)}` : "";
-    const response = await fetch(site(`/api/places${query}`), { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", body: JSON.stringify({ offset, limit, key: savedKey() }) });
+    const response = await fetch(site(`/api/places${query}`), { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", body: JSON.stringify({ offset, limit, key: savedKey(), seat: loadSeat() }) });
     if (!response.ok) return null;
     return (await response.json()) as { places: PlaceCard[]; more: boolean };
   } catch {
@@ -249,6 +250,11 @@ async function fetchPlaces(offset: number, limit = PLACES_PAGE): Promise<{ place
 function keepHere(list: PlaceCard[]): PlaceCard[] {
   if (!here?.place || !here.env || list.some((c) => c.id === here!.place)) return list;
   return [{ id: here.place, kind: here.env.id, name: placeName ?? "Private world", players: -1, private: true }, ...list];
+}
+
+/** The list again, from the top: after switching player, whose worlds are marked yours changes. */
+export function reloadWorlds(): void {
+  void reload();
 }
 
 /** The list from the top again, in its new order. */

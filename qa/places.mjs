@@ -20,6 +20,8 @@ const admin = (path, method = "GET") => fetch(base + path, { method, headers: { 
 const post = (path, body) => fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, ...(await r.json()) }));
 
 const run = Date.now().toString(36);
+// (Usernames are everyone's own: names this run alone has.)
+const OWNER = `Owner ${run.slice(-5)}`, FRIEND = `Friend ${run.slice(-5)}`, VISITOR = `Visitor ${run.slice(-5)}`;
 const owner = (await admin(`/admin/grant?email=qa-owner-${run}@snapfort.io`, "POST")).key;
 const friend = (await admin(`/admin/grant?email=qa-friend-${run}@snapfort.io`, "POST")).key;
 check("two paid keys for the test", /^SNAP-/.test(owner ?? "") && /^SNAP-/.test(friend ?? ""));
@@ -59,9 +61,9 @@ const pause = async (page) => { await page.keyboard.press("Escape"); await wait(
 const tap = (page, sel) => page.evaluate((s) => document.querySelector(s).click(), sel);
 const type = (page, sel, text) => page.evaluate(([s, t]) => { const box = document.querySelector(s); box.value = t; box.dispatchEvent(new Event("input", { bubbles: true })); }, [sel, text]);
 
-const o = await open(`/w/${id}`, owner, "Owner");
-const v = await open(`/w/${id}`, null, "Visitor");
-const f = await open(`/w/${id}`, friend, "Friend");
+const o = await open(`/w/${id}`, owner, OWNER);
+const v = await open(`/w/${id}`, null, VISITOR);
+const f = await open(`/w/${id}`, friend, FRIEND);
 check("the owner builds in their world", await until(async () => !(await visiting(o))));
 check("someone with no key visits", await until(() => visiting(v)));
 check("a paid player not let in visits too", await until(() => visiting(f)));
@@ -74,8 +76,8 @@ check("the owner has Your world in the menu", await o.evaluate(() => !document.g
 check("the visitor does not", !(await v.evaluate(() => !document.getElementById("paused-mine").hidden)));
 await tap(o, "#paused-players");
 await wait(400);
-const friendRow = o.locator(".player", { hasText: "Friend" });
-const visitorRow = o.locator(".player", { hasText: "Visitor" });
+const friendRow = o.locator(".player", { hasText: FRIEND });
+const visitorRow = o.locator(".player", { hasText: VISITOR });
 check("Players: Let build for the paid friend, not for the visitor with no key", (await friendRow.locator("[data-act=let]").count()) === 1 && (await visitorRow.locator("[data-act=let]").count()) === 0);
 await friendRow.locator("[data-act=let]").evaluate((b) => b.click());
 check("let in: the friend builds now", await until(async () => !(await visiting(f))));
@@ -83,7 +85,7 @@ check("…and the owner sees it", await until(() => friendRow.locator("[data-act
 
 await tap(o, "#players-back");
 await tap(o, "#paused-mine");
-check("Your world lists the friend", await until(() => o.evaluate(() => /Friend/.test(document.getElementById("mine-builders").textContent))));
+check("Your world lists the friend", await until(() => o.evaluate((n) => document.getElementById("mine-builders").textContent.includes(n), FRIEND)));
 check("Your world: Save waits until something is changed", await o.evaluate(() => document.getElementById("mine-rename").disabled));
 await type(o, "#mine-name", `Renamed ${run}`);
 await type(o, "#mine-about", "A crater base with a ramp to the stars");
@@ -99,7 +101,7 @@ check("Stop: the friend visits again", await until(() => visiting(f)));
 
 // ── A ban closes the owner's worlds ──────────────────────────────────────
 const overview = await admin("/admin/overview");
-const ownerUid = overview.worlds.flatMap((w) => w.players).find((p) => p.name === "Owner")?.uid;
+const ownerUid = overview.worlds.flatMap((w) => w.players).find((p) => p.name === OWNER)?.uid;
 check("the owner's device has a public id", !!ownerUid);
 const banned = await admin(`/admin/ban?uid=${ownerUid}&why=qa`, "POST");
 check("banned: all three of the owner's worlds closed", banned.closed === 3, JSON.stringify(banned));
@@ -111,8 +113,8 @@ const lifted = await admin(`/admin/unban?uid=${ownerUid}`, "POST");
 check("ban lifted: the worlds are back on the list", lifted.reopened === 3 && (await post("/api/places", { limit: 24 })).places.some((p) => p.id === id));
 
 // ── Deleting a world ─────────────────────────────────────────────────────
-const o2 = await open(`/w/${second.id}`, owner, "Owner");
-const v2 = await open(`/w/${second.id}`, null, "Visitor");
+const o2 = await open(`/w/${second.id}`, owner, OWNER);
+const v2 = await open(`/w/${second.id}`, null, VISITOR);
 await until(async () => !(await visiting(o2)));
 await play(o2);
 await pause(o2);

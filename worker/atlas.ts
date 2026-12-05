@@ -9,10 +9,12 @@ export interface PlaceRecord {
   name: string;
   /** What its owner says about it ("" for nothing). */
   about: string;
-  /** The key that made it: its owner. */
+  /** The key of the player who made it (everyone on that key builds there too: families build together). */
   owner: string;
-  /** Who else may build there: their keys (never shown to anyone), and names. */
-  builders: { bid: string; key: string; name: string }[];
+  /** The player who made it: its owner (a seat's hidden id; "" for a world made before players had seats, owned by its key). */
+  seat: string;
+  /** Who else may build there: a player (their seat; "" for a whole key let in), their key (never shown to anyone), and name. */
+  builders: { bid: string; key: string; seat: string; name: string }[];
   /** Taken off the list and closed: its owner was banned. */
   hidden: boolean;
 }
@@ -24,11 +26,18 @@ export interface PublicWorld {
   room: string;
 }
 
+/** Who is asking: a key, and the player on it (a seat's hidden id), when known. */
+export interface Who {
+  key: string;
+  seat?: string | null;
+}
+
 interface PlaceRow extends Record<string, SqlStorageValue> {
   id: string;
   kind: string;
   name: string;
   owner: string;
+  seat: string;
   created: number;
   renamed: number;
   about: string;
@@ -39,7 +48,7 @@ interface PlaceRow extends Record<string, SqlStorageValue> {
 
 /** A room's count is believed this long after it last said it (a world says it at least every half minute while anyone is there). */
 const FRESH_MS = 3 * 60_000;
-/** Most worlds a key can make in a day (deleted ones count). */
+/** Most worlds a player can make in a day (deleted ones count). */
 const MADE_PER_DAY = 10;
 /** Most builders an owner can let in to one world. */
 const MOST_BUILDERS = 50;
@@ -76,6 +85,10 @@ export class Atlas extends DurableObject<Env> {
     if (!columns.includes("about")) sql.exec("ALTER TABLE places ADD COLUMN about TEXT NOT NULL DEFAULT ''");
     // (And before they had pictures: when the last was taken, 0 for none.)
     if (!columns.includes("pic")) sql.exec("ALTER TABLE places ADD COLUMN pic INTEGER NOT NULL DEFAULT 0");
+    // (And before worlds belonged to a player of a key rather than the key: "", owned by the key until moved over; see ownerSeats.)
+    if (!columns.includes("seat")) sql.exec("ALTER TABLE places ADD COLUMN seat TEXT NOT NULL DEFAULT ''");
+    sql.exec("CREATE INDEX IF NOT EXISTS places_seat ON places (seat)");
+    if (!sql.exec<{ name: string }>("PRAGMA table_info(builders)").toArray().some((c) => c.name === "seat")) sql.exec("ALTER TABLE builders ADD COLUMN seat TEXT NOT NULL DEFAULT ''");
   }
 
   // ── How many are where ─────────────────────────────────────────────────
@@ -110,10 +123,11 @@ export class Atlas extends DurableObject<Env> {
   /**
    * One page of every world there is, the busiest first; with nobody in
    * them, the public worlds first, then private ones last visited most
-   * recently. `key`: worlds made with it are marked as yours, and come first
-   * among equals.
+   * recently. `who`: worlds that player made are marked as yours, and come
+   * first among equals.
    */
-  list(publics: readonly PublicWorld[], offset: number, limit: number, key: string | null): { places: PlaceCard[]; more: boolean } {
+  list(publics: readonly PublicWorld[], offset: number, limit: number, who: Who | null): { places: PlaceCard[]; more: boolean } {
+    const yours = (r: PlaceRow) => !!who && ownedBy(r, who);
     const fresh = this.fresh();
     const count = (room: string) => fresh.get(room) ?? 0;
     const want = Math.max(0, offset) + Math.max(1, limit);
@@ -136,9 +150,9 @@ export class Atlas extends DurableObject<Env> {
         private: true,
         ...(r.about ? { about: r.about } : {}),
         ...(r.pic ? { pic: r.pic } : {}),
-        ...(key && r.owner === key ? { mine: true } : {}),
+        ...(yours(r) ? { mine: true } : {}),
         at: r.last,
-        rank: key && r.owner === key ? -publics.length - 1 : 0,
+        rank: yours(r) ? -publics.length - 1 : 0,
       })),
     ];
     all.sort((a, b) => b.players - a.players || a.rank - b.rank || b.at - a.at);
@@ -147,35 +161,39 @@ export class Atlas extends DurableObject<Env> {
     return { places: page, more: want < total };
   }
 
-  /** The worlds made with a key. */
-  mine(key: string): PlaceCard[] {
+  /** The worlds a player made. */
+  mine(who: Who): PlaceCard[] {
     const fresh = this.fresh();
     return this.ctx.storage.sql
-      .exec<PlaceRow>("SELECT * FROM places WHERE owner = ? ORDER BY created", key)
+      .exec<PlaceRow>("SELECT * FROM places WHERE owner = ? OR (seat != '' AND seat = ?) ORDER BY created", who.key, who.seat ?? "")
       .toArray()
+      .filter((r) => ownedBy(r, who))
       .map((r) => ({ id: r.id, kind: r.kind, name: r.name, players: fresh.get(placeRoom(r.id)) ?? 0, private: true, mine: true, ...(r.about ? { about: r.about } : {}), ...(r.pic ? { pic: r.pic } : {}) }));
   }
 
   // ── Making and changing a world ────────────────────────────────────────
 
-  /** A new private world, made with a paid key (the Worker has checked it is paid). */
-  create(key: string, kind: PlaceKind, rawName: unknown): { id: string } | { error: string } {
+  /**
+   * A new private world, made by a player (`seat`) of a paid key (the Worker
+   * has checked both). Each player can have MOST_PLACES worlds of their own.
+   */
+  create(key: string, seat: string, kind: PlaceKind, rawName: unknown): { id: string } | { error: string } {
     const clean = cleanPlaceName(rawName);
     if ("error" in clean) return clean;
     const sql = this.ctx.storage.sql;
     if (sql.exec("SELECT 1 FROM banned WHERE key = ?", key).toArray().length > 0) return { error: "This key cannot make worlds." };
-    const have = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM places WHERE owner = ?", key).one().n;
+    const have = this.mine({ key, seat }).length;
     if (have >= MOST_PLACES) return { error: `You have ${MOST_PLACES} worlds already. Delete one to make another.` };
     // (Deleting and making again, over and over, would fill everyone's list.)
     const day = Date.now() - 24 * 3600_000;
     sql.exec("DELETE FROM made WHERE at < ?", day);
-    if (sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM made WHERE key = ?", key).one().n >= MADE_PER_DAY) return { error: "You have made a lot of worlds today. Try again tomorrow." };
+    if (sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM made WHERE key = ?", seat).one().n >= MADE_PER_DAY) return { error: "You have made a lot of worlds today. Try again tomorrow." };
     let id = "";
     do id = `${kind}-${randomId(8)}`;
     while (sql.exec("SELECT 1 FROM places WHERE id = ?", id).toArray().length > 0);
     const now = Date.now();
-    sql.exec("INSERT INTO places (id, kind, name, owner, created, renamed, hidden, last) VALUES (?, ?, ?, ?, ?, 0, 0, ?)", id, kind, clean.name, key, now, now);
-    sql.exec("INSERT INTO made (key, at) VALUES (?, ?)", key, now);
+    sql.exec("INSERT INTO places (id, kind, name, owner, seat, created, renamed, hidden, last) VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?)", id, kind, clean.name, key, seat, now, now);
+    sql.exec("INSERT INTO made (key, at) VALUES (?, ?)", seat, now);
     return { id };
   }
 
@@ -184,12 +202,12 @@ export class Atlas extends DurableObject<Env> {
     const sql = this.ctx.storage.sql;
     const row = sql.exec<PlaceRow>("SELECT * FROM places WHERE id = ?", id).toArray()[0];
     if (!row) return null;
-    const builders = sql.exec<{ bid: string; key: string; name: string }>("SELECT bid, key, name FROM builders WHERE place = ? ORDER BY at", id).toArray().map((b) => ({ bid: b.bid, key: b.key, name: b.name }));
-    return { id: row.id, kind: row.kind as PlaceKind, name: row.name, about: row.about ?? "", owner: row.owner, builders, hidden: row.hidden === 1 };
+    const builders = sql.exec<{ bid: string; key: string; seat: string; name: string }>("SELECT bid, key, seat, name FROM builders WHERE place = ? ORDER BY at", id).toArray().map((b) => ({ bid: b.bid, key: b.key, seat: b.seat, name: b.name }));
+    return { id: row.id, kind: row.kind as PlaceKind, name: row.name, about: row.about ?? "", owner: row.owner, seat: row.seat, builders, hidden: row.hidden === 1 };
   }
 
   /** Its owner renames a world, and (`rawAbout` given) says what it is. A change waits a minute after the last one. */
-  async rename(id: string, owner: string, rawName: unknown, rawAbout?: unknown): Promise<{ name: string; about: string } | { error: string }> {
+  async rename(id: string, owner: Who, rawName: unknown, rawAbout?: unknown): Promise<{ name: string; about: string } | { error: string }> {
     const row = this.owned(id, owner);
     if (!row) return { error: "Only the owner can rename this world." };
     const clean = cleanPlaceName(rawName);
@@ -213,21 +231,58 @@ export class Atlas extends DurableObject<Env> {
     return true;
   }
 
-  /** Its owner lets a paid player (their key) build in a world. */
-  async letIn(id: string, owner: string, key: string, name: string): Promise<boolean> {
-    if (!this.owned(id, owner) || key === owner) return false;
+  /**
+   * Its owner lets a paid player build in a world: that player (`seat`), or
+   * with no seat a whole key (support). Players on the owner's own key build
+   * there already.
+   */
+  async letIn(id: string, owner: Who, key: string, seat: string, name: string): Promise<boolean> {
+    const row = this.owned(id, owner);
+    if (!row || key === row.owner) return false;
     const sql = this.ctx.storage.sql;
-    if (sql.exec("SELECT 1 FROM builders WHERE place = ? AND key = ?", id, key).toArray().length > 0) return true;
+    // (The same player again: their name is brought up to date. A whole key is one row; a player of it is another.)
+    if (sql.exec("SELECT 1 FROM builders WHERE place = ? AND key = ? AND seat = ?", id, key, seat).toArray().length > 0) {
+      sql.exec("UPDATE builders SET name = ? WHERE place = ? AND key = ? AND seat = ?", name.slice(0, 40), id, key, seat);
+      await this.tell(id);
+      return true;
+    }
     if (sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM builders WHERE place = ?", id).one().n >= MOST_BUILDERS) return false;
-    sql.exec("INSERT INTO builders (place, bid, key, name, at) VALUES (?, ?, ?, ?, ?)", id, randomId(10), key, name.slice(0, 40), Date.now());
+    sql.exec("INSERT INTO builders (place, bid, key, seat, name, at) VALUES (?, ?, ?, ?, ?, ?)", id, randomId(10), key, seat, name.slice(0, 40), Date.now());
     await this.tell(id);
     return true;
   }
 
-  /** The site's owner lets a key build in a world (support). */
+  /** The site's owner lets a key build in a world (support): every player on it. */
   async adminLetIn(id: string, key: string): Promise<boolean> {
     const row = this.ctx.storage.sql.exec<PlaceRow>("SELECT * FROM places WHERE id = ?", id).toArray()[0];
-    return row ? this.letIn(id, row.owner, key, "Let in by SnapFort") : false;
+    return row ? this.letIn(id, { key: row.owner, seat: row.seat }, key, "", "Let in by SnapFort") : false;
+  }
+
+  /** A player's name changed: wherever they were let build, the list says the new one. */
+  async builderRenamed(seat: string, name: string): Promise<void> {
+    const sql = this.ctx.storage.sql;
+    const places = sql.exec<{ place: string }>("SELECT place FROM builders WHERE seat = ?", seat).toArray().map((r) => r.place);
+    if (places.length === 0) return;
+    sql.exec("UPDATE builders SET name = ? WHERE seat = ?", name.slice(0, 40), seat);
+    await Promise.all(places.map((id) => this.tell(id)));
+  }
+
+  /** Worlds made before they belonged to a player: the keys that own them (see ownerSeats). */
+  unseated(): string[] {
+    return this.ctx.storage.sql.exec<{ owner: string }>("SELECT DISTINCT owner FROM places WHERE seat = ''").toArray().map((r) => r.owner);
+  }
+
+  /** Those worlds now belong to a player of their key (its first): `seats` maps each key to that player. */
+  async ownerSeats(seats: Record<string, string>): Promise<number> {
+    const sql = this.ctx.storage.sql;
+    let moved = 0;
+    for (const [key, seat] of Object.entries(seats)) {
+      const ids = sql.exec<{ id: string }>("SELECT id FROM places WHERE owner = ? AND seat = ''", key).toArray().map((r) => r.id);
+      sql.exec("UPDATE places SET seat = ? WHERE owner = ? AND seat = ''", seat, key);
+      moved += ids.length;
+      await Promise.all(ids.map((id) => this.tell(id)));
+    }
+    return moved;
   }
 
   /**
@@ -248,11 +303,11 @@ export class Atlas extends DurableObject<Env> {
     await Promise.all([...touched].map((id) => this.tell(id)));
   }
 
-  /** Its owner stops someone building in a world: by their key (they are there), or by `bid` (from the list). */
-  async letOut(id: string, owner: string, who: { key?: string; bid?: string }): Promise<boolean> {
+  /** Its owner stops someone building in a world: a player who is there (their seat, and their key: a whole key let in stops too), or by `bid` (from the list). */
+  async letOut(id: string, owner: Who, who: { key?: string; seat?: string; bid?: string }): Promise<boolean> {
     if (!this.owned(id, owner)) return false;
     const sql = this.ctx.storage.sql;
-    if (who.key) sql.exec("DELETE FROM builders WHERE place = ? AND key = ?", id, who.key);
+    if (who.key) sql.exec("DELETE FROM builders WHERE place = ? AND key = ? AND (seat = '' OR seat = ?)", id, who.key, who.seat ?? "");
     else if (who.bid) sql.exec("DELETE FROM builders WHERE place = ? AND bid = ?", id, who.bid);
     else return false;
     await this.tell(id);
@@ -260,7 +315,7 @@ export class Atlas extends DurableObject<Env> {
   }
 
   /** Its owner deletes a world: it is gone from the list, and whoever is in it is sent home. */
-  async remove(id: string, owner: string): Promise<boolean> {
+  async remove(id: string, owner: Who): Promise<boolean> {
     if (!this.owned(id, owner)) return false;
     const sql = this.ctx.storage.sql;
     sql.exec("DELETE FROM places WHERE id = ?", id);
@@ -274,15 +329,15 @@ export class Atlas extends DurableObject<Env> {
   // ── Pictures ───────────────────────────────────────────────────────────
 
   /**
-   * May this key give this world a new picture now: its owner's or a builder's
-   * let in, the world open, and its last picture taken long enough ago (one
+   * May this player give this world a new picture now: one on its owner's key,
+   * or a builder let in, the world open, and its last picture taken long enough ago (one
    * every PICTURE_EVERY_MS, whoever takes it; a little early is let through).
    */
-  mayPicture(id: string, key: string): "yes" | "no" | "soon" {
+  mayPicture(id: string, who: Who): "yes" | "no" | "soon" {
     const sql = this.ctx.storage.sql;
     const row = sql.exec<PlaceRow>("SELECT * FROM places WHERE id = ?", id).toArray()[0];
     if (!row || row.hidden === 1) return "no";
-    if (row.owner !== key && sql.exec("SELECT 1 FROM builders WHERE place = ? AND key = ?", id, key).toArray().length === 0) return "no";
+    if (row.owner !== who.key && sql.exec("SELECT 1 FROM builders WHERE place = ? AND key = ? AND (seat = '' OR seat = ?)", id, who.key, who.seat ?? "").toArray().length === 0) return "no";
     return Date.now() - row.pic >= PICTURE_EVERY_MS - 60_000 ? "yes" : "soon";
   }
 
@@ -299,9 +354,9 @@ export class Atlas extends DurableObject<Env> {
     await this.env.MEDIA?.delete(picturePath(id)).catch(() => {});
   }
 
-  private owned(id: string, owner: string): PlaceRow | null {
+  private owned(id: string, owner: Who): PlaceRow | null {
     const row = this.ctx.storage.sql.exec<PlaceRow>("SELECT * FROM places WHERE id = ?", id).toArray()[0];
-    return row && row.owner === owner && row.hidden === 0 ? row : null;
+    return row && ownedBy(row, owner) && row.hidden === 0 ? row : null;
   }
 
   // ── Bans ───────────────────────────────────────────────────────────────
@@ -362,6 +417,14 @@ export class Atlas extends DurableObject<Env> {
     const record = this.place(id);
     if (record) await this.world(id).placeChanged(record).catch(() => {});
   }
+}
+
+/**
+ * Whether `who` owns a world: the player who made it. A world from before
+ * worlds belonged to players is owned by any player of its key.
+ */
+function ownedBy(row: { owner: string; seat: string }, who: Who): boolean {
+  return row.seat ? row.seat === who.seat : row.owner === who.key;
 }
 
 function randomId(length: number): string {

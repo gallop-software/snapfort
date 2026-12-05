@@ -1,3 +1,4 @@
+import { loadSeat } from "../net/seat";
 import { OWNABLE, worldOf } from "../worlds";
 import { herePicture } from "./worlds";
 import { site } from "../net/site";
@@ -75,7 +76,7 @@ export class NewWorldPanel {
     const key = this.key();
     if (!key) return;
     try {
-      const response = await fetch(site("/api/places/mine"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) });
+      const response = await fetch(site("/api/places/mine"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key, seat: loadSeat() }) });
       const { places } = (await response.json()) as { places?: unknown[] };
       if (places) el("newworld-count").textContent = `You have ${places.length} of ${MOST_PLACES} worlds`;
     } catch {
@@ -96,7 +97,7 @@ export class NewWorldPanel {
     const button = el<HTMLButtonElement>("newworld-make");
     button.disabled = true;
     try {
-      const response = await fetch(site("/api/places/new"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key, kind: this.kind, name }) });
+      const response = await fetch(site("/api/places/new"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key, seat: loadSeat(), kind: this.kind, name }) });
       const data = (await response.json()) as { path?: string; error?: string };
       if (data.path) return this.onMade(data.path);
       this.say(data.error ?? "That did not work. Try again.");

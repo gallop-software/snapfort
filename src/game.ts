@@ -1897,7 +1897,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     void snapshot(scene, frame, PICTURE_WIDTH, PICTURE_HEIGHT)
       .then(async (jpeg) => {
         if (!jpeg) return;
-        const response = await fetch(site("/api/places/picture"), { method: "POST", headers: { "Content-Type": "image/jpeg", "X-Snapfort-Key": store.key!, "X-Snapfort-Place": place }, body: jpeg });
+        const response = await fetch(site("/api/places/picture"), { method: "POST", headers: { "Content-Type": "image/jpeg", "X-Snapfort-Key": store.key!, "X-Snapfort-Place": place, ...(loadSeat() ? { "X-Snapfort-Seat": loadSeat()! } : {}) }, body: jpeg });
         const done = (await response.json().catch(() => ({}))) as { pic?: number };
         if (done.pic) setPlacePicture(done.pic);
       })

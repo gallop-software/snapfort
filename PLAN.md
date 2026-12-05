@@ -811,3 +811,10 @@ The two wind farms are gone. To the west, a spaceport: slim towers with lit deck
 - "Who's playing?" in the settings (home page and in a world) has a tile for each player when the key has more than one. Someone playing now is greyed out. Picking a free one switches at once, on the same connection.
 - A seat's name changes only to a name nobody has, and the old one is free for anyone at once (the user chose this over holding it). "Someone already has that name" shows under the field. In a world it goes through the "name" message, on the home page through `POST /api/seats/name`. `POST /admin/seat-name?id=&name=` renames a rude one, and `/admin/keys` lists each key's players.
 - Still to come: worlds belong to players, 3 each (stage 2), and guests' names are unique too (stage 3).
+
+## Usernames, stage 2: worlds belong to players (user, 2026-12-05: "Private environments should be tied to username… it should be 3 world per username now, not per key")
+- A private world belongs to the player who made it: its seat id (Atlas `places.seat`), kept when they rename. Each player has 3 of their own (MOST_PLACES), and the 10 a day is counted per player too. `owner` stays the key, for bans and replacing a key.
+- Everyone on the owner's key builds there: families build together. Only the player who made it has Your world (rename, let in, delete), and only they see the list of who builds there.
+- A friend is let in as a player (their seat), and the owner's list shows their name as it is now. Support's `/admin/place-let` still lets in a whole key.
+- `/api/places`, `/places/new`, `/places/mine` and the picture upload say which player is asking (the device's seat, or the key's first player when it has none yet).
+- Worlds made before this belong to their key until `POST /admin/migrate-seats` (run once after the deploy) gives them to the key's first player.

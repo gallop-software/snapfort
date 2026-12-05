@@ -11,7 +11,7 @@ import { halfCellsOf, saidName, type Environment } from "../src/game/environment
 import { DEFAULT_WORLD, OWNABLE, serverOf, worldOf, WORLDS } from "../src/worlds";
 import { cleanKey } from "../src/net/keys";
 import type { Ledger } from "./ledger";
-import type { Atlas, PlaceRecord } from "./atlas";
+import type { Atlas, PlaceRecord, Who } from "./atlas";
 import { cleanPlaceId, kindOf, placeRoom, type PlaceInfo } from "../src/net/places";
 import type { Moderation, SaidLine } from "./moderation";
 import { stripeLive, type StripeEnv } from "./stripe";
@@ -353,6 +353,8 @@ export class World extends DurableObject<Env> {
           if ("error" in named) return send(ws, { t: "named", error: named.error });
           player.name = named.name;
           player.color = named.color;
+          // (Wherever they were let build, the owner's list says the new name.)
+          this.atlas().builderRenamed(player.seat, named.name).catch(() => {});
         } else {
           // (A name the chat filter would mask is not taken: they keep the one they had.)
           const name = cleanEnoughName(cleanName(msg.name));
@@ -455,6 +457,7 @@ export class World extends DurableObject<Env> {
     if (access.spare) player.spare = access.spare;
     this.takeSeat(player, access.seat);
     if (this.place && builder && access.key && access.key !== this.placeRecord?.owner) player.letIn = true;
+    if (this.place && player.letIn && player.seat) this.builderName(player);
     ws.serializeAttachment(player);
     this.players.set(ws, player);
     // The device a key is used on, so that banning the device closes the key's worlds.
@@ -819,15 +822,38 @@ export class World extends DurableObject<Env> {
     return !!this.placeRecord && !this.placeRecord.hidden && kindOf(this.place) === this.environment.id;
   }
 
-  /** Whether a key may build in this private world: its owner's, or one the owner let in. */
-  private mayBuildHere(key: string | undefined): boolean {
+  /**
+   * Whether a player may build in this private world: anyone on its owner's
+   * key (a family builds together), or a player the owner let in (or every
+   * player of a key let in whole).
+   */
+  private mayBuildHere(key: string | undefined, seat: string | undefined): boolean {
     const record = this.placeRecord;
-    return !!key && !!record && !record.hidden && (key === record.owner || record.builders.some((b) => b.key === key));
+    if (!key || !record || record.hidden) return false;
+    return key === record.owner || record.builders.some((b) => b.key === key && (!b.seat || b.seat === seat));
+  }
+
+  /** Whether this player owns this private world: the one who made it (a world from before players had seats: anyone on its key). */
+  private ownsPlace(player: { key?: string; seat?: string }): boolean {
+    const record = this.placeRecord;
+    if (!record || !player.key) return false;
+    return record.seat ? player.seat === record.seat : player.key === record.owner;
+  }
+
+  /** Who is asking the Atlas: this player's key and seat. */
+  private who(player: Attachment): Who {
+    return { key: player.key!, seat: player.seat ?? null };
+  }
+
+  /** A player let build here, by their name now (they may have renamed since). */
+  private builderName(player: Attachment): void {
+    const listed = this.placeRecord?.builders.find((b) => b.seat === player.seat);
+    if (listed && listed.name !== player.name) this.atlas().builderRenamed(player.seat!, player.name).catch(() => {});
   }
 
   /** In a private world, a player's access is the owner's say: seated on a key the owner let in (or the owner's own), or visiting. */
   private placeAccess(player: Attachment | null, access: Access): void {
-    access.builder = this.mayBuildHere(access.key);
+    access.builder = this.mayBuildHere(access.key, access.seat?.id);
     if (!player) return;
     if (access.builder && access.key !== this.placeRecord?.owner) player.letIn = true;
     else delete player.letIn;
@@ -837,7 +863,7 @@ export class World extends DurableObject<Env> {
   private placeInfoFor(player: Attachment): PlaceInfo | null {
     const record = this.placeRecord;
     if (!record || !this.place) return null;
-    const owner = !!player.key && player.key === record.owner;
+    const owner = this.ownsPlace(player);
     // The one here who takes the world's picture now and then: its owner if here, or else whoever has been building here longest.
     const camera = this.cameraHere() === player;
     if (!owner) return { id: record.id, name: record.name, about: record.about, owner: false, ...(camera ? { camera } : {}) };
@@ -859,7 +885,7 @@ export class World extends DurableObject<Env> {
     const record = this.placeRecord;
     if (!record) return null;
     const here = [...this.players.values()];
-    return here.find((p) => p.key === record.owner) ?? here.find((p) => p.letIn && p.builder) ?? null;
+    return here.find((p) => this.ownsPlace(p)) ?? here.find((p) => p.key === record.owner) ?? here.find((p) => p.letIn && p.builder) ?? null;
   }
 
   /** Tells everyone here about this private world (each as they may hear it). */
@@ -882,7 +908,7 @@ export class World extends DurableObject<Env> {
     if (record.hidden) return this.placeGone(false);
     for (const [ws, player] of this.players) {
       const was = player.builder === true;
-      const now = this.mayBuildHere(player.key);
+      const now = this.mayBuildHere(player.key, player.seat);
       if (now && player.key !== record.owner) player.letIn = true;
       else delete player.letIn;
       if (now === was) continue;
@@ -920,15 +946,16 @@ export class World extends DurableObject<Env> {
   /** The owner lets a player here build (or stops them), or stops someone who is not here (`bid`). */
   private async letIn(ws: WebSocket, player: Attachment, who: unknown, bid: unknown, on: boolean): Promise<void> {
     const record = this.placeRecord;
-    if (!this.place || !record || !player.key || player.key !== record.owner) return send(ws, { t: "owned", what: "let", error: "Only the owner can do that." });
+    if (!this.place || !record || !this.ownsPlace(player)) return send(ws, { t: "owned", what: "let", error: "Only the owner can do that." });
     const target = typeof who === "string" ? [...this.players.values()].find((p) => p.id === who) : undefined;
     let ok = false;
     try {
       if (target) {
-        if (!target.key) return send(ws, { t: "owned", what: "let", error: `${target.name} needs the Full Game to build.` });
-        ok = on ? await this.atlas().letIn(this.place, record.owner, target.key, target.name) : await this.atlas().letOut(this.place, record.owner, { key: target.key });
+        if (!target.key || !target.seat) return send(ws, { t: "owned", what: "let", error: `${target.name} needs the Full Game to build.` });
+        if (target.key === record.owner) return send(ws, { t: "owned", what: "let", error: `${target.name} plays on your key: they build here already.` });
+        ok = on ? await this.atlas().letIn(this.place, this.who(player), target.key, target.seat, target.name) : await this.atlas().letOut(this.place, this.who(player), { key: target.key, seat: target.seat });
       } else if (!on && typeof bid === "string" && /^[a-z0-9]{10}$/.test(bid)) {
-        ok = await this.atlas().letOut(this.place, record.owner, { bid });
+        ok = await this.atlas().letOut(this.place, this.who(player), { bid });
       }
     } catch {
       ok = false;
@@ -939,9 +966,9 @@ export class World extends DurableObject<Env> {
   /** The owner renames this world. */
   private async rename(ws: WebSocket, player: Attachment, name: unknown, about?: unknown): Promise<void> {
     const record = this.placeRecord;
-    if (!this.place || !record || !player.key || player.key !== record.owner) return send(ws, { t: "owned", what: "rename", error: "Only the owner can rename this world." });
+    if (!this.place || !record || !this.ownsPlace(player)) return send(ws, { t: "owned", what: "rename", error: "Only the owner can rename this world." });
     try {
-      const done = await this.atlas().rename(this.place, record.owner, name, about);
+      const done = await this.atlas().rename(this.place, this.who(player), name, about);
       send(ws, { t: "owned", what: "rename", ...("error" in done ? { error: done.error } : {}) });
     } catch {
       send(ws, { t: "owned", what: "rename", error: "That did not work. Try again." });
@@ -951,10 +978,10 @@ export class World extends DurableObject<Env> {
   /** The owner deletes this world: everyone is sent home, and it is gone. */
   private async unmake(ws: WebSocket, player: Attachment): Promise<void> {
     const record = this.placeRecord;
-    if (!this.place || !record || !player.key || player.key !== record.owner) return send(ws, { t: "owned", what: "unmake", error: "Only the owner can delete this world." });
+    if (!this.place || !record || !this.ownsPlace(player)) return send(ws, { t: "owned", what: "unmake", error: "Only the owner can delete this world." });
     let ok = false;
     try {
-      ok = await this.atlas().remove(this.place, record.owner);
+      ok = await this.atlas().remove(this.place, this.who(player));
     } catch {
       ok = false;
     }

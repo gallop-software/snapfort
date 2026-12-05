@@ -6,7 +6,11 @@
  * playing?" greys out a player someone is playing as; renaming to a name
  * someone has is refused, and a name given up is free at once; a device waiting
  * gets on when a player stops; switching to a free player in a world; and the
- * home page shows and renames the key's player.
+ * home page shows and renames the key's player. Worlds belong to players:
+ * three each, kept through a rename; everyone on the owner's key builds in
+ * them, only the one who made it owns it, and another key visits. Guests'
+ * names are unique too: one someone has (a guest online, or a player of a key)
+ * is refused, and they cannot play until they type another.
  * Dev server running, ADMIN_SECRET in .dev.vars: npm run qa:usernames
  */
 import { readFileSync } from "node:fs";
@@ -32,13 +36,14 @@ check("a 2-player key has two players, each with a username like \"Swift Mason 2
 
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--enable-unsafe-webgpu", "--use-angle=metal", "--ignore-gpu-blocklist"] });
 /** A device: its own browser, with the key and a name of its own. */
-async function device(name, path, withKey = true) {
+async function device(name, path, withKey = true, seat = null, useKey = key) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  await ctx.addInitScript(([k, n]) => {
+  await ctx.addInitScript(([k, n, s]) => {
     if (k) localStorage.setItem("snapfort.key", k);
+    if (s && !sessionStorage.getItem("qa.seated")) { localStorage.setItem("snapfort.seat", s); sessionStorage.setItem("qa.seated", "1"); }
     if (!localStorage.getItem("snapfort.identity")) localStorage.setItem("snapfort.identity", JSON.stringify({ name: n, color: "#4a8fe0" }));
     localStorage.setItem("snapfort.tips", "done");
-  }, [withKey ? key : null, name]);
+  }, [withKey ? useKey : null, name, seat]);
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(e.message.slice(0, 200)));
   await page.goto(base + path);
@@ -121,6 +126,67 @@ check("…renaming there to a name someone has is refused", await until(() => h.
 const HOME = `Home ${run}`;
 await h.fill("#player-name", HOME); await h.dispatchEvent("#player-name", "change");
 check("…and to a free one works", await until(async () => (await h.textContent("#me-name")) === HOME && (await seatsOf(key)).some((s) => s.name === HOME)));
+
+// ── Worlds belong to players ───────────────────────────────────────────
+await h.context().close();
+await a.context().close();
+await until(async () => (await seatsOf(key)).every((s) => !s.busy), 15000);
+const [s0, s1] = (await seatsOf(key)).map((s) => s.id);
+const make = (seat, name, kind = "earth") => post("/api/places/new", { key, seat, kind, name });
+const w1 = await make(s0, `First ${run}`), w2 = await make(s0, `Second ${run}`, "moon"), w3 = await make(s0, `Third ${run}`, "mars");
+check("a player makes three worlds of their own", !!w1.id && !!w2.id && !!w3.id, JSON.stringify(w1));
+check("…a fourth is refused", (await make(s0, `Fourth ${run}`)).status === 400);
+const theirs = await make(s1, `Sister ${run}`);
+check("the other player on the same key still makes their own (three each, not three a key)", !!theirs.id, JSON.stringify(theirs));
+const mine = async (seat) => ((await post("/api/places/mine", { key, seat })).places ?? []).map((c) => c.id).sort();
+check("each player's worlds are their own", JSON.stringify(await mine(s0)) === JSON.stringify([w1.id, w2.id, w3.id].sort()) && JSON.stringify(await mine(s1)) === JSON.stringify([theirs.id]));
+check("the list marks only that player's worlds as yours", ((await post("/api/places", { key, seat: s1, limit: 60 })).places ?? []).filter((c) => c.mine).map((c) => c.id).join() === theirs.id);
+const RENAMED = `Renamed ${run}`;
+await post("/api/seats/name", { key, seat: s0, name: RENAMED, color: "#4a8fe0" });
+check("renaming the player keeps their worlds", (await seatsOf(key)).find((s) => s.id === s0)?.name === RENAMED && (await mine(s0)).length === 3);
+
+const ownerPage = await device("x", `/w/${w1.id}`, true, s0);
+const sisterPage = await device("y", `/w/${w1.id}`, true, s1);
+const strangerKey = (await admin(`/admin/grant?email=names3-${run}@snapfort.io`)).key;
+const stranger = await device(`Stranger ${run}`, `/w/${w1.id}`, true, null, strangerKey);
+await Promise.all([play(ownerPage), play(sisterPage), play(stranger)]);
+check("the one who made it builds in it, as themselves", await until(async () => { const m = await me(ownerPage); return m.builder === true && m.name === RENAMED; }), JSON.stringify(await me(ownerPage)));
+check("the other player on the same key builds there too (families build together)", await until(async () => (await me(sisterPage)).builder === true), JSON.stringify(await me(sisterPage)));
+check("a player on another key visits", await until(async () => (await me(stranger)).builder === false));
+const pause = async (page) => { await page.evaluate(() => document.exitPointerLock()); await page.keyboard.press("Escape"); await until(() => page.isVisible("#resume")); };
+await pause(ownerPage); await pause(sisterPage);
+check("only the one who made it has Your world (rename, let in, delete)", await until(() => ownerPage.evaluate(() => !document.getElementById("paused-mine").hidden)) && (await sisterPage.evaluate(() => document.getElementById("paused-mine").hidden)));
+for (const p of [ownerPage, sisterPage, stranger]) await p.context().close();
+
+const moved = await admin("/admin/migrate-seats");
+const again = await admin("/admin/migrate-seats");
+check("worlds from before players go to their key's first player, once", Number.isInteger(moved.moved) && again.moved === 0, `${JSON.stringify(moved)} then ${JSON.stringify(again)}`);
+
+// ── Guests' names are their own too ───────────────────────────────────
+const GUEST = `Guesty ${run}`;
+const g1 = await device(GUEST, "/moon", false);
+check("a guest plays with the name they chose (nobody has it)", await until(async () => (await me(g1)).name === GUEST));
+await play(g1);
+const g2 = await device(GUEST.toUpperCase(), "/moon", false);
+const g2Name = await until(async () => { const n = (await me(g2)).name; return n !== GUEST.toUpperCase() && /\d/.test(n); });
+check("a second guest asking for the same name (whatever the capitals) gets another, held for them", g2Name, (await me(g2)).name);
+check("…and is asked to type a new name, saying why", await until(() => g2.evaluate(() => !document.getElementById("settings").hidden && /already called/.test(document.getElementById("name-note").textContent))));
+await g2.evaluate(() => document.getElementById("settings-back").click());
+await g2.evaluate(() => document.getElementById("play-free").click()); await wait(800);
+check("…Play does not start the game until they do: it asks again", await g2.evaluate(() => !document.getElementById("settings").hidden && !document.body.classList.contains("in-game")));
+check("…everyone sees the first guest by the name, and the second by another", (await until(async () => (await theyCall(g1)).length > 0)) && !(await theyCall(g1)).some((n) => n.toLowerCase() === GUEST.toLowerCase()));
+await rename(g2, GUEST);
+check("typing a name another guest has is refused", await until(() => g2.evaluate(() => /already has that name/.test(document.getElementById("name-note").textContent))));
+await rename(g2, RENAMED);
+check("…and so is a player's name (a key's)", await until(() => g2.evaluate(() => /already has that name/.test(document.getElementById("name-note").textContent))));
+const G2 = `Second ${run}`;
+await rename(g2, G2);
+check("a free name is theirs, and now Play plays", await until(async () => (await me(g2)).name === G2) && await (async () => { await g2.evaluate(() => document.getElementById("settings-back").click()); await play(g2); return g2.evaluate(() => document.body.classList.contains("in-game") || document.getElementById("settings").hidden); })());
+check("…everyone sees the new name", await until(async () => (await theyCall(g1)).includes(G2)));
+check("a player of a key cannot take a guest's name while they are online", (await post("/api/seats/name", { key, seat: s1, name: GUEST, color: "#4a8fe0" })).status === 409);
+await g1.reload(); await g1.waitForSelector("body.ready", { timeout: 60000 });
+check("the guest reloading keeps their name (it is held for their tab)", await until(async () => (await me(g1)).name === GUEST), (await me(g1)).name);
+for (const p of [g1, g2]) await p.context().close();
 
 check("no page errors", errors.length === 0, errors.slice(0, 3).join(" | "));
 const failed = results.filter((r) => !r.ok);

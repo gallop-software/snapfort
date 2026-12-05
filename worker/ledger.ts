@@ -329,6 +329,27 @@ export class Ledger extends DurableObject<LedgerEnv> {
     return this.seatRows(key).map(toSeat);
   }
 
+  /**
+   * Which player of a paid key is asking: `want` if it is one of the key's
+   * seats now, else its first; null when the key is no good. (A page that has
+   * never played yet has no seat of its own: it is the key's first player.)
+   */
+  playerOf(key: string, live: boolean, want: string | null): string | null {
+    if (this.seatsOf(key, live) === 0) return null;
+    const ids = this.seatIds(key);
+    return want && ids.includes(want) ? want : (ids[0] ?? null);
+  }
+
+  /** Each of these keys' first player (moving worlds made before they belonged to players). */
+  firstSeats(keys: readonly string[]): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const key of keys) {
+      const row = this.ctx.storage.sql.exec<SeatRow>("SELECT * FROM seats WHERE key = ? ORDER BY slot LIMIT 1", key).toArray()[0];
+      if (row) out[key] = row.id;
+    }
+    return out;
+  }
+
   seat(id: string): SeatRecord | null {
     const row = this.seatRow(id);
     return row ? toSeat(row) : null;

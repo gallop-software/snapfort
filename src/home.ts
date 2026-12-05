@@ -13,7 +13,7 @@ import { COLORS, loadIdentity, saveIdentity } from "./identity";
 import { loadSettings, saveSettings } from "./settings";
 import { theStore } from "./ui/store";
 import { NewWorldPanel } from "./ui/placeUi";
-import { whenNewWorld, whenWorldChosen } from "./ui/worlds";
+import { reloadWorlds, whenNewWorld, whenWorldChosen } from "./ui/worlds";
 import { DEFAULT_WORLD } from "./worlds";
 import { loadSeat, renameSeat, saveSeat } from "./net/seat";
 import { seatPicker } from "./ui/seatPicker";
@@ -118,7 +118,11 @@ export function startHome(enter: (href: string) => void): void {
   // Who's playing: one of the key's players nobody is playing as; their name and colour are this device's.
   const picker = seatPicker(() => theStore().key);
   const playAs = (seat: { id: string; name: string; color: string }) => {
-    saveSeat(seat.id);
+    // (Another player: the worlds marked yours are theirs.)
+    if (seat.id !== loadSeat()) {
+      saveSeat(seat.id);
+      reloadWorlds();
+    }
     identity.name = seat.name;
     identity.color = seat.color;
     saveIdentity(identity);

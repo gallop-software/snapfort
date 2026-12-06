@@ -5,7 +5,7 @@
  * it (all eight colours, grouped in teams, no computer), the room going on
  * after its maker leaves, and gone a minute after the last one leaves. Also:
  * as many rooms as anyone likes, and none of them counting as one of the
- * maker's three worlds. Dev server running, ADMIN_SECRET in .dev.vars:
+ * maker's seven worlds. Dev server running, ADMIN_SECRET in .dev.vars:
  *   node qa/wars.mjs
  */
 import { readFileSync } from "node:fs";
@@ -35,7 +35,7 @@ const many = [];
 for (let i = 0; i < 5; i++) many.push(await post("/api/wars/new", { key, mode: ["ffa", "four", "two"][i % 3] }));
 check("as many as anyone likes: five in a row", many.every((m) => /^snapwars-[a-z0-9]{8}$/.test(m.id ?? "") && m.path === `/w/${m.id}`), JSON.stringify(many.map((m) => m.id ?? m.error)));
 check("…each on the list with its mode, nobody's", (await Promise.all(many.map((m) => listed(m.id)))).every((c, i) => c && c.mode === ["ffa", "four", "two"][i % 3] && !c.mine));
-check("…and none counts as one of the maker's three worlds", (await post("/api/places/mine", { key })).places.length === 0 && (await post("/api/places/new", { key, kind: "mars", name: `QA ${run}` })).id);
+check("…and none counts as one of the maker's worlds", (await post("/api/places/mine", { key })).places.length === 0 && (await post("/api/places/new", { key, kind: "mars", name: `QA ${run}` })).id);
 
 // ── The home page ────────────────────────────────────────────────────────
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--enable-unsafe-webgpu", "--use-angle=metal", "--ignore-gpu-blocklist"] });

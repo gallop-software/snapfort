@@ -71,7 +71,7 @@ export class NewWorldPanel {
     m.classList.toggle("bad", !!text);
   }
 
-  /** "You have 1 of 3 worlds". */
+  /** "You have 1 of 7 worlds". */
   private async count(): Promise<void> {
     const key = this.key();
     if (!key) return;

@@ -38,7 +38,12 @@ check("the list: the public worlds and the new one, marked as yours", ["earth", 
 check("…and for someone else, not marked as theirs", (await post("/api/places", {})).places.some((p) => p.id === id && !p.mine));
 const second = await post("/api/places/new", { key: owner, kind: "earth", name: `QA Two ${run}` });
 const third = await post("/api/places/new", { key: owner, kind: "moon", name: `QA Three ${run}` });
-check("no more than three worlds a key", (await post("/api/places/new", { key: owner, kind: "moon", name: "Four" })).status === 400 && !!second.id && !!third.id);
+// (Seven each: MOST_PLACES.)
+const MOST = 7;
+const more = [];
+for (let i = 4; i <= MOST; i++) more.push(await post("/api/places/new", { key: owner, kind: "earth", name: `QA More ${i} ${run}` }));
+check("no more than seven worlds each", (await post("/api/places/new", { key: owner, kind: "moon", name: "Eight" })).status === 400 && !!second.id && !!third.id && more.every((m) => !!m.id), JSON.stringify(more));
+check("…and the panel would say so: seven of them", (await post("/api/places/mine", { key: owner })).places.length === MOST);
 
 // ── In the world ─────────────────────────────────────────────────────────
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--enable-unsafe-webgpu", "--use-angle=metal", "--ignore-gpu-blocklist"] });
@@ -107,13 +112,13 @@ const overview = await admin("/admin/overview");
 const ownerUid = overview.worlds.flatMap((w) => w.players).find((p) => p.name === OWNER)?.uid;
 check("the owner's device has a public id", !!ownerUid);
 const banned = await admin(`/admin/ban?uid=${ownerUid}&why=qa`, "POST");
-check("banned: all three of the owner's worlds closed", banned.closed === 3, JSON.stringify(banned));
+check("banned: all of the owner's worlds closed", banned.closed === MOST, JSON.stringify(banned));
 check("…the visitor is sent home, with why", await until(() => v.evaluate(() => location.pathname === "/" && /closed/.test(document.getElementById("touch-note").textContent)), 15000));
 check("…the friend too", await until(() => f.evaluate(() => location.pathname === "/"), 15000));
 check("…and the worlds are off the list", !(await post("/api/places", {})).places.some((p) => [id, second.id, third.id].includes(p.id)));
 check("…and nobody can go back in", await (async () => { const p = await open(`/w/${id}`, null, "Late"); const home = await until(() => p.evaluate(() => location.pathname === "/"), 15000); await p.context().close(); return home; })());
 const lifted = await admin(`/admin/unban?uid=${ownerUid}`, "POST");
-check("ban lifted: the worlds are back on the list", lifted.reopened === 3 && (await post("/api/places", { limit: 24 })).places.some((p) => p.id === id));
+check("ban lifted: the worlds are back on the list", lifted.reopened === MOST && (await post("/api/places", { limit: 24 })).places.some((p) => p.id === id));
 
 // ── Deleting a world ─────────────────────────────────────────────────────
 const o2 = await open(`/w/${second.id}`, owner, OWNER);
@@ -125,8 +130,8 @@ await tap(o2, "#paused-mine");
 await tap(o2, "#mine-delete");
 await tap(o2, "#mine-delete-yes");
 check("deleted: everyone in it is sent home", await until(() => v2.evaluate(() => location.pathname === "/"), 15000) && (await until(() => o2.evaluate(() => location.pathname === "/"), 15000)));
-check("…it is gone from the list and from the owner's worlds", !(await post("/api/places", {})).places.some((p) => p.id === second.id) && (await post("/api/places/mine", { key: owner })).places.length === 2);
-check("…so the owner can make another", !!(await post("/api/places/new", { key: owner, kind: "earth", name: `QA Four ${run}` })).id);
+check("…it is gone from the list and from the owner's worlds", !(await post("/api/places", {})).places.some((p) => p.id === second.id) && (await post("/api/places/mine", { key: owner })).places.length === MOST - 1);
+check("…so the owner can make another", !!(await post("/api/places/new", { key: owner, kind: "earth", name: `QA Again ${run}` })).id);
 const gone = await admin(`/admin/place-delete?id=${third.id}`, "POST");
 check("the site's owner deletes a world: gone from its owner's worlds", gone.ok === true && !(await post("/api/places/mine", { key: owner })).places.some((p) => p.id === third.id));
 check("…and not twice", (await admin(`/admin/place-delete?id=${third.id}`, "POST")).ok === false);

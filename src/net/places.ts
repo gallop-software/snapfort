@@ -18,7 +18,7 @@ import { cleanChat } from "./chat";
 export type PlaceKind = string;
 
 /** Most private worlds a key can have at once. */
-export const MOST_PLACES = 3;
+export const MOST_PLACES = 7;
 
 /** A world's name: this many characters at most, and at least PLACE_NAME_MIN. */
 export const PLACE_NAME_MAX = 24;

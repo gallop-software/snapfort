@@ -10,7 +10,7 @@
  * device that first played as it (user, 2026-12-05): no other device on the
  * key can play as it, rename it, or switch to it, until that device lets it
  * go (or the buyer frees it: an emailed link, or support). Worlds belong to players:
- * three each, kept through a rename; only the one who made it builds in them
+ * seven each, kept through a rename; only the one who made it builds in them
  * (another player on the same key visits until let in, like anyone) and owns
  * it, and another key visits. Guests'
  * names are unique too: one someone has (a guest online, or a player of a key)
@@ -171,16 +171,19 @@ const [s0, s1] = (await seatsOf(key)).map((s) => s.id);
 for (const id of [s0, s1]) await admin(`/admin/seat-free?id=${id}`);
 const make = (seat, name, kind = "earth") => post("/api/places/new", { key, seat, kind, name });
 const w1 = await make(s0, `First ${run}`), w2 = await make(s0, `Second ${run}`, "moon"), w3 = await make(s0, `Third ${run}`, "mars");
-check("a player makes three worlds of their own", !!w1.id && !!w2.id && !!w3.id, JSON.stringify(w1));
-check("…a fourth is refused", (await make(s0, `Fourth ${run}`)).status === 400);
+// (Seven each: MOST_PLACES.)
+const rest = [];
+for (let i = 4; i <= 7; i++) rest.push(await make(s0, `More ${i} ${run}`));
+check("a player makes seven worlds of their own", [w1, w2, w3, ...rest].every((w) => !!w.id), JSON.stringify(w1));
+check("…an eighth is refused", (await make(s0, `Eighth ${run}`)).status === 400);
 const theirs = await make(s1, `Sister ${run}`);
-check("the other player on the same key still makes their own (three each, not three a key)", !!theirs.id, JSON.stringify(theirs));
+check("the other player on the same key still makes their own (seven each, not seven a key)", !!theirs.id, JSON.stringify(theirs));
 const mine = async (seat) => ((await post("/api/places/mine", { key, seat })).places ?? []).map((c) => c.id).sort();
-check("each player's worlds are their own", JSON.stringify(await mine(s0)) === JSON.stringify([w1.id, w2.id, w3.id].sort()) && JSON.stringify(await mine(s1)) === JSON.stringify([theirs.id]));
+check("each player's worlds are their own", JSON.stringify(await mine(s0)) === JSON.stringify([w1, w2, w3, ...rest].map((w) => w.id).sort()) && JSON.stringify(await mine(s1)) === JSON.stringify([theirs.id]));
 check("the list marks only that player's worlds as yours", ((await post("/api/places", { key, seat: s1, limit: 60 })).places ?? []).filter((c) => c.mine).map((c) => c.id).join() === theirs.id);
 const RENAMED = `Renamed ${run}`;
 await post("/api/seats/name", { key, seat: s0, name: RENAMED, color: "#4a8fe0" });
-check("renaming the player keeps their worlds", (await seatsOf(key)).find((s) => s.id === s0)?.name === RENAMED && (await mine(s0)).length === 3);
+check("renaming the player keeps their worlds", (await seatsOf(key)).find((s) => s.id === s0)?.name === RENAMED && (await mine(s0)).length === 7);
 
 const ownerPage = await device("x", `/w/${w1.id}`, true, s0);
 const sisterPage = await device("y", `/w/${w1.id}`, true, s1);

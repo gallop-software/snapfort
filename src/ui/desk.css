@@ -154,9 +154,9 @@ body:not(.touch) #playing-as { flex: none; max-width: 34%; height: 48px; padding
 body:not(.touch) #playing-as b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body:not(.touch) #me-dot { order: -1; flex: none; width: 26px; height: 26px; }
 body:not(.touch) #menu-links .links { align-items: center; gap: 8px; }
-body:not(.touch) :is(#open-controls, #open-settings) { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px rgba(31, 42, 55, 0.1); color: var(--ink); }
-body:not(.touch) :is(#open-controls, #open-settings, #playing-as):hover { box-shadow: 0 0 0 3px var(--coral); }
-body:not(.touch) :is(#open-controls, #open-settings) svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+body:not(.touch) :is(#open-online, #open-controls, #open-settings) { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px rgba(31, 42, 55, 0.1); color: var(--ink); }
+body:not(.touch) :is(#open-online, #open-controls, #open-settings, #playing-as):hover { box-shadow: 0 0 0 3px var(--coral); }
+body:not(.touch) :is(#open-online, #open-controls, #open-settings) svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 body:not(.touch) #menu-links .links a { margin-left: 6px; }
 body:not(.touch) #paid-offer { gap: 8px; }
 body:not(.touch).paid-world:not(.owned) #view-menu .buttons .primary { height: 52px; font-size: 18px; }

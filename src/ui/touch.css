@@ -249,8 +249,8 @@ body.touch #playing-as { flex: none; max-width: 50%; height: calc(48px * var(--u
 body.touch #playing-as b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body.touch #me-dot { order: -1; flex: none; width: calc(24px * var(--u)); height: calc(24px * var(--u)); }
 body.touch #menu-links .links { align-items: center; gap: 6px; }
-body.touch #open-controls, body.touch #open-settings { justify-content: center; width: calc(48px * var(--u)); height: calc(48px * var(--u)); padding: 0 !important; border-radius: 50%; background: #fff !important; box-shadow: 0 0 0 2px rgba(31, 42, 55, 0.1); color: var(--ink) !important; }
-body.touch #open-controls svg, body.touch #open-settings svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+body.touch #open-online, body.touch #open-controls, body.touch #open-settings { justify-content: center; width: calc(48px * var(--u)); height: calc(48px * var(--u)); padding: 0 !important; border-radius: 50%; background: #fff !important; box-shadow: 0 0 0 2px rgba(31, 42, 55, 0.1); color: var(--ink) !important; }
+body.touch #open-online svg, body.touch #open-controls svg, body.touch #open-settings svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 body.touch #paid-offer { flex-direction: row; justify-content: center; gap: 12px; margin: 0 0 4px; }
 body.touch .offer-note { font-size: 0; }
 body.touch .offer-note .link { margin: 0 2px; }

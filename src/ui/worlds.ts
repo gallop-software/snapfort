@@ -4,7 +4,8 @@ import { MATERIALS, type MaterialId } from "../game/pieces";
 import { pieceLabel } from "../game/environments";
 import { DEFAULT_WORLD, OWNABLE, ROOM_WORLD, WORLDS, worldOf } from "../worlds";
 import { inApp, site } from "../net/site";
-import { MOST_PLACES, placePath, PLACES_PAGE, picturePath, warModeName, type Online, type PlaceCard } from "../net/places";
+import { MOST_PLACES, placePath, PLACES_PAGE, picturePath, warModeName, type Online, type OnlinePlayer, type PlaceCard } from "../net/places";
+import { loadIdentity } from "../identity";
 import { STORE_KEY } from "./store";
 
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -253,7 +254,7 @@ const onHome = () => !!here && !here.env && !document.hidden;
 async function fetchPlaces(offset: number, limit = PLACES_PAGE): Promise<{ places: PlaceCard[]; more: boolean; online?: Online } | null> {
   try {
     const query = here?.testWorld ? `?world=${encodeURIComponent(here.testWorld)}` : "";
-    const response = await fetch(site(`/api/places${query}`), { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", body: JSON.stringify({ offset, limit, key: savedKey(), seat: loadSeat(), ...(onHome() ? { tab: tabId() } : {}) }) });
+    const response = await fetch(site(`/api/places${query}`), { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", body: JSON.stringify({ offset, limit, key: savedKey(), seat: loadSeat(), ...(onHome() ? { tab: tabId(), name: loadIdentity().name, color: loadIdentity().color } : {}) }) });
     if (!response.ok) return null;
     const page = (await response.json()) as { places: PlaceCard[]; more: boolean; online?: Online };
     if (page.online) paintOnline(page.online);
@@ -264,19 +265,66 @@ async function fetchPlaces(offset: number, limit = PLACES_PAGE): Promise<{ place
 }
 
 /**
- * The foot of the home page: how many are on SnapFort now, everyone in a
- * world and everyone on the home page (this one too), with the worlds' share.
+ * The foot of the home page: the button to "Who's online", its chip saying
+ * how many are on SnapFort now (in a world or on the home page, this one too).
  */
 function paintOnline({ worlds, home }: Online): void {
-  const el = document.getElementById("site-online");
-  if (!el) return;
+  const button = document.getElementById("open-online");
+  if (!button) return;
   // (This page is on the site, even before the server has heard from it.)
   const all = Math.max(worlds + home, onHome() ? 1 : 0);
-  el.querySelector("b")!.textContent = String(all);
-  el.querySelector(".words")!.textContent = "online";
-  el.querySelector(".split")!.textContent = `· ${worlds} in worlds`;
-  el.title = `${all} on SnapFort now: ${worlds} in worlds, ${all - worlds} on the home page`;
-  el.hidden = false;
+  button.querySelector(".chip")!.textContent = String(all);
+  button.title = `Who's online: ${all} on SnapFort now`;
+  button.hidden = false;
+}
+
+/** How often "Who's online" is asked again while it is open, ms. */
+const WHO_EVERY = 5_000;
+let whoTimer = 0;
+
+/**
+ * "Who's online": everyone on the site now, each with the world they are in
+ * (its picture and name: a tap goes there), or on the home page. Asked again
+ * every few seconds while `open()` says it is still open.
+ */
+export function showWhoOnline(open: () => boolean): void {
+  const list = document.getElementById("online-list")!;
+  if (!list.dataset.wired) {
+    list.dataset.wired = "1";
+    list.addEventListener("click", (e) => {
+      const go = (e.target as HTMLElement).closest<HTMLAnchorElement>("a.where");
+      if (!go) return;
+      e.preventDefault();
+      onChoose(go.dataset.place!, go.getAttribute("href")!);
+    });
+  }
+  const paint = (players: OnlinePlayer[]) => {
+    // (This page's own player: the first on a home page with its name.)
+    const me = loadIdentity().name;
+    const mine = players.findIndex((p) => !p.world && p.name === me);
+    list.innerHTML = players.length
+      ? players
+          .map((p, i) => {
+            const where = p.world
+              ? `<a class="where" data-place="${escape(p.world.id)}" href="${escape(hrefOf(p.world as PlaceCard))}"><span class="pic" style="background-image: url(${escape(pictureOf(p.world))})"></span><span>${escape(p.world.name)}</span></a>`
+              : `<span class="where home">Picking a world</span>`;
+            return `<div class="player"><span class="who"><i class="dot" style="background: ${escape(p.color)}"></i><b>${escape(p.name)}</b>${i === mine ? `<span class="you">You</span>` : ""}</span>${where}</div>`;
+          })
+          .join("")
+      : `<p class="none">Nobody else right now.</p>`;
+  };
+  const ask = async () => {
+    if (!open()) return;
+    try {
+      const response = await fetch(site(`/api/online${here?.testWorld ? `?world=${encodeURIComponent(here.testWorld)}` : ""}`), { cache: "no-store" });
+      if (response.ok && open()) paint(((await response.json()) as { players: OnlinePlayer[] }).players);
+    } catch {
+      // Asked again in a moment.
+    }
+  };
+  void ask();
+  clearInterval(whoTimer);
+  whoTimer = window.setInterval(() => (open() ? void ask() : clearInterval(whoTimer)), WHO_EVERY);
 }
 
 /** This home page is gone (closed, hidden, or a world opened in it): it stops counting at once. */

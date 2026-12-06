@@ -1,8 +1,11 @@
 /**
- * The foot of the home page: how many are on SnapFort now, everyone in a
- * world and everyone on the home page. Two home pages count two; one opening
- * a world still counts (in worlds now, not twice); a page closed stops
- * counting at once. Dev server running: node qa/online.mjs
+ * "Who's online" on the home page: a round button at the foot (like How to
+ * play and Settings) whose chip says how many are on SnapFort now, everyone
+ * in a world and everyone on the home page. Two home pages count two; one
+ * opening a world still counts (in a world now, not twice); a page closed
+ * stops counting at once. The button opens the list of everyone online, each
+ * with the world they are in, and tapping that world goes there.
+ * Dev server running: node qa/online.mjs
  */
 import { chromium } from "playwright-core";
 
@@ -23,26 +26,34 @@ async function open(path, name) {
   await page.goto(base + path); await page.waitForSelector("body.ready", { timeout: 60000 });
   return page;
 }
-const foot = (page) => page.evaluate(() => { const el = document.getElementById("site-online"); return { shown: el.checkVisibility(), text: [...el.querySelectorAll("b, span")].map((e) => e.textContent).join(" "), title: el.title }; });
+const chip = async (page) => Number(await page.evaluate(() => document.getElementById("open-online").checkVisibility() ? document.querySelector("#open-online .chip").textContent : "-1"));
+const rows = (page) => page.evaluate(() => [...document.querySelectorAll("#online-list .player")].map((r) => ({ name: r.querySelector("b").textContent, you: !!r.querySelector(".you"), where: r.querySelector(".where").textContent, link: r.querySelector("a.where")?.getAttribute("href") ?? null })));
 
 // (A home page from an earlier run, closed without saying so, drops out within half a minute.)
 await until(async () => (await server()).home === 0, 40000);
 const start = await server();
 const total0 = start.worlds + start.home;
 const run = Date.now().toString(36).slice(-4);
-const a = await open("/", `Online A ${run}`);
-check("the home page's foot says how many are on SnapFort, this page included", await until(async () => { const f = await foot(a); return f.shown && /^\d+ online · \d+ in worlds$/.test(f.text) && Number(f.text.split(" ")[0]) >= 1; }), JSON.stringify(await foot(a)));
-const b = await open("/", `Online B ${run}`);
-check("a second home page: one more on the site", await until(async () => { const o = await server(); return o.home >= start.home + 2; }), JSON.stringify(await server()));
-check("…and both feet say so (within a poll)", await until(async () => Number((await foot(a)).text.split(" ")[0]) >= total0 + 2, 20000), (await foot(a)).text);
+const A = `Online A ${run}`, B = `Online B ${run}`;
+const a = await open("/", A);
+check("the foot has a round Who's online button, like How to play and Settings, its chip counting this page too", await until(async () => (await chip(a)) >= 1) && (await a.evaluate(() => { const b = document.getElementById("open-online").getBoundingClientRect(), c = document.getElementById("open-controls").getBoundingClientRect(); return Math.abs(b.width - c.width) < 1 && Math.abs(b.height - c.height) < 1 && Math.abs(b.top - c.top) < 1; })), String(await chip(a)));
+check("…in the page's own font", await a.evaluate(() => getComputedStyle(document.querySelector("#open-online .chip")).fontFamily === getComputedStyle(document.getElementById("open-controls")).fontFamily));
+const b = await open("/", B);
+check("a second home page: one more on the site", await until(async () => (await server()).home >= start.home + 2), JSON.stringify(await server()));
+check("…and the chip says so (within a poll)", await until(async () => (await chip(a)) >= total0 + 2, 20000), String(await chip(a)));
 await b.evaluate(() => document.querySelector('.world[data-place="moon"]').click());
-check("one opens the Moon: counted in worlds now, not on the home page, and not twice", await until(async () => { const o = await server(); return o.worlds >= start.worlds + 1 && o.home === start.home + 1; }), JSON.stringify(await server()));
-check("…the foot shows the world's share", await until(async () => { const t = (await foot(a)).text; return Number(t.split(" · ")[1].split(" ")[0]) >= start.worlds + 1; }), (await foot(a)).text);
-check("…and the in-world menu has no count", await b.evaluate(() => !document.getElementById("site-online").checkVisibility()));
-await a.context().close();
-check("a home page closed stops counting at once", await until(async () => (await server()).home === start.home, 8000), JSON.stringify(await server()));
+check("one opens the Moon: counted in a world now, not on the home page, and not twice", await until(async () => { const o = await server(); return o.worlds >= start.worlds + 1 && o.home === start.home + 1; }), JSON.stringify(await server()));
+check("…and the in-world menu has no Who's online", await until(() => b.evaluate(() => !document.getElementById("open-online").checkVisibility())));
+
+await a.evaluate(() => document.getElementById("open-online").click());
+check("the button opens Who's online: this page's player, marked You, picking a world", await until(async () => (await rows(a)).some((r) => r.name === A && r.you && r.where === "Picking a world")), JSON.stringify(await rows(a)));
+check("…and the other in the Moon, with the Moon to tap", await until(async () => (await rows(a)).some((r) => r.name === B && r.where === "Moon" && r.link?.startsWith("/moon"))), JSON.stringify(await rows(a)));
+await a.evaluate((n) => [...document.querySelectorAll("#online-list .player")].find((r) => r.querySelector("b").textContent === n).querySelector("a.where").click(), B);
+check("tapping their world goes there", await until(() => a.evaluate(() => location.pathname === "/moon" && !document.body.classList.contains("home")), 30000), await a.evaluate(() => location.pathname));
 await b.context().close();
-check("the one in the Moon leaving: back to where it started", await until(async () => { const o = await server(); return o.worlds === start.worlds && o.home === start.home; }), JSON.stringify(await server()));
+check("the one who left is gone from the count at once", await until(async () => (await server()).worlds === start.worlds + 1, 8000), JSON.stringify(await server()));
+await a.context().close();
+check("everyone gone: back to where it started", await until(async () => { const o = await server(); return o.worlds === start.worlds && o.home === start.home; }), JSON.stringify(await server()));
 
 await browser.close();
 for (const e of errors) console.log("page error:", e);

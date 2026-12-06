@@ -13,15 +13,15 @@ import { COLORS, loadIdentity, saveIdentity } from "./identity";
 import { loadSettings, saveSettings } from "./settings";
 import { theStore } from "./ui/store";
 import { NewWarPanel, NewWorldPanel } from "./ui/placeUi";
-import { leftHome, reloadWorlds, whenNewWar, whenNewWorld, whenWorldChosen } from "./ui/worlds";
+import { leftHome, reloadWorlds, showWhoOnline, whenNewWar, whenNewWorld, whenWorldChosen } from "./ui/worlds";
 import { DEFAULT_WORLD } from "./worlds";
 import { loadSeat, renameSeat, saveSeat } from "./net/seat";
 import { seatPicker } from "./ui/seatPicker";
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
-type View = "menu" | "settings" | "controls" | "unlock" | "newworld" | "newwar";
-const VIEWS = ["menu", "paused", "captured", "controls", "settings", "unlock", "update", "players", "newworld", "newwar", "mine", "dashboard"];
+type View = "menu" | "settings" | "controls" | "unlock" | "newworld" | "newwar" | "online";
+const VIEWS = ["menu", "paused", "captured", "controls", "settings", "unlock", "update", "players", "newworld", "newwar", "mine", "dashboard", "online"];
 
 /** Said by a world sent home (closed, or the player banned): read once, shown under the title. */
 export const NOTE_KEY = "snapfort.note";
@@ -175,6 +175,12 @@ export function startHome(enter: (href: string) => void): void {
   on("settings-back", "click", () => show("menu"));
   on("open-controls", "click", () => show("controls"));
   on("controls-back", "click", () => show("menu"));
+  // Who's online: everyone on the site, and the world each is in (a tap goes there), kept up to date while open.
+  on("open-online", "click", () => {
+    show("online");
+    showWhoOnline(() => active && view === "online");
+  });
+  on("online-back", "click", () => show("menu"));
   on("unlock-later", "click", () => show("menu"));
   on("newworld-back", "click", () => show("menu"));
   on("newwar-back", "click", () => show("menu"));

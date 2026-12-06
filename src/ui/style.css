@@ -1203,9 +1203,23 @@ html.arriving #loading {
 .seat-note[hidden] { display: none; }
 .seat-note .link { font-size: inherit; }
 
-/* The foot of the home page: how many are on SnapFort now (only there: in a world it is not kept up to date). */
-#site-online { display: none; }
-html.home #site-online:not([hidden]) { display: inline-flex; flex: none; align-items: center; gap: 6px; font-weight: 700; color: var(--ink); }
-#site-online svg { width: 20px; height: 20px; fill: none; stroke: var(--teal); stroke-width: 2.2; stroke-linecap: round; }
-#site-online b { font-weight: 900; }
-#site-online .split { font-weight: 600; opacity: 0.7; }
+/* The foot of the home page: "Who's online" (a round button like How to play and Settings), its chip how many are on SnapFort now. */
+#open-online[hidden] { display: none !important; }
+#open-online { position: relative; }
+#open-online .chip { position: absolute; top: -5px; right: -7px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--coral); box-shadow: 0 0 0 2px var(--cream); color: #fff; font: inherit; font-size: 12px; font-weight: 900; line-height: 22px; text-align: center; }
+/* Who's online: a row a player, with the world they are in (a tap goes there). */
+#online-list { display: grid; gap: 6px; text-align: left; }
+#online-list .player { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 10px; border-radius: 12px; background: rgba(31, 42, 55, 0.05); }
+#online-list .who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+#online-list .who b { min-width: 0; overflow-wrap: anywhere; font-size: 15px; }
+#online-list .dot { flex: none; width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px rgba(31, 42, 55, 0.25); }
+#online-list .you { flex: none; padding: 1px 7px; border-radius: 6px; background: var(--ink); color: #fff; font-size: 11px; font-weight: 800; }
+#online-list .where { display: inline-flex; flex: none; align-items: center; gap: 8px; max-width: 55%; font-size: 14px; font-weight: 800; color: var(--ink); text-decoration: none; }
+#online-list a.where { padding: 3px 12px 3px 3px; border-radius: 999px; background: #fff; box-shadow: 0 0 0 2px rgba(31, 42, 55, 0.1); }
+#online-list a.where:hover { box-shadow: 0 0 0 3px var(--coral); }
+#online-list a.where::after { content: ""; flex: none; border-left: 8px solid var(--coral); border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
+#online-list .where .pic { flex: none; width: 34px; height: 34px; border-radius: 50%; background: center / cover; }
+#online-list .where > span:not(.pic) { min-width: 0; overflow-wrap: anywhere; }
+#online-list .where.home { font-weight: 600; opacity: 0.65; }
+#online-list .none { margin: 6px 0; text-align: center; opacity: 0.7; }
+#view-online .buttons { margin-top: 14px; }

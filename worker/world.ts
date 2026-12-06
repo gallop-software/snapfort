@@ -385,6 +385,8 @@ export class World extends DurableObject<Env> {
         }
         ws.serializeAttachment(player);
         send(ws, { t: "named", name: player.name });
+        // (Who's online says the new name.)
+        this.tellCount();
         return this.broadcast({ t: "join", player: publicPlayer(player) }, ws);
       }
       case "here":
@@ -736,7 +738,7 @@ export class World extends DurableObject<Env> {
 
   /** Tells the Atlas how many are here now, for the list of worlds on everyone's menu. */
   private tellCount(): void {
-    if (this.name && !this.gone) this.atlas().present(this.name, this.players.size).catch(() => {});
+    if (this.name && !this.gone) this.atlas().present(this.name, this.players.size, [...this.players.values()].map((p) => ({ name: p.name, color: p.color }))).catch(() => {});
   }
 
   private atlas() {

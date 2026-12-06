@@ -2,7 +2,8 @@ import type { Environment } from "../src/game/environments";
 import { DEFAULT_WORLD, OWNABLE, ROOM_WORLD, worldOf, worldWithPath, WORLDS } from "../src/worlds";
 import { cleanPlaceId, cleanTab, cleanWarMode, kindOf, PICTURE_HEIGHT, PICTURE_MAX_BYTES, PICTURE_WIDTH, picturePath, placeAtPath, placePath, placeRoom, PLACES_PAGE } from "../src/net/places";
 import { cleanKey } from "../src/net/keys";
-import { BUILD_ID, cleanSeatId } from "../src/net/protocol";
+import { BUILD_ID, cleanColor, cleanSeatId } from "../src/net/protocol";
+import { usableName } from "../src/net/names";
 import { APP_LINKS, APP_LINKS_PATH } from "../src/net/appLinks";
 import { isAppOrigin } from "../src/net/appOrigins";
 import { ban, overview, unban } from "./admin";
@@ -274,14 +275,15 @@ async function api(url: URL, request: Request, env: Env, ctx: ExecutionContext):
     // its own worlds are marked; it goes in the body, not the address, so it is never logged).
     case "/api/places": {
       if (request.method !== "POST") return new Response("Use POST", { status: 405 });
-      // (`tab`: sent by a home page on screen, so it counts as on the site.)
-      const body = (await request.json().catch(() => ({}))) as { offset?: unknown; key?: unknown; seat?: unknown; limit?: unknown; tab?: unknown };
+      // (`tab`, with its player's `name` and `color`: sent by a home page on screen, so it counts as on the site.)
+      const body = (await request.json().catch(() => ({}))) as { offset?: unknown; key?: unknown; seat?: unknown; limit?: unknown; tab?: unknown; name?: unknown; color?: unknown };
       const offset = Number.isInteger(body.offset) ? Math.max(0, Math.min(5_000, body.offset as number)) : 0;
       const limit = Number.isInteger(body.limit) ? Math.max(1, Math.min(PLACES_PAGE, body.limit as number)) : PLACES_PAGE;
       const publics = WORLDS.map((w) => ({ id: w.id, name: w.name, room: roomOf(url, w) }));
       const key = cleanKey(body.key);
       const seat = key ? await ledger(env).playerOf(key, live, cleanSeatId(body.seat)) : null;
-      const list = await atlas(env).list(publics, offset, limit, key ? { key, seat } : null, cleanTab(body.tab));
+      const tab = cleanTab(body.tab);
+      const list = await atlas(env).list(publics, offset, limit, key ? { key, seat } : null, tab ? { tab, name: usableName(body.name), color: cleanColor(body.color) } : null);
       return Response.json(list, { headers: { "Cache-Control": "no-store" } });
     }
 
@@ -353,6 +355,12 @@ async function api(url: URL, request: Request, env: Env, ctx: ExecutionContext):
       if (request.method !== "POST") return freedPage(good ? "ask" : null, null, siteOf(url), token ?? "");
       const name = good ? await ledger(env).freeSeat(token!) : null;
       return freedPage(name ? "done" : null, name, siteOf(url), "");
+    }
+
+    // "Who's online": everyone on the site now, and the world each is in (none: on the home page).
+    case "/api/online": {
+      const publics = WORLDS.map((w) => ({ id: w.id, name: w.name, room: roomOf(url, w) }));
+      return Response.json({ players: await atlas(env).whoOnline(publics) }, { headers: { "Cache-Control": "no-store" } });
     }
 
     // A home page is gone (closed, or a world opened in it): POST { tab }, often as a beacon (plain text).

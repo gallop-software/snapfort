@@ -115,9 +115,7 @@
             <button type="button" class="link me" id="playing-as"><b id="me-name"></b><i id="me-dot"></i></button>
             <!-- Computers: one line on the world you are in, or the one pointed at. -->
             <p id="world-line" class="desk"></p>
-            <!-- The home page: how many are on SnapFort now, in worlds or here. -->
-            <span id="site-online" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.4 3-5.4 6-5.4s5.4 2 6 5.4"/><circle cx="17" cy="9" r="2.6"/><path d="M16.2 13.8c2.6-.3 4.4 1.4 4.8 4.4"/></svg><b></b><span class="words"></span><span class="split desk"></span></span>
-            <span class="links"><a class="link open-app" hidden>Open in the app</a><button type="button" class="link" id="open-controls" aria-label="How to play" title="How to play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 9a3.5 3.5 0 1 1 5.2 3c-1.2.7-1.7 1.3-1.7 2.6M12 18.5v.2"/></svg></button><button type="button" class="link" id="open-settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button><a class="link" href="/terms" target="_blank" rel="noopener">Terms</a></span>
+            <span class="links"><a class="link open-app" hidden>Open in the app</a><button type="button" class="link" id="open-online" aria-label="Who's online" title="Who's online" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.4"/><path d="M2.8 19.5c.7-3.6 3.1-5.6 6.2-5.6s5.5 2 6.2 5.6"/><path d="M15.5 5.6a3.2 3.2 0 0 1 0 6.1M17.6 14.2c2 .6 3.2 2.4 3.6 5.3"/></svg><b class="chip"></b></button><button type="button" class="link" id="open-controls" aria-label="How to play" title="How to play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 9a3.5 3.5 0 1 1 5.2 3c-1.2.7-1.7 1.3-1.7 2.6M12 18.5v.2"/></svg></button><button type="button" class="link" id="open-settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button><a class="link" href="/terms" target="_blank" rel="noopener">Terms</a></span>
           </div>
         </div>
 
@@ -182,6 +180,13 @@
           </div>
           <p class="paused-links"><button type="button" class="link" id="paused-controls">How to play</button><button type="button" class="link" id="paused-mine" hidden>Your world</button><button type="button" class="link" id="paused-players">Players</button><a class="link" href="/terms" target="_blank" rel="noopener">Terms</a></p>
           <p class="version"></p>
+        </div>
+
+        <div id="view-online" hidden>
+          <h2>Who's online</h2>
+          <p class="players-intro">Tap a world to go where they are.</p>
+          <div id="online-list"></div>
+          <div class="buttons"><button id="online-back" class="primary" type="button">Back</button></div>
         </div>
 
         <div id="view-players" hidden>

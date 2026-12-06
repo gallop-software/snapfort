@@ -174,6 +174,13 @@ export interface PlaceInfo {
   letIn?: string[];
 }
 
+/** Someone on the site now, for "Who's online": their name and colour, and the world they are in (none: on the home page). */
+export interface OnlinePlayer {
+  name: string;
+  color: string;
+  world?: Pick<PlaceCard, "id" | "kind" | "name" | "private" | "mode" | "pic">;
+}
+
 /** How many are on the site now: in a world, and on the home page (choosing one). */
 export interface Online {
   worlds: number;

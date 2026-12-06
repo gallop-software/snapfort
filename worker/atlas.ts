@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { cleanPlaceAbout, cleanPlaceName, MOST_PLACES, type Online, type WarMode, PICTURE_EVERY_MS, picturePath, placeRoom, RENAME_EVERY_MS, type PlaceCard, type PlaceKind } from "../src/net/places";
+import { cleanPlaceAbout, cleanPlaceName, MOST_PLACES, type Online, type OnlinePlayer, type WarMode, PICTURE_EVERY_MS, picturePath, placeRoom, RENAME_EVERY_MS, type PlaceCard, type PlaceKind } from "../src/net/places";
 import type { Env } from "./world";
 
 /** A private world as the Atlas keeps it. */
@@ -99,15 +99,21 @@ export class Atlas extends DurableObject<Env> {
     // (And before players could make SnapWars rooms: "" for a world, else the room's mode.)
     if (!columns.includes("mode")) sql.exec("ALTER TABLE places ADD COLUMN mode TEXT NOT NULL DEFAULT ''");
     if (!sql.exec<{ name: string }>("PRAGMA table_info(builders)").toArray().some((c) => c.name === "seat")) sql.exec("ALTER TABLE builders ADD COLUMN seat TEXT NOT NULL DEFAULT ''");
+    // Who is in each room (names and colours, for "Who's online"), and who is on each home page.
+    if (!sql.exec<{ name: string }>("PRAGMA table_info(present)").toArray().some((c) => c.name === "who")) sql.exec("ALTER TABLE present ADD COLUMN who TEXT NOT NULL DEFAULT '[]'");
+    if (!sql.exec<{ name: string }>("PRAGMA table_info(lobby)").toArray().some((c) => c.name === "name")) {
+      sql.exec("ALTER TABLE lobby ADD COLUMN name TEXT NOT NULL DEFAULT ''");
+      sql.exec("ALTER TABLE lobby ADD COLUMN color TEXT NOT NULL DEFAULT ''");
+    }
   }
 
   // ── How many are where ─────────────────────────────────────────────────
 
-  /** A room says how many are in it now. */
-  present(room: string, players: number): void {
+  /** A room says how many are in it now, and who (their names and colours). */
+  present(room: string, players: number, who: { name: string; color: string }[] = []): void {
     const now = Date.now();
     const sql = this.ctx.storage.sql;
-    if (players > 0) sql.exec("INSERT OR REPLACE INTO present (room, players, at) VALUES (?, ?, ?)", room, players, now);
+    if (players > 0) sql.exec("INSERT OR REPLACE INTO present (room, players, at, who) VALUES (?, ?, ?, ?)", room, players, now, JSON.stringify(who.slice(0, 200)));
     else sql.exec("DELETE FROM present WHERE room = ?", room);
     if (room.startsWith("place-")) sql.exec("UPDATE places SET last = ? WHERE id = ?", now, room.slice("place-".length));
   }
@@ -136,10 +142,10 @@ export class Atlas extends DurableObject<Env> {
    * busiest first, then those last visited most recently. `who`: worlds that
    * player made are marked as yours, and come first among equals.
    */
-  list(publics: readonly PublicWorld[], offset: number, limit: number, who: Who | null, tab: string | null = null): { places: PlaceCard[]; more: boolean; online: Online } {
+  list(publics: readonly PublicWorld[], offset: number, limit: number, who: Who | null, tab: { tab: string; name: string; color: string } | null = null): { places: PlaceCard[]; more: boolean; online: Online } {
     this.sweepWars();
-    // A home page on screen asks every few seconds: that is how it counts as there.
-    if (tab) this.ctx.storage.sql.exec("INSERT OR REPLACE INTO lobby (tab, at) VALUES (?, ?)", tab, Date.now());
+    // A home page on screen asks every few seconds: that is how it counts as there (with its player's name, for "Who's online").
+    if (tab) this.ctx.storage.sql.exec("INSERT OR REPLACE INTO lobby (tab, at, name, color) VALUES (?, ?, ?, ?)", tab.tab, Date.now(), tab.name, tab.color);
     const yours = (r: PlaceRow) => !!who && ownedBy(r, who);
     const fresh = this.fresh();
     const count = (room: string) => fresh.get(room) ?? 0;
@@ -184,6 +190,38 @@ export class Atlas extends DurableObject<Env> {
     sql.exec("DELETE FROM lobby WHERE at < ?", Date.now() - LOBBY_MS);
     const home = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM lobby").one().n;
     return { worlds: [...fresh.values()].reduce((a, b) => a + b, 0), home };
+  }
+
+  /**
+   * "Who's online": everyone in a world (as each world last said), with the
+   * world (public, or a private one on the list; one taken off it is not
+   * named), then everyone on a home page. The busiest worlds first.
+   */
+  whoOnline(publics: readonly PublicWorld[]): OnlinePlayer[] {
+    const sql = this.ctx.storage.sql;
+    const since = Date.now() - FRESH_MS;
+    const rooms = sql.exec<{ room: string; players: number; who: string }>("SELECT room, players, who FROM present WHERE at >= ? ORDER BY players DESC", since).toArray();
+    const out: OnlinePlayer[] = [];
+    for (const r of rooms) {
+      let world: OnlinePlayer["world"] | undefined;
+      const pub = publics.find((w) => w.room === r.room);
+      if (pub) world = { id: pub.id, kind: pub.id, name: pub.name };
+      else if (r.room.startsWith("place-")) {
+        const row = sql.exec<PlaceRow>("SELECT * FROM places WHERE id = ? AND hidden = 0", r.room.slice("place-".length)).toArray()[0];
+        if (row) world = { id: row.id, kind: row.kind, name: row.name, private: true, ...(row.mode ? { mode: row.mode as WarMode } : {}), ...(row.pic ? { pic: row.pic } : {}) };
+      }
+      if (!world) continue;
+      let who: { name: string; color: string }[] = [];
+      try {
+        who = JSON.parse(r.who) as { name: string; color: string }[];
+      } catch {
+        // (Said before rooms told their names: counted, not named.)
+      }
+      for (const p of who) out.push({ name: p.name, color: p.color, world });
+    }
+    sql.exec("DELETE FROM lobby WHERE at < ?", Date.now() - LOBBY_MS);
+    for (const p of sql.exec<{ name: string; color: string }>("SELECT name, color FROM lobby WHERE name != '' ORDER BY at DESC LIMIT 200")) out.push({ name: p.name, color: p.color });
+    return out;
   }
 
   /** A home page is gone (closed, or a world opened in it). */

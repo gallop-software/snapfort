@@ -127,6 +127,9 @@ await tap(o2, "#mine-delete-yes");
 check("deleted: everyone in it is sent home", await until(() => v2.evaluate(() => location.pathname === "/"), 15000) && (await until(() => o2.evaluate(() => location.pathname === "/"), 15000)));
 check("…it is gone from the list and from the owner's worlds", !(await post("/api/places", {})).places.some((p) => p.id === second.id) && (await post("/api/places/mine", { key: owner })).places.length === 2);
 check("…so the owner can make another", !!(await post("/api/places/new", { key: owner, kind: "earth", name: `QA Four ${run}` })).id);
+const gone = await admin(`/admin/place-delete?id=${third.id}`, "POST");
+check("the site's owner deletes a world: gone from its owner's worlds", gone.ok === true && !(await post("/api/places/mine", { key: owner })).places.some((p) => p.id === third.id));
+check("…and not twice", (await admin(`/admin/place-delete?id=${third.id}`, "POST")).ok === false);
 
 await browser.close();
 check("no page errors", errors.length === 0, errors.slice(0, 3).join(" | "));

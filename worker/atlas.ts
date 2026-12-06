@@ -439,7 +439,13 @@ export class Atlas extends DurableObject<Env> {
   /** Its owner deletes a world: it is gone from the list, and whoever is in it is sent home. */
   async remove(id: string, owner: Who): Promise<boolean> {
     if (!this.owned(id, owner)) return false;
+    return this.removeAny(id);
+  }
+
+  /** The site's owner deletes a world, whoever's it is: gone the same way. */
+  async removeAny(id: string): Promise<boolean> {
     const sql = this.ctx.storage.sql;
+    if (sql.exec("SELECT 1 FROM places WHERE id = ?", id).toArray().length === 0) return false;
     sql.exec("DELETE FROM places WHERE id = ?", id);
     sql.exec("DELETE FROM builders WHERE place = ?", id);
     sql.exec("DELETE FROM present WHERE room = ?", placeRoom(id));

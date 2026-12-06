@@ -293,17 +293,29 @@ async function api(url: URL, request: Request, env: Env, ctx: ExecutionContext):
       return Response.json(list, { headers: { "Cache-Control": "no-store" } });
     }
 
-    // A paid player makes a private world: POST { key, seat, kind, name } (seat: which player of the key; each has worlds of their own). Answers with its id and address.
+    // A paid player makes a private world: POST { key, seat, kind, name } (seat: which player of the key; each has worlds of their own),
+    // or { key, seat, from, name } for a copy of a private world (anyone's), with everything built in it. Answers with its id and address.
     case "/api/places/new": {
       if (request.method !== "POST") return new Response("Use POST", { status: 405 });
-      const body = (await request.json().catch(() => ({}))) as { key?: unknown; seat?: unknown; kind?: unknown; name?: unknown };
+      const body = (await request.json().catch(() => ({}))) as { key?: unknown; seat?: unknown; kind?: unknown; name?: unknown; from?: unknown };
       const key = cleanKey(body.key);
       const seat = key ? await ledger(env).playerOf(key, live, cleanSeatId(body.seat)) : null;
       if (!key || !seat) return Response.json({ error: "Making a world comes with the Full Game." }, { status: 403 });
-      const kind = OWNABLE.find((w) => w.id === body.kind);
-      if (!kind) return Response.json({ error: `Choose a world to make: ${OWNABLE.map((w) => w.name).join(", ")}.` }, { status: 400 });
-      const made = await atlas(env).create(key, seat, kind.id, body.name);
+      const copying = body.from !== undefined && body.from !== null;
+      const from = copying ? cleanPlaceId(body.from) : null;
+      if (copying && !from) return Response.json({ error: "That world cannot be copied." }, { status: 400 });
+      const kind = OWNABLE.find((w) => w.id === (from ? kindOf(from) : body.kind));
+      if (!kind) return Response.json({ error: from ? "That world cannot be copied." : `Choose a world to make: ${OWNABLE.map((w) => w.name).join(", ")}.` }, { status: 400 });
+      const made = await atlas(env).create(key, seat, kind.id, body.name, from ?? undefined);
       if ("error" in made) return Response.json(made, { status: 400 });
+      if (from) {
+        // The new world takes the build of the one it copies. Not taken: there is no new world.
+        const copied = await env.WORLD.get(env.WORLD.idFromName(placeRoom(made.id))).copyFrom(kind.id, placeRoom(made.id), made.id, from).catch(() => -1);
+        if (copied < 0) {
+          await atlas(env).removeAny(made.id);
+          return Response.json({ error: "That world could not be copied. Try again." }, { status: 500 });
+        }
+      }
       return Response.json({ id: made.id, path: placePath(made.id) });
     }
 

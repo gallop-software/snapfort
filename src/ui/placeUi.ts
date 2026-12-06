@@ -1,8 +1,8 @@
 import { loadSeat } from "../net/seat";
 import { OWNABLE, ROOM_WORLD, worldOf } from "../worlds";
-import { herePicture } from "./worlds";
+import { herePicture, pictureOf } from "./worlds";
 import { site } from "../net/site";
-import { kindOf, MOST_PLACES, PLACE_ABOUT_MAX, teamOfSlot, WAR_MODES, warModeName, type PlaceInfo, type PlaceKind, type WarMode } from "../net/places";
+import { kindOf, MOST_PLACES, PLACE_ABOUT_MAX, PLACES_PAGE, teamOfSlot, WAR_MODES, warModeName, type PlaceCard, type PlaceInfo, type PlaceKind, type WarMode } from "../net/places";
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -20,24 +20,41 @@ function quietBox(input: HTMLInputElement, enter: () => void): void {
 
 /**
  * The panel that makes a private world: a picture for each world that can be
- * owned, a name, and one button. Made, the page goes to the new world.
+ * owned (empty), then one for each private world there is (anyone's: a copy of
+ * it, with everything built in it), a name, and one button. Made, the page
+ * goes to the new world.
  */
 export class NewWorldPanel {
   /** Made: where it is. (The home page opens it there and then.) */
   onMade: (path: string) => void = (path) => location.assign(path);
   private kind: PlaceKind = OWNABLE[0]?.id ?? "";
+  /** The private world chosen to copy (its id), in place of an empty `kind`. */
+  private from: string | null = null;
   private busy = false;
+  /** The worlds to copy: how far down the list they have been read, and whether there are more. (`asked` tells a new reading from an old one.) */
+  private copies = { offset: 0, more: false, loading: false, asked: 0 };
 
   constructor(private readonly key: () => string | null) {
     const kinds = el("newworld-kinds");
     kinds.innerHTML = OWNABLE.map((w) => {
-      return `<button type="button" class="kind" role="radio" data-kind="${w.id}" aria-label="${escape(w.name)}"><span class="pic" style="background-image: url(${escape(w.card.picture)})"></span><b>${escape(w.name)}</b></button>`;
+      return `<button type="button" class="kind" role="radio" data-kind="${w.id}" aria-label="${escape(w.name)}, empty"><span class="pic" style="background-image: url(${escape(w.card.picture)})"></span><b>${escape(w.name)}</b><small>Empty</small></button>`;
     }).join("");
     kinds.addEventListener("click", (e) => {
       const button = (e.target as HTMLElement).closest<HTMLElement>("[data-kind]");
       if (!button) return;
       this.kind = button.dataset.kind as PlaceKind;
+      this.from = null;
       this.paintKinds();
+    });
+    const copies = el("newworld-copies");
+    copies.addEventListener("click", (e) => {
+      const button = (e.target as HTMLElement).closest<HTMLElement>("[data-from]");
+      if (!button) return;
+      this.from = button.dataset.from!;
+      this.paintKinds();
+    });
+    copies.addEventListener("scroll", () => {
+      if (copies.scrollTop + copies.clientHeight > copies.scrollHeight - 80) void this.loadCopies();
     });
     el("newworld-form").addEventListener("submit", (e) => {
       e.preventDefault();
@@ -49,19 +66,64 @@ export class NewWorldPanel {
   /** Ready to make one: the kind of world you are in, if it can be one. */
   reset(current: string): void {
     this.kind = OWNABLE.some((w) => w.id === current) ? current : (OWNABLE[0]?.id ?? "");
+    this.from = null;
     this.paintKinds();
+    this.resetCopies();
     el<HTMLInputElement>("newworld-name").value = "";
     this.say("");
     el("newworld-count").textContent = `Up to ${MOST_PLACES} worlds each`;
     void this.count();
   }
 
+  /** Marks the one chosen, empty or a copy, and has the name box and the button say which it is. */
   private paintKinds(): void {
-    for (const b of el("newworld-kinds").querySelectorAll<HTMLElement>("[data-kind]")) {
-      const on = b.dataset.kind === this.kind;
+    for (const b of el("view-newworld").querySelectorAll<HTMLElement>("[data-kind], [data-from]")) {
+      const on = this.from ? b.dataset.from === this.from : b.dataset.kind === this.kind;
       b.classList.toggle("on", on);
       b.setAttribute("aria-checked", String(on));
     }
+    el<HTMLInputElement>("newworld-name").placeholder = this.from ? "Name your copy" : "Name your world";
+    el("newworld-make").textContent = this.from ? "Copy it" : "Make it";
+  }
+
+  /** The worlds to copy, read afresh from the top of the list. */
+  private resetCopies(): void {
+    this.copies = { offset: 0, more: true, loading: false, asked: this.copies.asked + 1 };
+    el("newworld-copies").innerHTML = "";
+    el("newworld-copies").scrollTop = 0;
+    el("newworld-copy").hidden = true;
+    void this.loadCopies();
+  }
+
+  /** The next page of the list of worlds: its private ones (not SnapWars rooms) are added as worlds to copy. */
+  private async loadCopies(): Promise<void> {
+    const c = this.copies;
+    if (c.loading || !c.more) return;
+    c.loading = true;
+    try {
+      const response = await fetch(site("/api/places"), { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", body: JSON.stringify({ offset: c.offset, limit: PLACES_PAGE, key: this.key(), seat: loadSeat() }) });
+      const page = (await response.json()) as { places?: PlaceCard[]; more?: boolean };
+      if (c !== this.copies) return;
+      const places = page.places ?? [];
+      c.offset += places.length;
+      c.more = page.more === true && places.length > 0;
+      const tiles = places.filter((p) => p.private && !p.mode && OWNABLE.some((w) => w.id === p.kind)).map((p) => {
+        const kind = worldOf(p.kind).name;
+        return `<button type="button" class="kind" role="radio" data-from="${escape(p.id)}" aria-label="Copy ${escape(p.name)}"><span class="pic" style="background-image: url(${escape(pictureOf(p))})"></span><b>${escape(p.name)}</b><small>${escape(kind)}</small></button>`;
+      });
+      if (tiles.length > 0) {
+        el("newworld-copies").insertAdjacentHTML("beforeend", tiles.join(""));
+        el("newworld-copy").hidden = false;
+        this.paintKinds();
+      }
+    } catch {
+      c.more = false;
+    } finally {
+      c.loading = false;
+    }
+    // A page with nothing to copy in it (the public worlds, rooms): on to the next.
+    const box = el("newworld-copies");
+    if (c === this.copies && c.more && box.scrollHeight <= box.clientHeight + 80) void this.loadCopies();
   }
 
   private say(text: string): void {
@@ -97,10 +159,16 @@ export class NewWorldPanel {
     const button = el<HTMLButtonElement>("newworld-make");
     button.disabled = true;
     try {
-      const response = await fetch(site("/api/places/new"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key, seat: loadSeat(), kind: this.kind, name }) });
+      const response = await fetch(site("/api/places/new"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(this.from ? { key, seat: loadSeat(), from: this.from, name } : { key, seat: loadSeat(), kind: this.kind, name }) });
       const data = (await response.json()) as { path?: string; error?: string };
       if (data.path) return this.onMade(data.path);
       this.say(data.error ?? "That did not work. Try again.");
+      // The world to copy has gone: the ones that are there, again.
+      if (this.from && response.status === 400 && data.error?.includes("cannot be copied")) {
+        this.from = null;
+        this.paintKinds();
+        this.resetCopies();
+      }
     } catch {
       this.say("Could not reach SnapFort. Try again in a moment.");
     } finally {

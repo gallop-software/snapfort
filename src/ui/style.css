@@ -1041,6 +1041,17 @@ body:not(.touch) #chat-to { cursor: default; }
 .kind .pic { display: block; aspect-ratio: 16 / 9; background: #ccc center / cover no-repeat; }
 .kind b { padding: 8px 10px 9px; font-size: 16px; font-weight: 900; text-align: left; }
 .kind.on { box-shadow: 0 0 0 4px var(--teal), 0 4px 0 rgba(42, 157, 143, 0.4); }
+/* Make a world: the empty ones, then the private worlds to copy (their own box, which scrolls, so the name stays on screen). */
+#view-newworld .kind b { padding-bottom: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#view-newworld .kind small { padding: 0 10px 8px; font-size: 13px; font-weight: 700; text-align: left; opacity: 0.65; }
+#view-newworld .worlds-head { margin: 12px 0 0; }
+#view-newworld .worlds-head b { font-size: 17px; }
+#view-newworld .worlds-head .ico { width: 28px; height: 28px; }
+#view-newworld .worlds-head .ico svg { width: 16px; height: 16px; }
+#view-newworld .kinds { margin: 10px 0 0; }
+#view-newworld .kind .pic { aspect-ratio: auto; height: min(105px, 14vh); }
+#newworld-copies { max-height: clamp(140px, calc(100vh - 550px), 320px); overflow-y: auto; overscroll-behavior: contain; margin: 6px -6px 0; padding: 4px 6px 8px; }
+#newworld-form { margin-top: 14px; }
 #newworld-form { justify-content: center; flex-wrap: nowrap; gap: 10px; }
 #newworld-form #newworld-make { flex: none; }
 #view-newworld .unlock-note { margin: 12px 0 0; }

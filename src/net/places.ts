@@ -2,8 +2,9 @@ import { cleanChat } from "./chat";
 
 /**
  * Private worlds ("places"): what the page and the server agree on. Anyone
- * with the Full Game can make up to MOST_PLACES of their own, each a copy of
- * Earth, the Moon or Mars with nothing built in it yet. Everyone can see and
+ * with the Full Game can make up to MOST_PLACES of their own, each an empty
+ * Earth, Moon or Mars, or a copy of any private world there is (anyone's) with
+ * everything built in it. Everyone can see and
  * join every world, but in a private one only its owner (the key that made it)
  * and the keys the owner has let in may build or knock anything down; everyone
  * else visits. The public worlds (Earth, the Moon, Mars, SnapWars) are free,
@@ -17,7 +18,7 @@ import { cleanChat } from "./chat";
 /** The world a private one is made from (a world id: see Environment.ownable). */
 export type PlaceKind = string;
 
-/** Most private worlds a key can have at once. */
+/** Most private worlds a player (a username of a key) can have at once. */
 export const MOST_PLACES = 7;
 
 /** A world's name: this many characters at most, and at least PLACE_NAME_MIN. */

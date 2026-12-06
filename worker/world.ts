@@ -437,7 +437,8 @@ export class World extends DurableObject<Env> {
     const n = this.ctx.storage.sql.exec<{ value: number }>(
       "INSERT INTO meta (key, value) VALUES ('players', 1) ON CONFLICT(key) DO UPDATE SET value = value + 1 RETURNING value",
     ).one().value;
-    const id = `p${n.toString(36)}`;
+    // (A copy of another world counts on from that world's, whose pieces it has: see copyFrom.)
+    const id = `p${(n + this.idsFrom()).toString(36)}`;
     const tab = typeof msg.tab === "string" && /^[a-z0-9]{8,32}$/.test(msg.tab) ? msg.tab : undefined;
     const device = cleanDevice(msg.device);
     const uid = device ? await uidOf(device) : undefined;
@@ -1590,6 +1591,44 @@ export class World extends DurableObject<Env> {
     if (place) this.learnPlace(place);
     const answer = serverOf(this.environment).fromWorld?.(this.room(), fromId, data);
     return answer === undefined ? undefined : JSON.parse(JSON.stringify(answer));
+  }
+
+  // ── Copies ─────────────────────────────────────────────────────────────
+
+  /** How many player ids were given out in the worlds this one is a copy of: its own start after them. */
+  private idsFrom(): number {
+    return this.ctx.storage.sql.exec<{ value: number }>("SELECT value FROM meta WHERE key = 'ids'").toArray()[0]?.value ?? 0;
+  }
+
+  /**
+   * Everything built here, for a new world that is a copy of this one (see
+   * copyFrom), and how many player ids have been given out here: piece ids are
+   * made from them, so the copy gives out later ones.
+   */
+  copyOut(): { pieces: WirePiece[]; ids: number } {
+    if (this.gone) return { pieces: [], ids: 0 };
+    const joins = this.ctx.storage.sql.exec<{ value: number }>("SELECT value FROM meta WHERE key = 'players'").toArray()[0]?.value ?? 0;
+    return { pieces: this.allPieces(), ids: joins + this.idsFrom() };
+  }
+
+  /**
+   * This new private world starts as a copy of another (`from`, a place id):
+   * every piece built there, and nothing else of it. It says which world this
+   * is, as the Worker does when someone joins, since nobody has been here yet.
+   * Answers with how many pieces came, or -1 when this world is not new.
+   */
+  async copyFrom(envId: string, name: string, place: string, from: string): Promise<number> {
+    this.learnEnvironment(envId);
+    this.learnName(name);
+    this.learnPlace(place);
+    if (this.gone || this.place !== place || this.build.size > 0 || this.players.size > 0) return -1;
+    const { pieces, ids } = await this.env.WORLD.get(this.env.WORLD.idFromName(placeRoom(from))).copyOut();
+    if (this.build.size > 0 || this.players.size > 0) return -1;
+    this.ctx.storage.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES ('ids', ?)", ids);
+    // As when a world loads: placed as they were, with no history of it.
+    for (const piece of decodePieces(pieces as unknown as WirePiece[])) this.build.apply({ kind: "place", piece });
+    this.flush();
+    return this.build.size;
   }
 
   // ── Movement ───────────────────────────────────────────────────────────

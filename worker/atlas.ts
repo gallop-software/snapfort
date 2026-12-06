@@ -251,11 +251,20 @@ export class Atlas extends DurableObject<Env> {
   /**
    * A new private world, made by a player (`seat`) of a paid key (the Worker
    * has checked both). Each player can have MOST_PLACES worlds of their own.
+   * `from`: the private world it is a copy of (anyone's; the Worker then has
+   * the new World take its build). It says so until its owner writes something else.
    */
-  create(key: string, seat: string, kind: PlaceKind, rawName: unknown): { id: string } | { error: string } {
+  create(key: string, seat: string, kind: PlaceKind, rawName: unknown, from?: string): { id: string } | { error: string } {
     const clean = cleanPlaceName(rawName);
     if ("error" in clean) return clean;
     const sql = this.ctx.storage.sql;
+    let about = "";
+    if (from) {
+      const source = sql.exec<{ name: string; kind: string }>("SELECT name, kind FROM places WHERE id = ? AND hidden = 0 AND mode = ''", from).toArray()[0];
+      if (!source || source.kind !== kind) return { error: "That world cannot be copied." };
+      const said = cleanPlaceAbout(`A copy of ${source.name}`);
+      about = "about" in said ? said.about : "";
+    }
     if (sql.exec("SELECT 1 FROM banned WHERE key = ?", key).toArray().length > 0) return { error: "This key cannot make worlds." };
     const have = this.mine({ key, seat }).length;
     if (have >= MOST_PLACES) return { error: `You have ${MOST_PLACES} worlds already. Delete one to make another.` };
@@ -267,7 +276,7 @@ export class Atlas extends DurableObject<Env> {
     do id = `${kind}-${randomId(8)}`;
     while (sql.exec("SELECT 1 FROM places WHERE id = ?", id).toArray().length > 0);
     const now = Date.now();
-    sql.exec("INSERT INTO places (id, kind, name, owner, seat, created, renamed, hidden, last) VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?)", id, kind, clean.name, key, seat, now, now);
+    sql.exec("INSERT INTO places (id, kind, name, owner, seat, created, renamed, hidden, last, about) VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?, ?)", id, kind, clean.name, key, seat, now, now, about);
     sql.exec("INSERT INTO made (key, at) VALUES (?, ?)", seat, now);
     return { id };
   }

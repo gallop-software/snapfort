@@ -352,6 +352,14 @@ body.touch .kind { border-radius: 16px; }
 body.touch .kind .pic { aspect-ratio: auto; height: min(calc(78px * var(--u)), 20vh); }
 body.touch .kind b { padding: 5px 9px 6px; font-size: calc(15px * var(--u)); }
 body.touch .kind:active { transform: scale(0.97); }
+body.touch #view-newworld .kinds { margin: calc(6px * var(--u)) 0 0; }
+body.touch #view-newworld .kind .pic { height: min(calc(58px * var(--u)), 11vh); }
+body.touch #view-newworld .kind b { padding: 4px 9px 0; }
+body.touch #view-newworld .kind small { padding: 0 9px 5px; font-size: calc(11.5px * var(--u)); }
+body.touch #view-newworld .worlds-head { margin: calc(6px * var(--u)) 0 0; }
+body.touch #newworld-copies .kind .pic { height: min(calc(46px * var(--u)), 11vh); }
+body.touch #newworld-copies { max-height: max(calc(74px * var(--u)), calc(100vh - 330px * var(--u))); margin: calc(4px * var(--u)) -6px 0; padding: 4px 6px 6px; }
+body.touch #newworld-form { margin-top: calc(8px * var(--u)); }
 body.touch #newworld-name, body.touch #mine-name { height: calc(48px * var(--u)); font-size: 16px; }
 body.touch #mine-about { font-size: 16px; min-height: calc(56px * var(--u)); }
 body.touch .mine-head { margin-bottom: calc(10px * var(--u)); }

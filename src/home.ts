@@ -13,7 +13,7 @@ import { COLORS, loadIdentity, saveIdentity } from "./identity";
 import { loadSettings, saveSettings } from "./settings";
 import { theStore } from "./ui/store";
 import { NewWarPanel, NewWorldPanel } from "./ui/placeUi";
-import { reloadWorlds, whenNewWar, whenNewWorld, whenWorldChosen } from "./ui/worlds";
+import { leftHome, reloadWorlds, whenNewWar, whenNewWorld, whenWorldChosen } from "./ui/worlds";
 import { DEFAULT_WORLD } from "./worlds";
 import { loadSeat, renameSeat, saveSeat } from "./net/seat";
 import { seatPicker } from "./ui/seatPicker";
@@ -236,6 +236,8 @@ export function startHome(enter: (href: string) => void): void {
 /** A world is opening on this page: the home page lets go of its buttons. */
 export function leaveHome(): void {
   active = false;
+  // (In a world now: counted there, not here.)
+  leftHome();
   document.body.classList.remove("home", "ready");
   document.documentElement.classList.remove("home");
   // (The in-world menu knows nothing of the panel that starts a SnapWars: it is put away here.)

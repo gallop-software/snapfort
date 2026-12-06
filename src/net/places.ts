@@ -173,3 +173,14 @@ export interface PlaceInfo {
   /** For the owner: the players here now who build because they were let in (ids). */
   letIn?: string[];
 }
+
+/** How many are on the site now: in a world, and on the home page (choosing one). */
+export interface Online {
+  worlds: number;
+  home: number;
+}
+
+/** A browser tab's id, as the page sends it (see tabId in seat.ts); null for anything else. */
+export function cleanTab(value: unknown): string | null {
+  return typeof value === "string" && /^[a-z0-9]{6,24}$/.test(value) ? value : null;
+}

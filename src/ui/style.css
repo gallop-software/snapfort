@@ -1202,3 +1202,10 @@ html.arriving #loading {
 .seat-note { grid-column: 1 / -1; margin: 6px 0 0; font-size: 13px; font-weight: 700; line-height: 1.4; opacity: 0.8; text-align: left; }
 .seat-note[hidden] { display: none; }
 .seat-note .link { font-size: inherit; }
+
+/* The foot of the home page: how many are on SnapFort now (only there: in a world it is not kept up to date). */
+#site-online { display: none; }
+html.home #site-online:not([hidden]) { display: inline-flex; flex: none; align-items: center; gap: 6px; font-weight: 700; color: var(--ink); }
+#site-online svg { width: 20px; height: 20px; fill: none; stroke: var(--teal); stroke-width: 2.2; stroke-linecap: round; }
+#site-online b { font-weight: 900; }
+#site-online .split { font-weight: 600; opacity: 0.7; }

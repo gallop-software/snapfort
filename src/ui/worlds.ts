@@ -1,10 +1,10 @@
-import { loadSeat } from "../net/seat";
+import { loadSeat, tabId } from "../net/seat";
 import type { Environment } from "../game/environments";
 import { MATERIALS, type MaterialId } from "../game/pieces";
 import { pieceLabel } from "../game/environments";
 import { DEFAULT_WORLD, OWNABLE, ROOM_WORLD, WORLDS, worldOf } from "../worlds";
 import { inApp, site } from "../net/site";
-import { MOST_PLACES, placePath, PLACES_PAGE, picturePath, warModeName, type PlaceCard } from "../net/places";
+import { MOST_PLACES, placePath, PLACES_PAGE, picturePath, warModeName, type Online, type PlaceCard } from "../net/places";
 import { STORE_KEY } from "./store";
 
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -246,15 +246,45 @@ function savedKey(): string | null {
   }
 }
 
-/** A page of the list from the server. */
-async function fetchPlaces(offset: number, limit = PLACES_PAGE): Promise<{ places: PlaceCard[]; more: boolean } | null> {
+/** Whether this is the home page on screen (it counts as someone on the site). */
+const onHome = () => !!here && !here.env && !document.hidden;
+
+/** A page of the list from the server. (From the home page on screen, with this tab's id: it counts it as on the site.) */
+async function fetchPlaces(offset: number, limit = PLACES_PAGE): Promise<{ places: PlaceCard[]; more: boolean; online?: Online } | null> {
   try {
     const query = here?.testWorld ? `?world=${encodeURIComponent(here.testWorld)}` : "";
-    const response = await fetch(site(`/api/places${query}`), { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", body: JSON.stringify({ offset, limit, key: savedKey(), seat: loadSeat() }) });
+    const response = await fetch(site(`/api/places${query}`), { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", body: JSON.stringify({ offset, limit, key: savedKey(), seat: loadSeat(), ...(onHome() ? { tab: tabId() } : {}) }) });
     if (!response.ok) return null;
-    return (await response.json()) as { places: PlaceCard[]; more: boolean };
+    const page = (await response.json()) as { places: PlaceCard[]; more: boolean; online?: Online };
+    if (page.online) paintOnline(page.online);
+    return page;
   } catch {
     return null;
+  }
+}
+
+/**
+ * The foot of the home page: how many are on SnapFort now, everyone in a
+ * world and everyone on the home page (this one too), with the worlds' share.
+ */
+function paintOnline({ worlds, home }: Online): void {
+  const el = document.getElementById("site-online");
+  if (!el) return;
+  // (This page is on the site, even before the server has heard from it.)
+  const all = Math.max(worlds + home, onHome() ? 1 : 0);
+  el.querySelector("b")!.textContent = String(all);
+  el.querySelector(".words")!.textContent = "online";
+  el.querySelector(".split")!.textContent = `· ${worlds} in worlds`;
+  el.title = `${all} on SnapFort now: ${worlds} in worlds, ${all - worlds} on the home page`;
+  el.hidden = false;
+}
+
+/** This home page is gone (closed, hidden, or a world opened in it): it stops counting at once. */
+export function leftHome(): void {
+  try {
+    navigator.sendBeacon(site("/api/home/left"), JSON.stringify({ tab: tabId() }));
+  } catch {
+    // It drops out by itself in half a minute.
   }
 }
 
@@ -363,6 +393,13 @@ function watchPlaces(): void {
   void reload();
   askBuilders = () => void reload();
   setInterval(() => showing() && !document.hidden && void refreshCounts(), BUILDERS_EVERY);
+  // The home page counts as someone on the site only while it is on screen.
+  document.addEventListener("visibilitychange", () => {
+    if (here?.env) return;
+    if (document.hidden) leftHome();
+    else void refreshCounts();
+  });
+  window.addEventListener("pagehide", () => !here?.env && leftHome());
   let shown = showing();
   new MutationObserver(() => {
     const now = showing();

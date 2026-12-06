@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { cleanPlaceAbout, cleanPlaceName, MOST_PLACES, type WarMode, PICTURE_EVERY_MS, picturePath, placeRoom, RENAME_EVERY_MS, type PlaceCard, type PlaceKind } from "../src/net/places";
+import { cleanPlaceAbout, cleanPlaceName, MOST_PLACES, type Online, type WarMode, PICTURE_EVERY_MS, picturePath, placeRoom, RENAME_EVERY_MS, type PlaceCard, type PlaceKind } from "../src/net/places";
 import type { Env } from "./world";
 
 /** A private world as the Atlas keeps it. */
@@ -51,6 +51,8 @@ interface PlaceRow extends Record<string, SqlStorageValue> {
 
 /** A room's count is believed this long after it last said it (a world says it at least every half minute while anyone is there). */
 const FRESH_MS = 3 * 60_000;
+/** A home page not heard from for this long is not counted as on the site, ms (it asks every 12 s while on screen). */
+const LOBBY_MS = 30_000;
 /** Most worlds a player can make in a day (deleted ones count). */
 const MADE_PER_DAY = 10;
 /** A SnapWars room made but nobody in it this long is taken away (made, and the tab closed before it opened). (A room someone was in goes itself, a minute after the last one left.) */
@@ -82,6 +84,7 @@ export class Atlas extends DurableObject<Env> {
       CREATE INDEX IF NOT EXISTS made_key ON made (key, at);
       CREATE TABLE IF NOT EXISTS builders (place TEXT NOT NULL, bid TEXT NOT NULL, key TEXT NOT NULL, name TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (place, key));
       CREATE TABLE IF NOT EXISTS present (room TEXT PRIMARY KEY, players INTEGER NOT NULL, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS lobby (tab TEXT PRIMARY KEY, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS seen (uid TEXT NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (uid, key));
       CREATE INDEX IF NOT EXISTS seen_key ON seen (key);
       CREATE TABLE IF NOT EXISTS banned (key TEXT PRIMARY KEY, uid TEXT NOT NULL, at INTEGER NOT NULL);`);
@@ -133,8 +136,10 @@ export class Atlas extends DurableObject<Env> {
    * busiest first, then those last visited most recently. `who`: worlds that
    * player made are marked as yours, and come first among equals.
    */
-  list(publics: readonly PublicWorld[], offset: number, limit: number, who: Who | null): { places: PlaceCard[]; more: boolean } {
+  list(publics: readonly PublicWorld[], offset: number, limit: number, who: Who | null, tab: string | null = null): { places: PlaceCard[]; more: boolean; online: Online } {
     this.sweepWars();
+    // A home page on screen asks every few seconds: that is how it counts as there.
+    if (tab) this.ctx.storage.sql.exec("INSERT OR REPLACE INTO lobby (tab, at) VALUES (?, ?)", tab, Date.now());
     const yours = (r: PlaceRow) => !!who && ownedBy(r, who);
     const fresh = this.fresh();
     const count = (room: string) => fresh.get(room) ?? 0;
@@ -166,7 +171,24 @@ export class Atlas extends DurableObject<Env> {
     all.sort((a, b) => Number(!!a.private) - Number(!!b.private) || (a.private ? b.players - a.players || a.rank - b.rank || b.at - a.at : a.rank - b.rank));
     const total = publics.length + (sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM places WHERE hidden = 0").one().n);
     const page = all.slice(offset, want).map(({ at: _at, rank: _rank, ...card }) => card);
-    return { places: page, more: want < total };
+    return { places: page, more: want < total, online: this.online(fresh) };
+  }
+
+  /**
+   * How many are on the site now: everyone in a world (as the worlds last
+   * said), and the home pages on screen (heard from within LOBBY_MS: a page
+   * hidden, or closed without saying, drops out by then).
+   */
+  private online(fresh: Map<string, number>): Online {
+    const sql = this.ctx.storage.sql;
+    sql.exec("DELETE FROM lobby WHERE at < ?", Date.now() - LOBBY_MS);
+    const home = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM lobby").one().n;
+    return { worlds: [...fresh.values()].reduce((a, b) => a + b, 0), home };
+  }
+
+  /** A home page is gone (closed, or a world opened in it). */
+  leftHome(tab: string): void {
+    this.ctx.storage.sql.exec("DELETE FROM lobby WHERE tab = ?", tab);
   }
 
   /** The worlds a player made. */

@@ -9,6 +9,20 @@ import { site } from "./site";
 const SEAT_KEY = "snapfort.seat";
 
 /**
+ * This browser tab's id: the same across reloads and world switches (it lives
+ * in sessionStorage), different in every other tab. Joining again from the
+ * same tab replaces the old connection, so nobody is ever seen twice.
+ */
+export function tabId(): string {
+  let id = sessionStorage.getItem("snapfort.tab");
+  if (!id) {
+    id = Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => (b % 36).toString(36)).join("");
+    sessionStorage.setItem("snapfort.tab", id);
+  }
+  return id;
+}
+
+/**
  * This browser's device id: the same every visit (it lives in localStorage),
  * so a block or a ban lasts (see moderation.ts). Where storage is blocked, one
  * for this visit.

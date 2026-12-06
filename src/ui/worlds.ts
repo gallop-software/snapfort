@@ -281,6 +281,8 @@ function paintOnline({ worlds, home }: Online): void {
 /** How often "Who's online" is asked again while it is open, ms. */
 const WHO_EVERY = 5_000;
 let whoTimer = 0;
+/** Asks "Who's online" again now, if it is open (on coming back to the page). */
+let askWho = (): void => {};
 
 /**
  * "Who's online": everyone on the site now, each with the world they are in
@@ -299,9 +301,15 @@ export function showWhoOnline(open: () => boolean): void {
     });
   }
   const paint = (players: OnlinePlayer[]) => {
-    // (This page's own player: the first on a home page with its name.)
-    const me = loadIdentity().name;
-    const mine = players.findIndex((p) => !p.world && p.name === me);
+    // (This page's own player: the first on a home page with its name. The
+    // server may not have heard from it yet, as just after it was hidden:
+    // it is here all the same.)
+    const me = loadIdentity();
+    let mine = players.findIndex((p) => !p.world && p.name === me.name);
+    if (mine < 0 && onHome() && me.name) {
+      players = [...players, { name: me.name, color: me.color }];
+      mine = players.length - 1;
+    }
     list.innerHTML = players.length
       ? players
           .map((p, i) => {
@@ -314,7 +322,7 @@ export function showWhoOnline(open: () => boolean): void {
       : `<p class="none">Nobody else right now.</p>`;
   };
   const ask = async () => {
-    if (!open()) return;
+    if (!open() || document.hidden) return;
     try {
       const response = await fetch(site(`/api/online${here?.testWorld ? `?world=${encodeURIComponent(here.testWorld)}` : ""}`), { cache: "no-store" });
       if (response.ok && open()) paint(((await response.json()) as { players: OnlinePlayer[] }).players);
@@ -322,6 +330,7 @@ export function showWhoOnline(open: () => boolean): void {
       // Asked again in a moment.
     }
   };
+  askWho = ask;
   void ask();
   clearInterval(whoTimer);
   whoTimer = window.setInterval(() => (open() ? void ask() : clearInterval(whoTimer)), WHO_EVERY);
@@ -445,7 +454,10 @@ function watchPlaces(): void {
   document.addEventListener("visibilitychange", () => {
     if (here?.env) return;
     if (document.hidden) leftHome();
-    else void refreshCounts();
+    else {
+      void refreshCounts();
+      void askWho();
+    }
   });
   window.addEventListener("pagehide", () => !here?.env && leftHome());
   let shown = showing();

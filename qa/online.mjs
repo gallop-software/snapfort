@@ -48,6 +48,13 @@ check("…and the in-world menu has no Who's online", await until(() => b.evalua
 await a.evaluate(() => document.getElementById("open-online").click());
 check("the button opens Who's online: this page's player, marked You, picking a world", await until(async () => (await rows(a)).some((r) => r.name === A && r.you && r.where === "Picking a world")), JSON.stringify(await rows(a)));
 check("…and the other in the Moon, with the Moon to tap", await until(async () => (await rows(a)).some((r) => r.name === B && r.where === "Moon" && r.link?.startsWith("/moon"))), JSON.stringify(await rows(a)));
+// Hidden (another tab, or covered): this page stops counting; back on screen, it counts again at once, and its list never loses it.
+const hide = (page, hidden) => page.evaluate((h) => { Object.defineProperty(document, "hidden", { configurable: true, get: () => h }); document.dispatchEvent(new Event("visibilitychange")); }, hidden);
+await hide(a, true);
+check("hidden, this page stops counting on the home page", await until(async () => (await server()).home === start.home, 8000), JSON.stringify(await server()));
+await hide(a, false);
+check("back on screen: still in its own list, marked You, at once", (await rows(a)).some((r) => r.name === A && r.you), JSON.stringify(await rows(a)));
+check("…and counted again within moments", await until(async () => (await server()).home === start.home + 1, 4000), JSON.stringify(await server()));
 await a.evaluate((n) => [...document.querySelectorAll("#online-list .player")].find((r) => r.querySelector("b").textContent === n).querySelector("a.where").click(), B);
 check("tapping their world goes there", await until(() => a.evaluate(() => location.pathname === "/moon" && !document.body.classList.contains("home")), 30000), await a.evaluate(() => location.pathname));
 await b.context().close();

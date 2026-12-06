@@ -1,6 +1,6 @@
 import type { Environment } from "../src/game/environments";
-import { DEFAULT_WORLD, OWNABLE, worldOf, worldWithPath, WORLDS } from "../src/worlds";
-import { cleanPlaceId, kindOf, PICTURE_HEIGHT, PICTURE_MAX_BYTES, PICTURE_WIDTH, picturePath, placeAtPath, placePath, placeRoom, PLACES_PAGE } from "../src/net/places";
+import { DEFAULT_WORLD, OWNABLE, ROOM_WORLD, worldOf, worldWithPath, WORLDS } from "../src/worlds";
+import { cleanPlaceId, cleanWarMode, kindOf, PICTURE_HEIGHT, PICTURE_MAX_BYTES, PICTURE_WIDTH, picturePath, placeAtPath, placePath, placeRoom, PLACES_PAGE } from "../src/net/places";
 import { cleanKey } from "../src/net/keys";
 import { BUILD_ID, cleanSeatId } from "../src/net/protocol";
 import { APP_LINKS, APP_LINKS_PATH } from "../src/net/appLinks";
@@ -266,6 +266,22 @@ async function api(url: URL, request: Request, env: Env, ctx: ExecutionContext):
       const kind = OWNABLE.find((w) => w.id === body.kind);
       if (!kind) return Response.json({ error: `Choose a world to make: ${OWNABLE.map((w) => w.name).join(", ")}.` }, { status: 400 });
       const made = await atlas(env).create(key, seat, kind.id, body.name);
+      if ("error" in made) return Response.json(made, { status: 400 });
+      return Response.json({ id: made.id, path: placePath(made.id) });
+    }
+
+    // A paid player makes a SnapWars room: POST { key, seat, mode } (mode: ffa, four or two). As many as they like; it is named for them. Answers with its id and address.
+    case "/api/wars/new": {
+      if (request.method !== "POST") return new Response("Use POST", { status: 405 });
+      const body = (await request.json().catch(() => ({}))) as { key?: unknown; seat?: unknown; mode?: unknown };
+      if (!ROOM_WORLD) return new Response("Not found", { status: 404 });
+      const key = cleanKey(body.key);
+      const seat = key ? await ledger(env).playerOf(key, live, cleanSeatId(body.seat)) : null;
+      if (!key || !seat) return Response.json({ error: `Starting a ${ROOM_WORLD.name} comes with the Full Game.` }, { status: 403 });
+      const mode = cleanWarMode(body.mode);
+      if (!mode) return Response.json({ error: "Choose free for all, 4 teams or 2 teams." }, { status: 400 });
+      const who = (await ledger(env).seatsFor(key)).find((s) => s.id === seat);
+      const made = await atlas(env).createWar(key, seat, ROOM_WORLD.id, mode, who ? `${who.name}'s ${ROOM_WORLD.name}` : ROOM_WORLD.name);
       if ("error" in made) return Response.json(made, { status: 400 });
       return Response.json({ id: made.id, path: placePath(made.id) });
     }

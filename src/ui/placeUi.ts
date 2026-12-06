@@ -1,8 +1,8 @@
 import { loadSeat } from "../net/seat";
-import { OWNABLE, worldOf } from "../worlds";
+import { OWNABLE, ROOM_WORLD, worldOf } from "../worlds";
 import { herePicture } from "./worlds";
 import { site } from "../net/site";
-import { kindOf, MOST_PLACES, PLACE_ABOUT_MAX, type PlaceInfo, type PlaceKind } from "../net/places";
+import { kindOf, MOST_PLACES, PLACE_ABOUT_MAX, teamOfSlot, WAR_MODES, warModeName, type PlaceInfo, type PlaceKind, type WarMode } from "../net/places";
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -106,6 +106,72 @@ export class NewWorldPanel {
     } finally {
       this.busy = false;
       button.disabled = false;
+    }
+  }
+}
+
+/** The armies' eight colours, in slot order (as src/worlds/snapwars/sim.ts ARMY_COLORS: copied, so the home page does not load the war). */
+const WAR_COLORS = ["#e8463a", "#3a7be8", "#f2c230", "#3fbf5f", "#b455e0", "#f08a2a", "#27c4c4", "#f06aa8"];
+const WAR_SAYS: Record<WarMode, string> = { ffa: "8 generals, everyone against everyone", four: "2 generals on each team", two: "4 generals on each team" };
+
+/**
+ * The panel that starts a SnapWars of your own (the Full Game's): three
+ * tiles, free for all, 4 teams, 2 teams, each showing its sides; one tap
+ * starts it, and the page goes there.
+ */
+export class NewWarPanel {
+  /** Started: where it is. (The home page opens it there and then.) */
+  onMade: (path: string) => void = (path) => location.assign(path);
+  private busy = false;
+
+  constructor(private readonly key: () => string | null) {
+    const modes = el("newwar-modes");
+    const picture = ROOM_WORLD?.card.picture ?? "";
+    el("newwar-title").textContent = `New ${ROOM_WORLD?.name ?? ""}`;
+    modes.innerHTML = WAR_MODES.map((mode) => {
+      // Each team's colours together, in a pill of their own.
+      const teams = new Map<number, string[]>();
+      WAR_COLORS.forEach((color, slot) => {
+        const team = teamOfSlot(mode, slot);
+        teams.set(team, [...(teams.get(team) ?? []), color]);
+      });
+      const sides = [...teams.values()].map((colors) => `<span class="side">${colors.map((c) => `<i class="dot" style="background:${c}"></i>`).join("")}</span>`).join("");
+      return `<button type="button" class="kind war" data-mode="${mode}"><span class="pic" style="background-image: url(${escape(picture)})"><span class="sides">${sides}</span></span><b>${escape(warModeName(mode))}</b><small>${escape(WAR_SAYS[mode])}</small></button>`;
+    }).join("");
+    modes.addEventListener("click", (e) => {
+      const button = (e.target as HTMLElement).closest<HTMLElement>("[data-mode]");
+      if (button) void this.make(button.dataset.mode as WarMode);
+    });
+  }
+
+  reset(): void {
+    this.say("");
+  }
+
+  private say(text: string): void {
+    const m = el("newwar-message");
+    m.textContent = text;
+    m.hidden = !text;
+    m.classList.toggle("bad", !!text);
+  }
+
+  private async make(mode: WarMode): Promise<void> {
+    if (this.busy) return;
+    const key = this.key();
+    if (!key) return this.say(`Starting a ${ROOM_WORLD?.name ?? "room"} comes with the Full Game.`);
+    this.busy = true;
+    const buttons = [...el("newwar-modes").querySelectorAll<HTMLButtonElement>("button")];
+    for (const b of buttons) b.disabled = true;
+    try {
+      const response = await fetch(site("/api/wars/new"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key, seat: loadSeat(), mode }) });
+      const data = (await response.json()) as { path?: string; error?: string };
+      if (data.path) return this.onMade(data.path);
+      this.say(data.error ?? "That did not work. Try again.");
+    } catch {
+      this.say("Could not reach SnapFort. Try again in a moment.");
+    } finally {
+      this.busy = false;
+      for (const b of buttons) b.disabled = false;
     }
   }
 }

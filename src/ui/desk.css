@@ -135,6 +135,7 @@ body:not(.touch) .panel :is(button, a).link { font-size: 15px; }
 body:not(.touch) #worlds { margin: 14px 0 4px; }
 body:not(.touch) #newworld-name { height: 56px; border-radius: 16px; font-size: 18px; }
 body:not(.touch) .panel:has(#view-newworld:not([hidden])) { width: min(640px, calc(100vw - 32px)); }
+body:not(.touch) .panel:has(#view-newwar:not([hidden])) { width: min(720px, calc(100vw - 32px)); }
 body:not(.touch) .world { cursor: pointer; }
 body:not(.touch) .world:not([href]):hover { transform: translateY(-2px); }
 body:not(.touch) .world .pic { aspect-ratio: 16 / 9; }

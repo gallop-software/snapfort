@@ -12,16 +12,16 @@
 import { COLORS, loadIdentity, saveIdentity } from "./identity";
 import { loadSettings, saveSettings } from "./settings";
 import { theStore } from "./ui/store";
-import { NewWorldPanel } from "./ui/placeUi";
-import { reloadWorlds, whenNewWorld, whenWorldChosen } from "./ui/worlds";
+import { NewWarPanel, NewWorldPanel } from "./ui/placeUi";
+import { reloadWorlds, whenNewWar, whenNewWorld, whenWorldChosen } from "./ui/worlds";
 import { DEFAULT_WORLD } from "./worlds";
 import { loadSeat, renameSeat, saveSeat } from "./net/seat";
 import { seatPicker } from "./ui/seatPicker";
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
-type View = "menu" | "settings" | "controls" | "unlock" | "newworld";
-const VIEWS = ["menu", "paused", "captured", "controls", "settings", "unlock", "update", "players", "newworld", "mine", "dashboard"];
+type View = "menu" | "settings" | "controls" | "unlock" | "newworld" | "newwar";
+const VIEWS = ["menu", "paused", "captured", "controls", "settings", "unlock", "update", "players", "newworld", "newwar", "mine", "dashboard"];
 
 /** Said by a world sent home (closed, or the player banned): read once, shown under the title. */
 export const NOTE_KEY = "snapfort.note";
@@ -176,6 +176,7 @@ export function startHome(enter: (href: string) => void): void {
   on("controls-back", "click", () => show("menu"));
   on("unlock-later", "click", () => show("menu"));
   on("newworld-back", "click", () => show("menu"));
+  on("newwar-back", "click", () => show("menu"));
   window.addEventListener("keydown", (e) => {
     if (!active || e.code !== "Escape" || view === "menu") return;
     const at = e.target as HTMLElement | null;
@@ -208,6 +209,16 @@ export function startHome(enter: (href: string) => void): void {
     show("newworld");
   });
 
+  // New SnapWars: the three ways to start one (with the Full Game), or the offer of it. Started, it opens at once.
+  const newWar = new NewWarPanel(() => (store.owned ? store.key : null));
+  newWar.onMade = (path) => enter(path);
+  whenNewWar(() => {
+    if (!active) return;
+    if (!store.owned) return offer(false);
+    newWar.reset();
+    show("newwar");
+  });
+
   // A world's card: that world, here and now.
   whenWorldChosen((_id, href) => active && enter(href));
 
@@ -226,5 +237,7 @@ export function leaveHome(): void {
   active = false;
   document.body.classList.remove("home", "ready");
   document.documentElement.classList.remove("home");
+  // (The in-world menu knows nothing of the panel that starts a SnapWars: it is put away here.)
+  el("view-newwar").hidden = true;
   note(null);
 }

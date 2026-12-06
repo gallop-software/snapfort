@@ -12,7 +12,7 @@ import { DEFAULT_WORLD, OWNABLE, serverOf, worldOf, WORLDS } from "../src/worlds
 import { cleanKey } from "../src/net/keys";
 import type { Ledger } from "./ledger";
 import type { Atlas, PlaceRecord, Who } from "./atlas";
-import { cleanPlaceId, kindOf, placeRoom, type PlaceInfo } from "../src/net/places";
+import { cleanPlaceId, cleanWarMode, kindOf, placeRoom, type PlaceInfo, type WarMode } from "../src/net/places";
 import type { Moderation, SaidLine } from "./moderation";
 import { stripeLive, type StripeEnv } from "./stripe";
 import type { MailBinding } from "./mail";
@@ -118,6 +118,8 @@ const TICK_MS = 100;
 const IDLE_TICKS = 20;
 /** A private world's facts (owner, who may build) are asked for again when someone joins this long after they were last had, ms. */
 const PLACE_FRESH_MS = 60_000;
+/** A SnapWars room a player made goes this long after the last person in it left (not at once: a reload, or a dropped connection, is not the war's end). */
+const WAR_EMPTY_MS = 60_000;
 /** How long the change log is kept, for rolling back vandalism. */
 const LOG_MS = 7 * 24 * 3600_000;
 /** Positions accepted, in centimetres: the building area plus a margin, and as high as a world's own flying can take a builder. */
@@ -217,6 +219,14 @@ export class World extends DurableObject<Env> {
   private place: string | null = null;
   private placeRecord: PlaceRecord | null = null;
   private placeAt = 0;
+  /**
+   * A SnapWars room a player made (see WarMode): how its colours side, set
+   * once (from the Atlas) and saved. Nobody owns it and everyone plays; it
+   * lasts while anyone at all is in it, whoever made it, and goes a minute
+   * after the last one leaves (`emptySince`). Null: any other world.
+   */
+  private warMode: WarMode | null = null;
+  private emptySince = 0;
   /** Deleted by its owner: everything of it is gone, and nobody gets in. */
   private gone = false;
   /** When each socket last sent anything (heartbeats aside, which Cloudflare answers and times itself). */
@@ -314,7 +324,7 @@ export class World extends DurableObject<Env> {
         // it was removed from this device, so its seat is free and they play free from here on.
         const before = player.key;
         const access = await this.mayBuild(msg.key, player.id, player.tab, cleanSeatId(msg.seat) ?? player.seat, { name: player.name, color: player.color });
-        if (this.place) this.placeAccess(player, access);
+        if (this.place && !this.warMode) this.placeAccess(player, access);
         // Switched to another key (their own, after sharing one): the old one is free for whoever
         // else plays with it, and taking it over there no longer sends this player back to visiting.
         if (before && before !== access.key) this.ledger().release(before, this.name, player.id).catch(() => {});
@@ -441,7 +451,7 @@ export class World extends DurableObject<Env> {
       send(ws, { t: "error", reason: "banned" });
       return ws.close(4003, "Removed by the owner");
     }
-    if (this.place) this.placeAccess(null, access);
+    if (this.place && !this.warMode) this.placeAccess(null, access);
     const builder = access.builder;
     // A guest (no player of a key): a name nobody else has, held while they are online. Asked for one that is
     // someone's: they get a new one, and (with no key at all, and a name they typed themselves) must pick another before they play.
@@ -471,10 +481,15 @@ export class World extends DurableObject<Env> {
     if (access.key) player.key = access.key;
     if (access.spare) player.spare = access.spare;
     this.takeSeat(player, access.seat);
-    if (this.place && builder && access.key && !this.ownsPlace(player)) player.letIn = true;
+    if (this.place && !this.warMode && builder && access.key && !this.ownsPlace(player)) player.letIn = true;
     if (this.place && player.letIn && player.seat) this.builderName(player);
     ws.serializeAttachment(player);
     this.players.set(ws, player);
+    // (Back in a SnapWars room before its minute was up: it goes on.)
+    if (this.emptySince) {
+      this.emptySince = 0;
+      this.ctx.storage.sql.exec("DELETE FROM state WHERE key = 'empty'");
+    }
     // The device a key is used on, so that banning the device closes the key's worlds.
     if (uid && (access.key ?? access.spare)) this.atlas().saw(uid, (access.key ?? access.spare)!).catch(() => {});
     const others = [...this.players.values()].filter((p) => p !== player);
@@ -562,7 +577,11 @@ export class World extends DurableObject<Env> {
     }
     this.tellCount();
     if (this.place) this.tellPlace();
-    if (this.players.size === 0) this.flush();
+    if (this.players.size === 0) {
+      this.flush();
+      // The last one out of a SnapWars room: it goes in a minute, unless someone comes back by then.
+      if (this.warMode && !this.gone) this.markEmpty(Date.now());
+    }
   }
 
   // ── Building ───────────────────────────────────────────────────────────
@@ -739,7 +758,7 @@ export class World extends DurableObject<Env> {
    */
   private async mayBuild(rawKey: unknown, playerId: string, tab: string | undefined, want: string | null | undefined, offered: { name: unknown; color: unknown }): Promise<Access> {
     // (In a private world, who builds is then decided by placeAccess.)
-    const free = !this.environment.paid && !this.place;
+    const free = !this.environment.paid && (!this.place || !!this.warMode);
     const key = cleanKey(rawKey);
     if (!key) return { builder: free };
     try {
@@ -850,6 +869,10 @@ export class World extends DurableObject<Env> {
         // The Atlas could not be asked: what was known before stands (nothing, the first time: not open).
       }
     }
+    if (this.placeRecord?.mode && !this.warMode) {
+      this.warMode = this.placeRecord.mode;
+      this.ctx.storage.sql.exec("INSERT OR REPLACE INTO state (key, value) VALUES ('war', ?)", this.warMode);
+    }
     return !!this.placeRecord && !this.placeRecord.hidden && kindOf(this.place) === this.environment.id;
   }
 
@@ -895,6 +918,8 @@ export class World extends DurableObject<Env> {
   private placeInfoFor(player: Attachment): PlaceInfo | null {
     const record = this.placeRecord;
     if (!record || !this.place) return null;
+    // (A SnapWars room is nobody's: only its name, with nothing to rename, nobody to let in, and no picture.)
+    if (this.warMode) return { id: record.id, name: record.name, about: "", owner: false };
     const owner = this.ownsPlace(player);
     // The one here who takes the world's picture now and then: its owner if here, or else whoever has been building here longest.
     const camera = this.cameraHere() === player;
@@ -914,7 +939,7 @@ export class World extends DurableObject<Env> {
 
   /** Who takes this private world's picture: its owner if here, or else the builder let in who came first. */
   private cameraHere(): Attachment | null {
-    if (!this.placeRecord) return null;
+    if (!this.placeRecord || this.warMode) return null;
     const here = [...this.players.values()];
     return here.find((p) => this.ownsPlace(p)) ?? here.find((p) => p.letIn && p.builder) ?? null;
   }
@@ -937,6 +962,7 @@ export class World extends DurableObject<Env> {
     this.placeRecord = record;
     this.placeAt = Date.now();
     if (record.hidden) return this.placeGone(false);
+    if (this.warMode) return;
     for (const [ws, player] of this.players) {
       const was = player.builder === true;
       const now = this.mayBuildHere(player.key, player.seat);
@@ -1035,6 +1061,7 @@ export class World extends DurableObject<Env> {
    */
   override async alarm(): Promise<void> {
     const now = Date.now();
+    if (this.warMode && this.players.size === 0 && !this.gone) return this.warEmpty(now);
     for (const [ws, player] of [...this.players]) {
       const pinged = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0;
       if (now - Math.max(pinged, player.joined ?? 0, this.heard.get(ws) ?? 0) <= STALE_MS) continue;
@@ -1051,6 +1078,30 @@ export class World extends DurableObject<Env> {
     const guests = [...this.players.values()].filter((p) => !p.seat).map((p) => this.holderOf(p));
     if (guests.length > 0) await this.ledger().keepGuests(guests).catch(() => {});
     if (this.players.size > 0 && !this.gone) await this.ctx.storage.setAlarm(now + SWEEP_MS);
+  }
+
+  /**
+   * A SnapWars room with nobody in it: a minute after the last one left it is
+   * gone, from the list and from here (the war, the build, everything). (Woken
+   * empty with no time noted, after the object was put away: the minute starts now.)
+   */
+  private async warEmpty(now: number): Promise<void> {
+    if (!this.emptySince) return this.markEmpty(now);
+    if (now - this.emptySince < WAR_EMPTY_MS - 1000) return this.ctx.storage.setAlarm(this.emptySince + WAR_EMPTY_MS);
+    try {
+      await this.atlas().endWar(this.place!);
+    } catch {
+      // The Atlas could not be asked: try again in a minute (the room is not wiped while the list still has it).
+      return this.ctx.storage.setAlarm(now + WAR_EMPTY_MS);
+    }
+    await this.placeGone(true);
+  }
+
+  /** A SnapWars room is empty from now: noted (kept, since an empty object is soon put away and woken again by its alarm), and the alarm set for its end. */
+  private markEmpty(now: number): void {
+    this.emptySince = now;
+    this.ctx.storage.sql.exec("INSERT OR REPLACE INTO state (key, value) VALUES ('empty', ?)", String(now));
+    void this.ctx.storage.setAlarm(now + WAR_EMPTY_MS);
   }
 
   /** A visitor tried to build: everything in the action is refused. */
@@ -1448,7 +1499,7 @@ export class World extends DurableObject<Env> {
       later: (ms, fn) => void setTimeout(fn, ms),
       mayBuild: (id) => find(id)?.player.builder === true,
       save: (name, value) => {
-        if (/^[a-z0-9-]{1,40}$/.test(name)) this.ctx.storage.sql.exec("INSERT OR REPLACE INTO state (key, value) VALUES (?, ?)", `world:${name}`, JSON.stringify(value));
+        if (!this.gone && /^[a-z0-9-]{1,40}$/.test(name)) this.ctx.storage.sql.exec("INSERT OR REPLACE INTO state (key, value) VALUES (?, ?)", `world:${name}`, JSON.stringify(value));
       },
       load: (name) => {
         const row = this.ctx.storage.sql.exec<{ value: string }>("SELECT value FROM state WHERE key = ?", `world:${name}`).toArray()[0];
@@ -1480,6 +1531,7 @@ export class World extends DurableObject<Env> {
       place: (pieces, by) => this.putIn(pieces, by),
       wear: (point, hits, by) => this.wear(point, hits, by),
       test: () => this.name.startsWith("test-"),
+      match: () => this.warMode,
       solidThings: () => this.solidThings(),
       toWorld: async (worldId, data) => {
         // A private world: only one the Atlas has, and open (nothing is woken for a world that is not there).
@@ -1580,6 +1632,8 @@ export class World extends DurableObject<Env> {
     }
     this.name = sql.exec<{ value: string }>("SELECT value FROM state WHERE key = 'name'").toArray()[0]?.value ?? "";
     this.place = cleanPlaceId(sql.exec<{ value: string }>("SELECT value FROM state WHERE key = 'place'").toArray()[0]?.value);
+    this.warMode = cleanWarMode(sql.exec<{ value: string }>("SELECT value FROM state WHERE key = 'war'").toArray()[0]?.value);
+    this.emptySince = Number(sql.exec<{ value: string }>("SELECT value FROM state WHERE key = 'empty'").toArray()[0]?.value ?? 0) || 0;
     // Hits taken by pieces that have not broken yet.
     const saved = sql.exec<{ value: string }>("SELECT value FROM state WHERE key = 'damage'").toArray()[0];
     if (saved) for (const [id, hits] of JSON.parse(saved.value) as [string, number][]) this.damage.set(id, hits);

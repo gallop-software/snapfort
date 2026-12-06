@@ -96,8 +96,10 @@ export function openWar(room: Room): War {
     placePieces: (pieces, by) => room.place?.(pieces, by) ?? [],
   });
   const w: War = { sim, viewers: new Map(), running: false, last: 0, savedAt: 0, dirty: false, gens: "", fieldSent: new Map(), speed: 1, swept: false, empty: 0, gone: new Map(), keep: false, computer: new Computer(sim), perf: { steps: 0, ms: 0, worst: 0, sent: 0 }, watchers: new Set() };
+  // How the colours side: a room a player made has no computer, and maybe teams. (Set before the war is restored: each army's team follows it.)
+  sim.match = room.match?.() ?? null;
   // (A test room, where the checks run, is quiet: no computer until a check asks for one.)
-  sim.computerOn = room.test?.() !== true;
+  sim.computerOn = !sim.match && room.test?.() !== true;
   // The war is taken up where it was left, however long ago: it has no end.
   const saved = room.load("war") as { at?: number; sim?: unknown } | undefined;
   if (saved && typeof saved.at === "number" && sim.restore(saved.sim)) {
@@ -246,7 +248,7 @@ function sweep(room: Room): void {
       w.gone.delete(slot);
       w.gens = "";
       w.dirty = true;
-      if (slot !== COMPUTER) room.news?.(null, `${nameOf(slot)} is open`, ARMY_COLORS[slot]);
+      if (slot !== COMPUTER || w.sim.match) room.news?.(null, `${nameOf(slot)} is open`, ARMY_COLORS[slot]);
     }
   }
   // The computer is here while someone's army is (and pink is free of a person's from before).
@@ -325,14 +327,21 @@ function tellGens(room: Room): void {
 }
 
 /** The eight colours, and who serves each now (a colour with no army is nobody's: taking it up begins one). */
-const gensFor = (w: War): ToPage => ({
-  m: "gens",
-  g: w.sim.generals.map((g, slot) =>
-    // (Pink is the computer's even before its army is begun. A person's army there from before is shown as theirs.)
-    g ? { slot, name: g.name, color: g.color, pids: [...g.here], ...(g.ai ? { ai: true } : {}), ...(!g.ai && g.here.length === 0 ? { held: Math.max(1, Math.ceil(LEAVE_GRACE - (Date.now() - (w.gone.get(slot) ?? Date.now())) / 1000)), ...(g.pids.length ? { was: g.pids[g.pids.length - 1] } : {}) } : {}) } : { slot, name: slot === COMPUTER ? "Computer" : `${ARMY_COLOR_NAMES[slot]!} army`, color: ARMY_COLORS[slot]!, pids: [], ...(slot === COMPUTER ? { ai: true } : { open: true }) },
-  ),
-  by: [...w.viewers.values()].filter((v) => v.watch).map((v) => v.pid),
-});
+const gensFor = (w: War): ToPage => {
+  const match = w.sim.match;
+  // (In a room of teams, each colour says its team.)
+  const team = (slot: number) => (match && match !== "ffa" ? { team: w.sim.teamOf(slot) } : {});
+  // (Pink is the computer's even before its army is begun, but in a room a player made, where it is anyone's. A person's army there from before is shown as theirs.)
+  const computers = !match;
+  return {
+    m: "gens",
+    g: w.sim.generals.map((g, slot) =>
+      g ? { slot, name: g.name, color: g.color, pids: [...g.here], ...team(slot), ...(g.ai ? { ai: true } : {}), ...(!g.ai && g.here.length === 0 ? { held: Math.max(1, Math.ceil(LEAVE_GRACE - (Date.now() - (w.gone.get(slot) ?? Date.now())) / 1000)), ...(g.pids.length ? { was: g.pids[g.pids.length - 1] } : {}) } : {}) } : { slot, name: slot === COMPUTER && computers ? "Computer" : `${ARMY_COLOR_NAMES[slot]!} army`, color: ARMY_COLORS[slot]!, pids: [], ...team(slot), ...(slot === COMPUTER && computers ? { ai: true } : { open: true }) },
+    ),
+    by: [...w.viewers.values()].filter((v) => v.watch).map((v) => v.pid),
+    ...(match ? { mode: match } : {}),
+  };
+};
 
 /** A builder takes up an army (on arriving, or changing at any moment): it is theirs alone from now, and they stand before its Core. */
 function serve(room: Room, viewer: Viewer, slot: number): void {

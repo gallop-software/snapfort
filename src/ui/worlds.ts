@@ -2,9 +2,9 @@ import { loadSeat } from "../net/seat";
 import type { Environment } from "../game/environments";
 import { MATERIALS, type MaterialId } from "../game/pieces";
 import { pieceLabel } from "../game/environments";
-import { DEFAULT_WORLD, OWNABLE, WORLDS, worldOf } from "../worlds";
+import { DEFAULT_WORLD, OWNABLE, ROOM_WORLD, WORLDS, worldOf } from "../worlds";
 import { inApp, site } from "../net/site";
-import { MOST_PLACES, placePath, PLACES_PAGE, picturePath, type PlaceCard } from "../net/places";
+import { MOST_PLACES, placePath, PLACES_PAGE, picturePath, warModeName, type PlaceCard } from "../net/places";
 import { STORE_KEY } from "./store";
 
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -58,6 +58,7 @@ export function paintWorlds(env: Environment | null, testWorld: string | null, p
       if (!card || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
       e.preventDefault();
       if (card.classList.contains("new")) return onNewWorld();
+      if (card.classList.contains("make-war")) return onNewWar();
       if (document.querySelector(".world.going")) return;
       card.classList.add("going");
       onChoose(card.dataset.place!, card.getAttribute("href")!);
@@ -100,6 +101,8 @@ function tell(id?: string): void {
   const line = document.getElementById("world-line")!;
   const card = cards.find((c) => c.id === id);
   if (id === "new") line.textContent = "Make a world of your own, and choose who builds in it.";
+  else if (id === "newwar") line.textContent = `Start a ${ROOM_WORLD?.name} of your own: no computer, every general a player. Free for all, 4 teams or 2 teams.`;
+  else if (card?.mode) line.textContent = `${card.name}: ${kindName(card.kind)}, ${warModeName(card.mode).toLowerCase()}. No computer; anyone can play. It ends when everyone has left.`;
   else if (card?.private) line.textContent = card.about ? `${card.name}: ${card.about}` : `${card.name}: a private ${kindName(card.kind)}. Anyone can visit; its owner chooses who builds.`;
   else if (card) line.textContent = worldOf(card.kind).card.blurb;
   else if (!here?.env) line.textContent = "Build castles, fly rockets, and play with everyone. Pick a world to start.";
@@ -152,6 +155,12 @@ export function whenWorldChosen(fn: (id: string, href: string) => void): void {
 
 /** Asks for the list of worlds again now (after joining a world: the count then includes this builder). */
 export let askBuilders: () => void = () => {};
+
+/** Said when "New SnapWars" is chosen: the home page opens the panel to start one (or, without the Full Game, the offer of it). */
+let onNewWar: () => void = () => {};
+export function whenNewWar(fn: () => void): void {
+  onNewWar = fn;
+}
 
 /** Said when "New world" is chosen: the game opens the panel to make one (or, without the Full Game, the offer of it). */
 let onNewWorld: () => void = () => {};
@@ -330,14 +339,16 @@ function paintCards(): void {
     return (
       `<a class="world${c.private ? " private" : ""}${c.mine ? " mine" : ""}" data-place="${escape(c.id)}" data-env="${escape(c.kind)}" href="${escape(hrefOf(c))}">` +
       `<span class="pic" style="background-image: url(${escape(pictureOf(c))})">${badge}<span class="go" aria-hidden="true"></span></span>` +
-      `<span class="info"><span class="name"><b>${escape(c.name)}</b><i class="builders" data-builders="${escape(c.id)}"></i></span><small>${escape(c.private ? c.about || `A private ${w.name}` : w.card.blurb)}</small></span></a>`
+      `<span class="info"><span class="name"><b>${escape(c.name)}</b><i class="builders" data-builders="${escape(c.id)}"></i></span><small>${escape(c.mode ? `${w.name} · ${warModeName(c.mode)}` : c.private ? c.about || `A private ${w.name}` : w.card.blurb)}</small></span></a>`
     );
   };
   const make = `<a class="world new" data-place="new" href="#new-world" role="button"><span class="pic">${PLUS}</span><span class="info"><span class="name"><b>New world</b></span><small>Make your own</small></span></a>`;
+  // Then a SnapWars of your own: no computer, free for all or teams. (Its picture is SnapWars', with the same plus.)
+  const war = ROOM_WORLD ? `<a class="world make-war" data-place="newwar" href="#new-room" role="button"><span class="pic" style="background-image: url(${escape(ROOM_WORLD.card.picture)})">${PLUS}</span><span class="info"><span class="name"><b>New ${escape(ROOM_WORLD.name)}</b></span><small>No computer · teams or free for all</small></span></a>` : "";
   const going = list.querySelector<HTMLElement>(".world.going")?.dataset.place;
   // Earth, Moon, Mars and SnapWars always first, in that order; then "New world", then the private worlds.
   const publics = cards.filter((c) => !c.private).sort((a, b) => WORLDS.findIndex((w) => w.id === a.id) - WORLDS.findIndex((w) => w.id === b.id));
-  list.innerHTML = groupHead("public") + publics.map(card).join("") + groupHead("private") + make + cards.filter((c) => c.private).map(card).join("");
+  list.innerHTML = groupHead("public") + publics.map(card).join("") + groupHead("private") + make + war + cards.filter((c) => c.private).map(card).join("");
   if (going) list.querySelector(`.world[data-place="${CSS.escape(going)}"]`)?.classList.add("going");
   for (const el of document.querySelectorAll<HTMLElement>("[data-builders]")) paintCount(el, cards.find((c) => c.id === el.dataset.builders)?.players ?? -1);
 }

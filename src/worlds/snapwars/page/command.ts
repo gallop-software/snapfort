@@ -23,6 +23,7 @@ import {
 } from "../kit";
 import { ARMY_COLOR_NAMES, ARMY_COLORS, BUILD_REACH, generalSight } from "../sim";
 import type { ToPage, ToServer, WireGeneral, WireSpot, WireTarget } from "../wire";
+import type { WarMode } from "../../../net/places";
 import { HALF_CELLS } from "../world";
 import { ArmyView, type SeenBuilding, type SeenField, type SeenUnit } from "./army";
 import { ICONS } from "./icons";
@@ -125,6 +126,8 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
   let placed = false;
   const myPids = new Set<string>();
   let generals: WireGeneral[] = [];
+  /** A SnapWars room a player made: how its colours side (null: the public war, where pink is the computer's). */
+  let warMode: WarMode | null = null;
   let bank = { l: 0, p: 0, used: 0, max: 0, up: [0, 0] as [number, number], routed: -1 };
 
   const selected = new Set<number>();
@@ -161,13 +164,22 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
   const plain = (html: string | null) => (html ?? "").replace(/<[^>]+>/g, "");
 
   const general = (s: number) => generals.find((g) => g.slot === s);
-  /** Mine, or not: there are no allies. */
+  /** How many colours a person may command: seven (pink is the computer's), or in a room a player made all eight. Bystander is the next number. */
+  const colours = () => (warMode ? 8 : 7);
+  const bystanderKey = () => String(colours() + 1);
+  /** Mine: what I command (select, order, build with). */
   const mine = (owner: number) => slot >= 0 && owner === slot;
+  /** On my side: mine, or (in a room of teams) a teammate's. Never shot at; seen with; not reported when it goes out of sight. */
+  const friend = (owner: number) => {
+    if (mine(owner)) return true;
+    const me = general(slot)?.team, them = general(owner)?.team;
+    return slot >= 0 && me !== undefined && me === them;
+  };
   army.colorOf = (owner) => general(owner)?.color ?? "#8a8f98";
   army.inSight = (x, z) => sight.sees(x, z);
   // An enemy that goes out of sight stays on the map where it was last seen.
   army.onUnseen = (u) => {
-    if (mine(u.owner)) return;
+    if (friend(u.owner)) return;
     reports.set(u.id, { x: u.x, z: u.z, owner: u.owner, kind: u.kind, at: performance.now(), lookedAt: 0 });
     if (reports.size > 2500) reports.delete(reports.keys().next().value as number);
   };
@@ -306,8 +318,8 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
     // On an enemy (a right click, or Attack): that one, ringed.
     if (what === null || what === "amove") {
       const p = pick();
-      if (p?.k === "unit" && !mine(p.u.owner)) return army.mark(p.u.x, p.u.y, p.u.z, UNITS[p.u.kind].radius + 0.9, [1, 0.3, 0.25]);
-      if (p?.k === "building" && !mine(p.b.o)) {
+      if (p?.k === "unit" && !friend(p.u.owner)) return army.mark(p.u.x, p.u.y, p.u.z, UNITS[p.u.kind].radius + 0.9, [1, 0.3, 0.25]);
+      if (p?.k === "building" && !friend(p.b.o)) {
         const half = (BUILDINGS[p.b.kind].size * CELL) / 2;
         return dotted(p.b.x * CELL + half, 0, p.b.z * CELL + half, half + 1.5, [1, 0.3, 0.25]);
       }
@@ -554,8 +566,8 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
       told("Attack", ids.length, queue, true);
       if (at) mark(at, [1, 0.3, 0.25]);
     };
-    if (p?.k === "unit" && !mine(p.u.owner)) return attack([1, p.u.id], [p.u.x, p.u.y, p.u.z]);
-    if (p?.k === "building" && !mine(p.b.o)) return attack([2, p.b.i], spot);
+    if (p?.k === "unit" && !friend(p.u.owner)) return attack([1, p.u.id], [p.u.x, p.u.y, p.u.z]);
+    if (p?.k === "building" && !friend(p.b.o)) return attack([2, p.b.i], spot);
     if (p?.k === "unit" && p.u.kind === "transport" && mine(p.u.owner) && !selected.has(p.u.id)) {
       send({ m: "order", ids, k: "load", into: p.u.id, q: queue });
       told("Get in", ids.length, queue);
@@ -571,7 +583,10 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
   function enemyPiece(spot: WireSpot | null): Piece | null {
     if (!spot || spot[1] <= 0.3) return null;
     const piece = pieceAt(spot);
-    return piece && !myPids.has(ownerPid(piece.id)) && ownerPid(piece.id) !== game.myId() ? piece : null;
+    if (!piece || myPids.has(ownerPid(piece.id)) || ownerPid(piece.id) === game.myId()) return null;
+    // (A teammate's wall is not to be shot down.)
+    const whose = generals.find((g) => g.pids.includes(ownerPid(piece.id)));
+    return whose && friend(whose.slot) ? null : piece;
   }
 
   /** A piece outlined in dots for this frame (the wall or floor an order would shoot down). */
@@ -627,7 +642,7 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
     const floor = game.build.occupant({ type: "floor", x: cx, y: l, z: cz, rot: 0 });
     if (!floor || floor.type !== "floor") return "A turret goes up on a floor";
     const whose = generals.find((g) => g.pids.includes(ownerPid(floor.id)));
-    if (whose && whose.slot !== slot) return "That floor is another army's";
+    if (whose && !friend(whose.slot)) return "That floor is another army's";
     for (const b of army.buildings.values()) if (b.x === cx && b.z === cz && (b.l ?? 0) > 0 && (b.l ?? 0) <= l && (b.l ?? 0) + Math.ceil(BUILDINGS[b.kind].height / LEVEL) > l) return "Something is in the way";
     for (let y = l + 1; y < l + Math.ceil(def.height / LEVEL); y++) {
       if (game.build.occupant({ type: "floor", x: cx, y, z: cz, rot: 0 }) || game.build.occupant({ type: "ramp", x: cx, y, z: cz, rot: 0 })) return "Something is built there";
@@ -712,7 +727,7 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
   function guardWhy(x: number, z: number, what: "turret" | "wall"): string {
     if (!coreNear(x, z)) return `${what === "turret" ? "A turret" : "A wall"} goes within ${GUARD_RADIUS} m of your Command Core`;
     // (Of the others' Cores, those this page has seen: the server knows them all.)
-    if ([...army.buildings.values()].some((b) => !mine(b.o) && b.kind === "core" && Math.hypot((b.x + BUILDINGS.core.size / 2) * CELL - x, (b.z + BUILDINGS.core.size / 2) * CELL - z) <= GUARD_RADIUS)) return `No ${what} within ${GUARD_RADIUS} m of another army's Command Core`;
+    if ([...army.buildings.values()].some((b) => !friend(b.o) && b.kind === "core" && Math.hypot((b.x + BUILDINGS.core.size / 2) * CELL - x, (b.z + BUILDINGS.core.size / 2) * CELL - z) <= GUARD_RADIUS)) return `No ${what} within ${GUARD_RADIUS} m of another army's Command Core`;
     return "";
   }
   /** Why a wall may not go there: its middle, by the Cores (floors and ramps go anywhere). */
@@ -872,19 +887,23 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
     /** The colours, each a tile: open, or who has it, or how long it is kept for whoever left it; and, last, a bystander's grey. */
     const armies = (): RowTile[] => [
       ...[...generals]
-        // (Pink is the computer's, always.)
+        // (Pink is the computer's, but in a room a player made: there, every colour is a person's.)
         .filter((g) => !g.ai)
-        .sort((a, b) => a.slot - b.slot)
+        // (In a room of teams, each team's colours side by side, the team under each.)
+        .sort((a, b) => (a.team ?? 0) - (b.team ?? 0) || a.slot - b.slot)
         .map((g) => {
           const name = ARMY_COLOR_NAMES[g.slot] ?? "grey", own = g.slot === slot, theirs = keptForMe(g);
-          const sub = own ? "you" : g.held ? (theirs ? `back in ${heldFor(g)} s` : `opens ${heldFor(g)} s`) : g.pids[0] ? nameOf(g.pids[0]) : "open";
+          const who = own ? "you" : g.held ? (theirs ? `back in ${heldFor(g)} s` : `opens ${heldFor(g)} s`) : g.pids[0] ? nameOf(g.pids[0]) : "open";
+          const sub = g.team !== undefined ? `Team ${g.team + 1} · ${who}` : who;
           return tile(`serve:${g.slot}`, `${g.slot + 1}`, name[0]!.toUpperCase() + name.slice(1), "", { icon: flag(g.color), sub, on: own, off: !own && !g.open && !theirs });
         }),
-      tile("watch", "8", "Bystander", "", { icon: flag(BYSTANDER_GREY), sub: watching() ? "you" : "only look", on: watching() }),
+      tile("watch", bystanderKey(), "Bystander", "", { icon: flag(BYSTANDER_GREY), sub: watching() ? "you" : "only look", on: watching() }),
     ];
     // Not a general of any army yet: the armies, to choose from.
     const back = (label = "Back") => tile("back", "⌫", label, label === "Cancel" || label === "Deselect" ? "cancel" : "back");
-    const choosing = game.touch ? "Pick your colour!" : "Pick your colour! Press its number";
+    // (In a room of teams, a colour is a team too.)
+    const pickWhat = warMode === "two" || warMode === "four" ? "colour and team" : "colour";
+    const choosing = game.touch ? `Pick your ${pickWhat}!` : `Pick your ${pickWhat}! Press its number`;
     if (watching() && !(mode?.k === "menu" && mode.page === "army")) return { tiles: [tile("menu:army", "J", "Join an army", "army")], status: performance.now() - watchSince < 8000 ? "Bystander: look around and chat" : null };
     if (slot < 0 && why === "choose") return { tiles: armies(), status: choosing };
     if (watching()) return { tiles: [...armies(), back()], status: generals.some((g) => g.open) ? choosing : "All taken: wait here, one opens by itself" };
@@ -1108,6 +1127,7 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
         // (For a moment after a new version goes out, a world may still be running the one before, which named one builder to an army: read either.)
         generals = msg.g.map((g) => ({ ...g, pids: Array.isArray(g.pids) ? g.pids : typeof (g as { pid?: unknown }).pid === "string" && (g as { pid?: string }).pid ? [(g as { pid?: string }).pid!] : [] }));
         bystanders = msg.by ?? [];
+        warMode = msg.mode ?? null;
         gensAt = now;
         cardDirty = true;
         return;
@@ -1205,11 +1225,11 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
     const digit = code.startsWith("Digit") ? Number(code.slice(5)) : -1;
     // Choosing an army (on arriving, or changing sides): its number.
     if (why === "choose" && slot < 0) {
-      if (digit >= 1 && digit <= 8) act(digit === 8 ? "watch" : `serve:${digit - 1}`);
+      if (digit >= 1 && digit <= colours() + 1) act(digit === colours() + 1 ? "watch" : `serve:${digit - 1}`);
       return /^(Key[A-Z]|Digit\d|F[1-4]|Backspace|Backquote)$/.test(code);
     }
     if (mode?.k === "menu" && mode.page === "army") {
-      if (digit >= 1 && digit <= 8) act(digit === 8 ? "watch" : `serve:${digit - 1}`);
+      if (digit >= 1 && digit <= colours() + 1) act(digit === colours() + 1 ? "watch" : `serve:${digit - 1}`);
       else act("back");
       return true;
     }
@@ -1368,7 +1388,7 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
         } else if (what === "amove") {
           // On an enemy: that one. On the ground: there, fighting on the way.
           const p = pick();
-          const on: WireTarget | null = p?.k === "unit" && !mine(p.u.owner) ? [1, p.u.id] : p?.k === "building" && !mine(p.b.o) ? [2, p.b.i] : enemyPiece(spot) ? [4, enemyPiece(spot)!.id] : null;
+          const on: WireTarget | null = p?.k === "unit" && !friend(p.u.owner) ? [1, p.u.id] : p?.k === "building" && !friend(p.b.o) ? [2, p.b.i] : enemyPiece(spot) ? [4, enemyPiece(spot)!.id] : null;
           if (on) {
             send({ m: "order", ids: [...selected], k: "attack", on, q: shift() });
             told("Attack", selected.size, shift(), true);
@@ -1512,11 +1532,11 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
       if ((slot >= 0 || watching()) && placed) {
         const sources: [number, number, number][] = [];
         for (const u of army.units.values()) {
-          if (!mine(u.owner)) continue;
+          if (!friend(u.owner)) continue;
           const def = UNITS[u.kind];
           sources.push([u.x, u.z, def.sight * (!def.air && u.y > 1.5 ? HIGH_GROUND : 1)]);
         }
-        for (const b of army.buildings.values()) if (mine(b.o)) sources.push([(b.x + BUILDINGS[b.kind].size / 2) * CELL, (b.z + BUILDINGS[b.kind].size / 2) * CELL, BUILDINGS[b.kind].sight * (b.d > 0 ? 0.4 : 1)]);
+        for (const b of army.buildings.values()) if (friend(b.o)) sources.push([(b.x + BUILDINGS[b.kind].size / 2) * CELL, (b.z + BUILDINGS[b.kind].size / 2) * CELL, BUILDINGS[b.kind].sight * (b.d > 0 ? 0.4 : 1)]);
         const p = game.player.position;
         sources.push([p.x, p.z, generalSight(p.y)]);
         sight.look(sources);
@@ -1614,7 +1634,7 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
       const fresh = (since: number) => Math.max(0, 1 - (now - since) / REPORT_FADES_MS);
       for (const f of army.fields.values()) dots.push({ x: (f.cx + 0.5) * CELL, z: (f.cz + 0.5) * CELL, color: f.vent ? "#8a4fe0" : f.amount > 0 ? "#1f9e94" : "#8f8a78", size: 2 });
       // Buildings out of sight are as they were last seen: a report, as old as that.
-      for (const b of army.buildings.values()) dots.push({ x: (b.x + BUILDINGS[b.kind].size / 2) * CELL, z: (b.z + BUILDINGS[b.kind].size / 2) * CELL, color: army.colorOf(b.o), size: 2 + BUILDINGS[b.kind].size * 1.6, ...(b.stale && !mine(b.o) ? { report: fresh(b.staleAt || now) } : {}) });
+      for (const b of army.buildings.values()) dots.push({ x: (b.x + BUILDINGS[b.kind].size / 2) * CELL, z: (b.z + BUILDINGS[b.kind].size / 2) * CELL, color: army.colorOf(b.o), size: 2 + BUILDINGS[b.kind].size * 1.6, ...(b.stale && !friend(b.o) ? { report: fresh(b.staleAt || now) } : {}) });
       for (const r of reports.values()) dots.push({ x: r.x, z: r.z, color: army.colorOf(r.owner), size: UNITS[r.kind].radius > 1.9 ? 4 : 3, report: fresh(r.at) });
       for (const u of army.units.values()) dots.push({ x: u.x, z: u.z, color: selected.has(u.id) ? "#ffffff" : army.colorOf(u.owner), size: UNITS[u.kind].radius > 1.9 ? 3 : 2 });
       for (const o of game.others()) {

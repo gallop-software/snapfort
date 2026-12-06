@@ -116,6 +116,12 @@ export interface Environment {
    */
   apart?: boolean;
   /**
+   * Players with the Full Game may start rooms of it, as many as they like:
+   * no computer, free for all or teams, gone once everyone has left (see
+   * WarMode in src/net/places.ts). One world at most.
+   */
+  rooms?: boolean;
+  /**
    * Half the width of its building area, in cells, when it is not the usual
    * one (WORLD_HALF_CELLS): cells run from -halfCells to halfCells - 1. Never
    * make a world smaller once it has builds.

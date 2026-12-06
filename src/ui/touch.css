@@ -384,3 +384,13 @@ body.touch .worlds-head .ico { width: calc(28px * var(--u)); height: calc(28px *
 body.touch .worlds-head .ico svg { width: calc(16px * var(--u)); height: calc(16px * var(--u)); }
 body.touch .worlds-head b { font-size: calc(16px * var(--u)); }
 body.touch .worlds-head small { font-size: calc(12.5px * var(--u)); }
+/* Starting a SnapWars, on a phone: the panel as wide as New world's, the three tiles in a row. */
+body.touch .panel:has(#view-newwar:not([hidden])) { width: min(calc(640px * var(--u)), 100%); }
+body.touch .panel:has(#view-newwar:not([hidden])) > h1 { display: none; }
+body.touch #view-newwar h2 { margin: 0 0 4px; }
+body.touch #view-newwar .lead { font-size: calc(12.5px * var(--u)); }
+body.touch .kinds.wars { margin: 8px 0; gap: 8px; }
+body.touch .kind.war b { font-size: calc(15px * var(--u)); padding: 6px 8px 2px; }
+body.touch .kind.war small { padding: 0 8px 8px; font-size: calc(11.5px * var(--u)); }
+body.touch .kind.war .dot { width: calc(11px * var(--u)); height: calc(11px * var(--u)); }
+body.touch #view-newwar .unlock-note { margin: 6px 0 0 !important; }

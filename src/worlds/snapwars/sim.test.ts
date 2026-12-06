@@ -3,10 +3,11 @@ import { BuildState } from "../../game/buildState";
 import { CELL, LEVEL, THICK } from "../../game/constants";
 import type { MaterialId, Piece, PieceType, Rot } from "../../game/pieces";
 import type { Vec } from "../../game/trebuchet";
-import { buildingBox, BUILDINGS, OPEN_SITE, PIECE_COST, ROUTED_WAIT, SHIELD_RADIUS, SHIELD_TIME, START_HAULERS, START_LITHIUM, UNITS, WALL_WEAR } from "./kit";
+import { buildingBox, BUILDINGS, COMPUTER, GUARD_RADIUS, OPEN_SITE, PIECE_COST, ROUTED_WAIT, SHIELD_RADIUS, SHIELD_TIME, START_HAULERS, START_LITHIUM, UNITS, WALL_WEAR } from "./kit";
 import { SITES, STARTS } from "./map";
 import { DT, emptyHappened, NEUTRAL, Sim, T_BUILDING, T_UNIT, type Host, type Unit } from "./sim";
 import { HALF_CELLS, world } from "./world";
+import { teamOfSlot } from "../../net/places";
 
 /** A room that remembers what the war asked of it. */
 function fakeHost() {
@@ -1493,6 +1494,77 @@ describe("sides", () => {
     const hp = ua.hp + ub.hp;
     run(5);
     expect(ua.hp + ub.hp).toBeLessThan(hp);
+  });
+});
+
+describe("a SnapWars room a player made: no computer, and teams", () => {
+  it("puts neighbouring colours on a team: two teams of four, four of two, or each against all", () => {
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map((s) => teamOfSlot("two", s))).toEqual([0, 0, 0, 1, 1, 1, 1, 0]);
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map((s) => teamOfSlot("four", s))).toEqual([0, 0, 1, 1, 2, 2, 3, 3]);
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map((s) => teamOfSlot("ffa", s))).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map((s) => teamOfSlot(null, s))).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it("teammates never hurt each other; enemies do", () => {
+    const { sim, general, run } = setup();
+    sim.match = "two";
+    // Red (0) and blue (1) are a team; green (3) is on the other.
+    const red = general("pr", 0), blue = general("pb", 1), green = general("pg", 3);
+    expect(red.team).toBe(blue.team);
+    expect(sim.hostile(red.slot, blue.slot)).toBe(false);
+    expect(sim.hostile(red.slot, green.slot)).toBe(true);
+    expect(sim.hostile(red.slot, NEUTRAL)).toBe(true);
+    const ur = sim.addUnit("trooper", red.slot, OPEN[0], OPEN[1]);
+    const ub = sim.addUnit("trooper", blue.slot, OPEN[0], OPEN[1] + 10);
+    for (const u of [ur, ub]) sim.command(u.owner, [u.id], { k: "hold" });
+    const hp = ur.hp + ub.hp;
+    run(5);
+    expect(ur.hp + ub.hp).toBe(hp);
+    const ug = sim.addUnit("trooper", green.slot, OPEN[0] + 10, OPEN[1] + 5);
+    sim.command(green.slot, [ug.id], { k: "hold" });
+    run(5);
+    expect(ur.hp + ub.hp + ug.hp).toBeLessThan(hp + UNITS.trooper.hp);
+  });
+
+  it("teammates see what each other sees", () => {
+    const { sim, general, run } = setup();
+    sim.match = "four";
+    const red = general("pr", 0), blue = general("pb", 1);
+    const scout = sim.addUnit("trooper", blue.slot, OPEN[0], OPEN[1]);
+    sim.command(blue.slot, [scout.id], { k: "hold" });
+    run(1);
+    expect(sim.sees(red.team, OPEN[0], OPEN[1])).toBe(true);
+  });
+
+  it("has no computer, and pink is anyone's", () => {
+    const { sim, general } = setup();
+    sim.match = "ffa";
+    sim.computerOn = false;
+    general("p1", 0);
+    expect(sim.generals[COMPUTER]).toBeFalsy();
+    expect(sim.mayTake(COMPUTER, "p2")).toBe(true);
+    const pink = general("p2", COMPUTER);
+    expect(pink.slot).toBe(COMPUTER);
+    expect(pink.ai).toBe(false);
+  });
+
+  it("in the public war, pink is still the computer's", () => {
+    const { sim } = setup();
+    expect(sim.mayTake(COMPUTER, "p2")).toBe(false);
+    expect(sim.serve("p2", COMPUTER, "tabp2xxxx")).toBeNull();
+  });
+
+  it("lets a general build turrets by a teammate's Core, never by an enemy's", () => {
+    const { sim, general } = setup();
+    sim.match = "two";
+    const red = general("pr", 0), blue = general("pb", 1), green = general("pg", 3);
+    const coreOf = (slot: number) => [...sim.buildings.values()].find((b) => b.owner === slot && b.kind === "core")!;
+    const near = (slot: number) => {
+      const c = sim.centreOf(coreOf(slot));
+      return [c[0] + GUARD_RADIUS / 2, c[2]] as const;
+    };
+    expect(sim.nearOtherCore(red.slot, ...near(blue.slot))).toBe(false);
+    expect(sim.nearOtherCore(red.slot, ...near(green.slot))).toBe(true);
   });
 });
 

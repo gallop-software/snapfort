@@ -110,6 +110,39 @@ export interface PlaceCard {
   pic?: number;
   /** True: yours (a private world made with your key). */
   mine?: boolean;
+  /** A SnapWars room a player made: how its colours side. */
+  mode?: WarMode;
+}
+
+/**
+ * A SnapWars room a player made (user, 2026-12-05): no computer, every colour
+ * for people, and how the eight colours side: each against all (`ffa`), four
+ * teams of two (`four`), or two teams of four (`two`). Anyone with the Full
+ * Game makes one, as many as they like; anyone plays in it; nobody owns it,
+ * and it is gone a minute after the last person in it leaves.
+ */
+export type WarMode = "ffa" | "four" | "two";
+export const WAR_MODES: readonly WarMode[] = ["ffa", "four", "two"];
+
+/** A room's mode, or null for anything else. */
+export function cleanWarMode(value: unknown): WarMode | null {
+  return WAR_MODES.includes(value as WarMode) ? (value as WarMode) : null;
+}
+
+/** What a room's mode is called on its card. */
+export const warModeName = (mode: WarMode): string => (mode === "ffa" ? "Free for all" : mode === "four" ? "4 teams" : "2 teams");
+
+/**
+ * Which team each colour (slot 0-7) is on. The slots go round the map's ring
+ * of starts (NW, N, NE, E, SE, S, SW, W), so teammates start side by side:
+ * two teams are the north-west half (pink, red, blue, yellow) and the
+ * south-east (green, purple, orange, teal); four are neighbouring pairs.
+ * Each against all: every colour its own.
+ */
+export function teamOfSlot(mode: WarMode | null, slot: number): number {
+  if (mode === "two") return slot === 7 || slot <= 2 ? 0 : 1;
+  if (mode === "four") return Math.floor(slot / 2);
+  return slot;
 }
 
 /** Worlds in one page of the list. */

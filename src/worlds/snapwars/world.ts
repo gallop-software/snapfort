@@ -35,6 +35,8 @@ export const world: Environment = {
 
   // No ship lands here and none leaves: what a general has, they made here.
   apart: true,
+  // Anyone with the Full Game can start a SnapWars of their own: no computer, free for all or teams.
+  rooms: true,
   // Twice as wide as the other worlds, so eight bases are not on top of each other.
   halfCells: HALF_CELLS,
 

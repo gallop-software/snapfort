@@ -1,4 +1,5 @@
 import type { BuildingKind, UnitKind, UpgradeKind } from "./kit";
+import type { WarMode } from "../../net/places";
 
 /**
  * What SnapWars's server half and page half say to each other, over the world
@@ -59,6 +60,8 @@ export interface WireGeneral {
   was?: string;
   /** The computer's (pink): nobody may serve it. */
   ai?: boolean;
+  /** Its team, in a SnapWars room of teams (see teamOfSlot). */
+  team?: number;
 }
 
 /** One field: id, kind (0 crystal, 1 vent), cell x, cell z, what is left, what it holds. */
@@ -72,7 +75,7 @@ export type ToPage =
    * is sent what is near them.
    */
   | { m: "you"; slot: number; why?: "choose" | "bystander"; start?: [number, number]; /** Every id this army has been built under (pieces carry the id of whoever built them). */ pids?: string[] }
-  | { m: "gens"; g: WireGeneral[]; /** The bystanders here. */ by?: string[] }
+  | { m: "gens"; g: WireGeneral[]; /** The bystanders here. */ by?: string[]; /** A SnapWars room a player made: how its colours side (none: the public war, with its computer). */ mode?: WarMode }
   | { m: "fields"; f: WireField[] }
   /** Your bank: lithium, plasma, supply in use and the limit, upgrade levels, and seconds until a routed general's free Core (-1: not routed). */
   | { m: "res"; l: number; p: number; used: number; max: number; up: [number, number]; routed: number }

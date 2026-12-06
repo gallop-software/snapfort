@@ -4,6 +4,7 @@ import type { Fall } from "../game/fall";
 import type { Piece } from "../game/pieces";
 import type { Box } from "../game/solids";
 import type { Flight, Vec } from "../game/trebuchet";
+import type { WarMode } from "../net/places";
 
 /**
  * The server half of a world: rules of its own, beyond the shared ones. Every
@@ -164,6 +165,8 @@ export interface Room {
   isPlaying?(playerId: string): boolean;
   /** True in a test room on a developer's own computer (there are none on the live site): what is only for checks may be allowed there. */
   test?(): boolean;
+  /** A SnapWars room a player made: how its colours side (null in any other world). */
+  match?(): WarMode | null;
   /**
    * This world's own solid things just now (boxes in metres: a launcher, a
    * parked vehicle, a building), as `WorldServer.solids` gives them: for the

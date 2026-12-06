@@ -24,6 +24,9 @@ export const WORLDS: readonly Environment[] = [earth, moon, mars, snapwars];
 /** The worlds anyone with the Full Game can make private ones of. */
 export const OWNABLE: readonly Environment[] = WORLDS.filter((w) => w.ownable);
 
+/** The world players may start rooms of (New SnapWars), if any. */
+export const ROOM_WORLD: Environment | undefined = WORLDS.find((w) => w.rooms);
+
 /** Each world's own rules on the server, by world id. */
 const SERVERS: Readonly<Record<string, WorldServer>> = { [earth.id]: earthServer, [moon.id]: moonServer, [mars.id]: marsServer, [snapwars.id]: snapwarsServer };
 

@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { cleanPlaceAbout, cleanPlaceName, MOST_PLACES, PICTURE_EVERY_MS, picturePath, placeRoom, RENAME_EVERY_MS, type PlaceCard, type PlaceKind } from "../src/net/places";
+import { cleanPlaceAbout, cleanPlaceName, MOST_PLACES, type WarMode, PICTURE_EVERY_MS, picturePath, placeRoom, RENAME_EVERY_MS, type PlaceCard, type PlaceKind } from "../src/net/places";
 import type { Env } from "./world";
 
 /** A private world as the Atlas keeps it. */
@@ -17,6 +17,8 @@ export interface PlaceRecord {
   builders: { bid: string; key: string; seat: string; name: string }[];
   /** Taken off the list and closed: its owner was banned. */
   hidden: boolean;
+  /** A SnapWars room a player made (nobody owns it; everyone plays): how its colours side. */
+  mode?: WarMode;
 }
 
 /** A public world, as the list needs it. */
@@ -44,12 +46,15 @@ interface PlaceRow extends Record<string, SqlStorageValue> {
   pic: number;
   hidden: number;
   last: number;
+  mode: string;
 }
 
 /** A room's count is believed this long after it last said it (a world says it at least every half minute while anyone is there). */
 const FRESH_MS = 3 * 60_000;
 /** Most worlds a player can make in a day (deleted ones count). */
 const MADE_PER_DAY = 10;
+/** A SnapWars room made but nobody in it this long is taken away (made, and the tab closed before it opened). (A room someone was in goes itself, a minute after the last one left.) */
+const WAR_UNUSED_MS = 10 * 60_000;
 /** Most builders an owner can let in to one world. */
 const MOST_BUILDERS = 50;
 
@@ -88,6 +93,8 @@ export class Atlas extends DurableObject<Env> {
     // (And before worlds belonged to a player of a key rather than the key: "", owned by the key until moved over; see ownerSeats.)
     if (!columns.includes("seat")) sql.exec("ALTER TABLE places ADD COLUMN seat TEXT NOT NULL DEFAULT ''");
     sql.exec("CREATE INDEX IF NOT EXISTS places_seat ON places (seat)");
+    // (And before players could make SnapWars rooms: "" for a world, else the room's mode.)
+    if (!columns.includes("mode")) sql.exec("ALTER TABLE places ADD COLUMN mode TEXT NOT NULL DEFAULT ''");
     if (!sql.exec<{ name: string }>("PRAGMA table_info(builders)").toArray().some((c) => c.name === "seat")) sql.exec("ALTER TABLE builders ADD COLUMN seat TEXT NOT NULL DEFAULT ''");
   }
 
@@ -127,6 +134,7 @@ export class Atlas extends DurableObject<Env> {
    * player made are marked as yours, and come first among equals.
    */
   list(publics: readonly PublicWorld[], offset: number, limit: number, who: Who | null): { places: PlaceCard[]; more: boolean } {
+    this.sweepWars();
     const yours = (r: PlaceRow) => !!who && ownedBy(r, who);
     const fresh = this.fresh();
     const count = (room: string) => fresh.get(room) ?? 0;
@@ -150,9 +158,9 @@ export class Atlas extends DurableObject<Env> {
         private: true,
         ...(r.about ? { about: r.about } : {}),
         ...(r.pic ? { pic: r.pic } : {}),
-        ...(yours(r) ? { mine: true } : {}),
+        ...(r.mode ? { mode: r.mode as WarMode } : yours(r) ? { mine: true } : {}),
         at: r.last,
-        rank: yours(r) ? -publics.length - 1 : 0,
+        rank: !r.mode && yours(r) ? -publics.length - 1 : 0,
       })),
     ];
     all.sort((a, b) => Number(!!a.private) - Number(!!b.private) || (a.private ? b.players - a.players || a.rank - b.rank || b.at - a.at : a.rank - b.rank));
@@ -165,7 +173,7 @@ export class Atlas extends DurableObject<Env> {
   mine(who: Who): PlaceCard[] {
     const fresh = this.fresh();
     return this.ctx.storage.sql
-      .exec<PlaceRow>("SELECT * FROM places WHERE owner = ? OR (seat != '' AND seat = ?) ORDER BY created", who.key, who.seat ?? "")
+      .exec<PlaceRow>("SELECT * FROM places WHERE mode = '' AND (owner = ? OR (seat != '' AND seat = ?)) ORDER BY created", who.key, who.seat ?? "")
       .toArray()
       .filter((r) => ownedBy(r, who))
       .map((r) => ({ id: r.id, kind: r.kind, name: r.name, players: fresh.get(placeRoom(r.id)) ?? 0, private: true, mine: true, ...(r.about ? { about: r.about } : {}), ...(r.pic ? { pic: r.pic } : {}) }));
@@ -197,13 +205,49 @@ export class Atlas extends DurableObject<Env> {
     return { id };
   }
 
+  /**
+   * A new SnapWars room, made by a player of a paid key (the Worker has
+   * checked both), named for them. As many as anyone likes: each goes once
+   * nobody is in it (see sweepWars, and World.alarm).
+   */
+  createWar(key: string, seat: string, kind: PlaceKind, mode: WarMode, name: string): { id: string } | { error: string } {
+    const sql = this.ctx.storage.sql;
+    if (sql.exec("SELECT 1 FROM banned WHERE key = ?", key).toArray().length > 0) return { error: "This key cannot make worlds." };
+    this.sweepWars();
+    let id = "";
+    do id = `${kind}-${randomId(8)}`;
+    while (sql.exec("SELECT 1 FROM places WHERE id = ?", id).toArray().length > 0);
+    const now = Date.now();
+    sql.exec("INSERT INTO places (id, kind, name, owner, seat, created, renamed, hidden, last, mode) VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?, ?)", id, kind, name.slice(0, 40), key, seat, now, now, mode);
+    return { id };
+  }
+
+  /** A SnapWars room's last player left a minute ago: it is gone from the list (its World wipes itself). */
+  endWar(id: string): void {
+    const sql = this.ctx.storage.sql;
+    if (sql.exec("SELECT 1 FROM places WHERE id = ? AND mode != ''", id).toArray().length === 0) return;
+    sql.exec("DELETE FROM places WHERE id = ?", id);
+    sql.exec("DELETE FROM present WHERE room = ?", placeRoom(id));
+  }
+
+  /** SnapWars rooms nobody has been in for a while (made, and never opened): gone, and their Worlds wiped. */
+  private sweepWars(): void {
+    const sql = this.ctx.storage.sql;
+    const fresh = this.fresh();
+    const old = sql.exec<{ id: string }>("SELECT id FROM places WHERE mode != '' AND last < ?", Date.now() - WAR_UNUSED_MS).toArray().map((r) => r.id).filter((id) => !fresh.get(placeRoom(id)));
+    for (const id of old) {
+      this.endWar(id);
+      this.world(id).placeGone(true).catch(() => {});
+    }
+  }
+
   /** A private world, as its World object needs it; null when there is no such world. */
   place(id: string): PlaceRecord | null {
     const sql = this.ctx.storage.sql;
     const row = sql.exec<PlaceRow>("SELECT * FROM places WHERE id = ?", id).toArray()[0];
     if (!row) return null;
     const builders = sql.exec<{ bid: string; key: string; seat: string; name: string }>("SELECT bid, key, seat, name FROM builders WHERE place = ? ORDER BY at", id).toArray().map((b) => ({ bid: b.bid, key: b.key, seat: b.seat, name: b.name }));
-    return { id: row.id, kind: row.kind as PlaceKind, name: row.name, about: row.about ?? "", owner: row.owner, seat: row.seat, builders, hidden: row.hidden === 1 };
+    return { id: row.id, kind: row.kind as PlaceKind, name: row.name, about: row.about ?? "", owner: row.owner, seat: row.seat, builders, hidden: row.hidden === 1, ...(row.mode ? { mode: row.mode as WarMode } : {}) };
   }
 
   /** Its owner renames a world, and (`rawAbout` given) says what it is. A change waits a minute after the last one. */
@@ -367,7 +411,8 @@ export class Atlas extends DurableObject<Env> {
 
   private owned(id: string, owner: Who): PlaceRow | null {
     const row = this.ctx.storage.sql.exec<PlaceRow>("SELECT * FROM places WHERE id = ?", id).toArray()[0];
-    return row && ownedBy(row, owner) && row.hidden === 0 ? row : null;
+    // (Nobody owns a SnapWars room: nobody renames it, lets anyone in, or deletes it.)
+    return row && !row.mode && ownedBy(row, owner) && row.hidden === 0 ? row : null;
   }
 
   // ── Bans ───────────────────────────────────────────────────────────────

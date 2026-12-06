@@ -47,6 +47,7 @@ import {
 import { makeFields, mid, REFILL_MS, SITES, STARTS, type Field } from "./map";
 import { DX, DZ, INF, INFANTRY, Nav, NO_OWNER, OPEN_WAY, SHUT_WAY, TOWERING, VEHICLE, WALL_WAY, type Flow, type MoveClass, type Node } from "./nav";
 import { HALF_CELLS } from "./world";
+import { teamOfSlot, type WarMode } from "../../net/places";
 
 /**
  * The war in SnapWars: every general's units and buildings, what they are doing,
@@ -381,13 +382,24 @@ export class Sim {
 
   // ── Sides ──────────────────────────────────────────────────────────────
 
+  /**
+   * How the colours side: null in the one public war (each against all, and
+   * the computer plays pink); in a SnapWars room a player made, each against
+   * all, four teams of two, or two of four (see teamOfSlot), with no computer.
+   * Set by the room before anything is restored or begun.
+   */
+  match: WarMode | null = null;
+
+  /** The side an owner is on: its team (in a war of each against all, its own slot); the sentries' is -1. */
   teamOf(owner: number): number {
-    return owner === NEUTRAL ? -1 : owner;
+    if (owner === NEUTRAL) return -1;
+    // (Anything else that is not an army, a wall nobody owns: a side of its own, never a team's.)
+    return owner >= 0 && owner < MAX_GENERALS ? teamOfSlot(this.match, owner) : 100 + owner;
   }
 
-  /** Whether one side's things fire on another's: every general is against every other, and against the sentries. */
+  /** Whether one side's things fire on another's: every team is against every other, and against the sentries. Teammates never hurt each other. */
   hostile(a: number, b: number): boolean {
-    return a !== b;
+    return this.teamOf(a) !== this.teamOf(b);
   }
 
   /** The general a builder is, or null (watching). */
@@ -419,7 +431,8 @@ export class Sim {
     let g = this.generals[slot];
     // The computer's colour: nobody serves it. (A person's army already standing there from before the computer took
     // pink is still its own people's to come back to, until it is gone: nobody loses an army to the computer.)
-    if (slot === COMPUTER && (!g || g.ai || !(g.pids.includes(pid) || (tab !== null && this.lastOfTab.get(tab) === slot)))) return null;
+    // (In a room a player made there is no computer: pink is anyone's, like every colour.)
+    if (slot === COMPUTER && !this.match && (!g || g.ai || !(g.pids.includes(pid) || (tab !== null && this.lastOfTab.get(tab) === slot)))) return null;
     if (g && !this.mayTake(slot, pid, tab)) return null;
     g ??= this.seat(slot);
     if (this.serving.get(pid) !== slot) {
@@ -439,7 +452,7 @@ export class Sim {
     if (slot < 0 || slot >= MAX_GENERALS) return false;
     const g = this.generals[slot];
     // (Pink is the computer's, but for a person's army there from before.)
-    if (slot === COMPUTER && (!g || g.ai)) return false;
+    if (slot === COMPUTER && !this.match && (!g || g.ai)) return false;
     if (!g) return true;
     if (g.here.length > 0) return g.here.includes(pid);
     return g.pids.includes(pid) || (tab !== null && this.lastOfTab.get(tab) === slot);
@@ -473,9 +486,9 @@ export class Sim {
 
   /** Begins an army afresh on an empty slot: a Core at its start, and its first Haulers at work. */
   seat(slot: number): General {
-    const ai = slot === COMPUTER;
+    const ai = slot === COMPUTER && !this.match;
     const g: General = {
-      slot, here: [], pids: [], name: armyName(slot, ai), color: ARMY_COLORS[slot % ARMY_COLORS.length]!, team: slot, lithium: START_LITHIUM, plasma: 0, pending: 0,
+      slot, here: [], pids: [], name: armyName(slot, ai), color: ARMY_COLORS[slot % ARMY_COLORS.length]!, team: teamOfSlot(this.match, slot), lithium: START_LITHIUM, plasma: 0, pending: 0,
       upgrades: { weapons: 0, armour: 0 }, start: slot % STARTS.length, routedAt: 0, alertAt: -100, ai, bornAt: this.t, shield: null,
     };
     // (In place before its spot is chosen: where it may build is asked as its own.)
@@ -749,10 +762,10 @@ export class Sim {
     return false;
   }
 
-  /** Whether a spot is within GUARD_RADIUS of a Core of any other army (finished or not): nobody's turrets go there. */
+  /** Whether a spot is within GUARD_RADIUS of a Core of any other side (finished or not): nobody's turrets go there. (By a teammate's, they may.) */
   nearOtherCore(slot: number, x: number, z: number): boolean {
     for (const b of this.buildings.values()) {
-      if (b.owner === slot || b.kind !== "core" || b.dead) continue;
+      if (!this.hostile(b.owner, slot) || b.kind !== "core" || b.dead) continue;
       const c = this.centreOf(b);
       if (Math.hypot(c[0] - x, c[2] - z) <= GUARD_RADIUS) return true;
     }
@@ -3078,10 +3091,10 @@ export class Sim {
         this.generals[i] = g;
         if (!g) return;
         // (A war saved under earlier rules: each army has its own side, colour and name now, and nobody is serving it yet.)
-        g.team = g.slot;
+        g.team = teamOfSlot(this.match, g.slot);
         g.color = ARMY_COLORS[g.slot % ARMY_COLORS.length]!;
         // (The computer only ever plays pink. A war saved before it did may have a person's army there: it stays theirs.)
-        g.ai = g.slot === COMPUTER && g.ai === true;
+        g.ai = g.slot === COMPUTER && g.ai === true && !this.match;
         g.bornAt ??= -1e9;
         g.shield ??= null;
         g.name = armyName(g.slot, g.ai);

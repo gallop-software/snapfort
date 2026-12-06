@@ -961,15 +961,14 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
       const status = game.touch ? (only ? UNITS[only.kind].label : `${selected.size} selected`) : only ? `${UNITS[only.kind].label} · ${only.hp}% · ${UNITS[only.kind].blurb}` : `${selected.size} selected: ${[...counts].map(([k, n]) => `${n} ${UNITS[k].label}`).join(", ")}`;
       const given = orders();
       const tiles = given.map(([, key, k, label]) => tile(`o:${k}`, key, label, k));
+      // Move comes first, on phones and on a computer (user, 2026-12-06: "have move on the desktop row with its M key. leave the right click also").
+      const move = tiles.findIndex((t) => t.id === "o:move");
+      if (move >= 0) tiles.unshift(...tiles.splice(move, 1));
       // (The whole army selected by its key: its kinds first, to pick one out of it.)
       if (armyView && !game.touch) {
         const picked = kindPicked(), kinds = kindsOf();
         if (kinds.length > 1) tiles.unshift(tile("army", "R", "Everyone", "army", { sub: `${myUnits().length}`, on: picked === "all" }), ...kinds.map(([kind, n]) => tile(`sel:${kind}`, SELECT_KEYS[kind] ?? "", SHORT[kind] ?? UNITS[kind].label, kind === "emp" ? "emp_unit" : kind, { sub: `${n}`, on: picked === kind })));
       }
-      // (A right click is the Move there is: its tile is for phones, and for those who came by its key.)
-      const move = tiles.findIndex((t) => t.id === "o:move");
-      if (!game.touch && move >= 0) tiles.splice(move, 1);
-      if (game.touch) tiles.unshift(...tiles.splice(move, 1));
       // (Not with a great many kinds there too: B and Backspace are known by then.)
       if (tiles.length <= 10) tiles.push(tile("menu:0", "B", "Build", "build"), back(game.touch ? "Done" : "Deselect"));
       return { tiles, status, html: selectedPictures(counts, only) };

@@ -212,12 +212,14 @@
             <div class="worlds-head private"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h11v11H9zM5 15H4V4h11v1"/></svg></span><b>Copy a world</b><small>Everything built in it comes with you</small></div>
             <div class="kinds" id="newworld-copies" role="radiogroup" aria-label="A world to copy"></div>
           </div>
-          <form class="store-line" id="newworld-form" autocomplete="off">
-            <input id="newworld-name" type="text" maxlength="24" placeholder="Name your world" spellcheck="false" aria-label="Your world's name" />
-            <button id="newworld-make" class="buy-big" type="submit">Make it</button>
-          </form>
-          <p id="newworld-message" class="note" hidden></p>
-          <p class="unlock-note"><span id="newworld-count"></span> · <button type="button" class="link" id="newworld-back">Back</button></p>
+          <div id="newworld-foot">
+            <form class="store-line" id="newworld-form" autocomplete="off">
+              <input id="newworld-name" type="text" maxlength="24" placeholder="Name your world" spellcheck="false" aria-label="Your world's name" />
+              <button id="newworld-make" class="buy-big" type="submit">Make it</button>
+            </form>
+            <p id="newworld-message" class="note" hidden></p>
+            <p class="unlock-note"><span id="newworld-count"></span> · <button type="button" class="link" id="newworld-back">Back</button></p>
+          </div>
         </div>
 
         <div id="view-newwar" hidden>

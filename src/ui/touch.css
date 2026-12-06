@@ -352,14 +352,6 @@ body.touch .kind { border-radius: 16px; }
 body.touch .kind .pic { aspect-ratio: auto; height: min(calc(78px * var(--u)), 20vh); }
 body.touch .kind b { padding: 5px 9px 6px; font-size: calc(15px * var(--u)); }
 body.touch .kind:active { transform: scale(0.97); }
-body.touch #view-newworld .kinds { margin: calc(6px * var(--u)) 0 0; }
-body.touch #view-newworld .kind .pic { height: min(calc(58px * var(--u)), 11vh); }
-body.touch #view-newworld .kind b { padding: 4px 9px 0; }
-body.touch #view-newworld .kind small { padding: 0 9px 5px; font-size: calc(11.5px * var(--u)); }
-body.touch #view-newworld .worlds-head { margin: calc(6px * var(--u)) 0 0; }
-body.touch #newworld-copies .kind .pic { height: min(calc(46px * var(--u)), 11vh); }
-body.touch #newworld-copies { max-height: max(calc(74px * var(--u)), calc(100vh - 330px * var(--u))); margin: calc(4px * var(--u)) -6px 0; padding: 4px 6px 6px; }
-body.touch #newworld-form { margin-top: calc(8px * var(--u)); }
 body.touch #newworld-name, body.touch #mine-name { height: calc(48px * var(--u)); font-size: 16px; }
 body.touch #mine-about { font-size: 16px; min-height: calc(56px * var(--u)); }
 body.touch .mine-head { margin-bottom: calc(10px * var(--u)); }
@@ -368,17 +360,29 @@ body.touch .mine-box { padding: calc(10px * var(--u)) calc(12px * var(--u)); mar
 body.touch .mine-field { margin-bottom: calc(8px * var(--u)); }
 body.touch #newworld-make { height: calc(48px * var(--u)) !important; padding: 0 calc(22px * var(--u)) !important; }
 body.touch #mine-rename { height: calc(48px * var(--u)); padding: 0 16px; font-size: calc(15px * var(--u)); }
-body.touch #view-newworld .unlock-note { margin: 6px 0 0 !important; }
 body.touch .mine-foot { margin-top: calc(10px * var(--u)); }
 
 /* The home page on phones and tablets: two or more worlds a row, big pictures, the play mark on each. */
 html.home body.touch #overlay { padding: 0 !important; }
-html.home body.touch .panel:has(#view-menu:not([hidden])) { padding: 0 !important; box-shadow: none; }
-html.home body.touch .panel:has(#view-menu:not([hidden])) > h1 { padding: calc(var(--sat) + 10px) 16px 0; font-size: calc(30px * var(--u)) !important; }
+html.home body.touch .panel:has(:is(#view-menu, #view-newworld):not([hidden])) { padding: 0 !important; box-shadow: none; }
+html.home body.touch .panel:has(:is(#view-menu, #view-newworld):not([hidden])) > h1 { padding: calc(var(--sat) + 10px) 16px 0; font-size: calc(30px * var(--u)) !important; }
 html.home body.touch #view-menu > :not(#menu-links) { width: calc(100% - 24px - var(--sal) - var(--sar)); }
 html.home body.touch #home-head h2 { margin: calc(4px * var(--u)) 0 calc(10px * var(--u)); font-size: calc(16px * var(--u)); }
 html.home body.touch #worlds { grid-template-columns: repeat(auto-fill, minmax(min(calc(170px * var(--u)), calc(50% - 6px)), 1fr)); gap: 12px; margin-bottom: 16px; }
 html.home body.touch .world .pic { height: auto; aspect-ratio: 16 / 9; }
+html.home body.touch #view-newworld > :not(#newworld-foot) { width: calc(100% - 24px - var(--sal) - var(--sar)); }
+html.home body.touch #view-newworld > h2 { margin: calc(var(--sat) + 8px) auto 0; }
+html.home body.touch #view-newworld .kinds { grid-template-columns: repeat(auto-fill, minmax(min(calc(170px * var(--u)), calc(50% - 6px)), 1fr)); gap: 12px; margin: calc(8px * var(--u)) 0 0; }
+html.home body.touch #view-newworld .kind .pic { height: auto; aspect-ratio: 16 / 9; }
+html.home body.touch #view-newworld .kind b { padding: 6px 9px 0; font-size: calc(15px * var(--u)); }
+html.home body.touch #view-newworld .kind small { padding: 0 9px 6px; font-size: calc(12px * var(--u)); }
+html.home body.touch #view-newworld .worlds-head { margin: calc(12px * var(--u)) 0 0; }
+html.home body.touch #newworld-copy { margin-bottom: 16px; }
+body.touch #newworld-foot { padding: 8px calc(12px + var(--sar)) calc(6px + var(--sab)) calc(12px + var(--sal)); }
+body.touch #newworld-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; }
+body.touch #newworld-foot .unlock-note { order: 1; margin: 0 !important; }
+body.touch #newworld-foot #newworld-form { order: 2; flex: 1; }
+body.touch #newworld-foot #newworld-message { order: 3; width: 100%; margin: 0; }
 html.home body.touch .world .go { right: 8px; bottom: 8px; width: 34px; height: 34px; }
 html.home body.touch .world .go::before { left: 13px; top: 10px; border-left-width: 12px; border-top-width: 7px; border-bottom-width: 7px; }
 html.home body.touch #menu-links { bottom: 0 !important; margin: auto 0 0 !important; padding: 8px calc(12px + var(--sar)) calc(8px + var(--sab)) calc(12px + var(--sal)) !important; border-radius: 0; }

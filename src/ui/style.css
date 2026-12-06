@@ -1041,7 +1041,6 @@ body:not(.touch) #chat-to { cursor: default; }
 .kind .pic { display: block; aspect-ratio: 16 / 9; background: #ccc center / cover no-repeat; }
 .kind b { padding: 8px 10px 9px; font-size: 16px; font-weight: 900; text-align: left; }
 .kind.on { box-shadow: 0 0 0 4px var(--teal), 0 4px 0 rgba(42, 157, 143, 0.4); }
-/* Make a world: the empty ones, then the private worlds to copy (their own box, which scrolls, so the name stays on screen). */
 #view-newworld .kind b { padding-bottom: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #view-newworld .kind small { padding: 0 10px 8px; font-size: 13px; font-weight: 700; text-align: left; opacity: 0.65; }
 #view-newworld .worlds-head { margin: 12px 0 0; }
@@ -1049,12 +1048,8 @@ body:not(.touch) #chat-to { cursor: default; }
 #view-newworld .worlds-head .ico { width: 28px; height: 28px; }
 #view-newworld .worlds-head .ico svg { width: 16px; height: 16px; }
 #view-newworld .kinds { margin: 10px 0 0; }
-#view-newworld .kind .pic { aspect-ratio: auto; height: min(105px, 14vh); }
-#newworld-copies { max-height: clamp(140px, calc(100vh - 550px), 320px); overflow-y: auto; overscroll-behavior: contain; margin: 6px -6px 0; padding: 4px 6px 8px; }
-#newworld-form { margin-top: 14px; }
 #newworld-form { justify-content: center; flex-wrap: nowrap; gap: 10px; }
 #newworld-form #newworld-make { flex: none; }
-#view-newworld .unlock-note { margin: 12px 0 0; }
 #view-mine .link.danger, #view-mine .link.danger:hover { color: var(--coral); }
 #newworld-name {
   flex: 1;
@@ -1114,7 +1109,7 @@ html.home #overlay {
   overflow-x: hidden;
   background: radial-gradient(130% 70% at 50% 0%, #fff3d6 0%, #fbe9c8 55%, #f3d7a6 100%);
 }
-html.home .panel:has(#view-menu:not([hidden])) {
+html.home .panel:has(:is(#view-menu, #view-newworld):not([hidden])) {
   display: flex;
   flex-direction: column;
   width: 100% !important;
@@ -1126,8 +1121,8 @@ html.home .panel:has(#view-menu:not([hidden])) {
   background: none;
   box-shadow: none;
 }
-html.home .panel:has(#view-menu:not([hidden])) > h1 { padding: max(34px, env(safe-area-inset-top)) 24px 0; font-size: 54px; }
-html.home .panel:has(#view-menu:not([hidden])) > h1 small { font-size: 26px; }
+html.home .panel:has(:is(#view-menu, #view-newworld):not([hidden])) > h1 { padding: max(34px, env(safe-area-inset-top)) 24px 0; font-size: 54px; }
+html.home .panel:has(:is(#view-menu, #view-newworld):not([hidden])) > h1 small { font-size: 26px; }
 html.home #view-menu { display: flex; flex: 1; flex-direction: column; }
 html.home #view-menu > :not(#menu-links) { width: min(1180px, calc(100% - 48px)); margin-left: auto; margin-right: auto; }
 html.home #home-head h2 { margin: 18px 0 18px; font-size: 22px; color: var(--ink); opacity: 0.8; }
@@ -1141,6 +1136,19 @@ html.home #menu-links {
   padding: 14px max(24px, calc((100% - 1180px) / 2)) max(14px, env(safe-area-inset-bottom));
   border-radius: 0;
 }
+/* Make a world: laid out as the home page is. The empty ones, then every private world to copy, down the page; the name and the button stay at the foot. */
+html.home #view-newworld:not([hidden]) { display: flex; flex: 1; flex-direction: column; }
+html.home #view-newworld > :not(#newworld-foot) { width: min(1180px, calc(100% - 48px)); margin-left: auto; margin-right: auto; }
+html.home #view-newworld > h2 { margin-top: 0; margin-bottom: 6px; }
+html.home #view-newworld .kinds { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 22px; margin: 14px 0 0; }
+html.home #view-newworld .worlds-head { margin: 22px 0 0; }
+html.home #view-newworld .kind b { padding: 10px 12px 0; font-size: 19px; }
+html.home #view-newworld .kind small { padding: 0 12px 10px; font-size: 14px; }
+html.home #newworld-copy { margin-bottom: 30px; }
+html.home #newworld-kinds:last-of-type { margin-bottom: 30px; }
+#newworld-foot { position: sticky; bottom: 0; z-index: 2; margin-top: auto; padding: 12px 24px max(12px, env(safe-area-inset-bottom)); background: var(--cream); box-shadow: 0 -1px 0 rgba(31, 42, 55, 0.1), 0 -12px 16px -12px rgba(31, 42, 55, 0.18); }
+#newworld-foot .unlock-note { margin: 8px 0 0; }
+#newworld-foot #newworld-message { margin: 8px 0 0; }
 /* Graphics are chosen in a world: they need it drawn. */
 html.home .setting:has(#graphics) { display: none; }
 /* Each world's picture carries a play mark: the card is one tap. */

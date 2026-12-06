@@ -53,9 +53,11 @@ export class NewWorldPanel {
       this.from = button.dataset.from!;
       this.paintKinds();
     });
-    copies.addEventListener("scroll", () => {
-      if (copies.scrollTop + copies.clientHeight > copies.scrollHeight - 80) void this.loadCopies();
-    });
+    // The page scrolls (as the home page does): near its end, the next worlds to copy.
+    const page = el("overlay");
+    page.addEventListener("scroll", () => {
+      if (!el("view-newworld").hidden && page.scrollTop + page.clientHeight > page.scrollHeight - 400) void this.loadCopies();
+    }, { passive: true });
     el("newworld-form").addEventListener("submit", (e) => {
       e.preventDefault();
       void this.make();
@@ -90,7 +92,7 @@ export class NewWorldPanel {
   private resetCopies(): void {
     this.copies = { offset: 0, more: true, loading: false, asked: this.copies.asked + 1 };
     el("newworld-copies").innerHTML = "";
-    el("newworld-copies").scrollTop = 0;
+    el("overlay").scrollTop = 0;
     el("newworld-copy").hidden = true;
     void this.loadCopies();
   }
@@ -121,9 +123,9 @@ export class NewWorldPanel {
     } finally {
       c.loading = false;
     }
-    // A page with nothing to copy in it (the public worlds, rooms): on to the next.
-    const box = el("newworld-copies");
-    if (c === this.copies && c.more && box.scrollHeight <= box.clientHeight + 80) void this.loadCopies();
+    // Not enough to fill the page yet (a page of the list with nothing to copy in it: the public worlds, rooms): on to the next.
+    const page = el("overlay");
+    if (c === this.copies && c.more && page.scrollHeight <= page.clientHeight + 400) void this.loadCopies();
   }
 
   private say(text: string): void {

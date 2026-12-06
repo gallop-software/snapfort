@@ -118,7 +118,7 @@ export function startHome(enter: (href: string) => void): void {
     }),
   );
 
-  // Who's playing: one of the key's players nobody is playing as; their name and colour are this device's.
+  // Play as: one of the key's players nobody is playing as; their name and colour are this device's.
   const picker = seatPicker(() => theStore().key);
   const playAs = (seat: { id: string; name: string; color: string }) => {
     // (Another player: the worlds marked yours are theirs.)

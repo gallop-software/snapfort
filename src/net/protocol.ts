@@ -114,7 +114,7 @@ export type ClientMessage =
       tab?: string;
       /** This browser, the same every visit (see moderation.ts). Never passed on: the server shows others a public id made from it. */
       device?: string;
-      /** The seat of the key this device played on last, or picked in "Who's playing?" (taken only if nobody is on it). */
+      /** The seat of the key this device played on last, or picked in "Play as" (taken only if nobody is on it). */
       seat?: string;
     }
   /**

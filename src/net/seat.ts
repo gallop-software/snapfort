@@ -3,7 +3,7 @@ import { site } from "./site";
 
 /**
  * Which of the key's players this device plays as: the seat it had last (or
- * picked in "Who's playing?"). Joining asks for it; the server gives it only
+ * picked in "Play as"). Joining asks for it; the server gives it only
  * when nobody else is on it, and says which seat this device got instead.
  */
 const SEAT_KEY = "snapfort.seat";
@@ -25,7 +25,7 @@ export function saveSeat(id: string | null): void {
   }
 }
 
-/** One of the key's players for "Who's playing?": `busy`, someone is playing as them right now. */
+/** One of the key's players for "Play as": `busy`, someone is playing as them right now. */
 export interface SeatChoice extends WireSeat {
   busy: boolean;
 }

@@ -1868,7 +1868,7 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     store.showEnter(true);
   };
   document.getElementById("visit-buy")!.addEventListener("click", () => offerUnlock());
-  // Who's playing: another of the key's players, one nobody is playing as (the world moves this page onto them).
+  // Play as: another of the key's players, one nobody is playing as (the world moves this page onto them).
   const seatPicker = theSeatPicker(() => store.key);
   seatPicker.onPick = (seat) => {
     if (store.key) net.sendKey(store.key, seat.id);

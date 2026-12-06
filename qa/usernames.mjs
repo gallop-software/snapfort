@@ -2,8 +2,8 @@
  * Usernames and the players on a key, end to end on the dev server: every
  * seat of a key has a username of its own (the first device to play on one
  * keeps its name if nobody has it); two devices on a 2-player key play as two
- * different players and a third visits (nobody is ever sent off); "Who's
- * playing?" greys out a player someone is playing as; renaming to a name
+ * different players and a third visits (nobody is ever sent off); "Play as"
+ * greys out a player someone is playing as; renaming to a name
  * someone has is refused, and a name given up is free at once; a device waiting
  * gets on when a player stops; switching to a free player in a world; and the
  * home page shows and renames the key's player. Worlds belong to players:
@@ -81,11 +81,11 @@ check("…the bar says why, with no way to push anyone off", await c.evaluate(()
 }));
 check("…and the other two still build", (await me(a)).builder === true && (await me(b)).builder === true);
 
-// ── Who's playing ──────────────────────────────────────────────────────
+// ── Play as ─────────────────────────────────────────────────────────────
 await openSettings(a);
 await until(() => a.isVisible("#seat-row"));
-const tiles = await a.evaluate(() => [...document.querySelectorAll("#seat-tiles button")].map((t) => ({ name: t.textContent, mine: t.getAttribute("aria-checked") === "true", off: t.disabled })));
-check("Who's playing shows both players: this one marked, the other greyed out (someone is playing as them)", tiles.length === 2 && tiles.some((t) => t.mine && !t.off && t.name.startsWith(ALPHA)) && tiles.some((t) => !t.mine && t.off), JSON.stringify(tiles));
+const tiles = await a.evaluate(() => [...document.querySelectorAll("#seat-select option")].map((t) => ({ name: t.textContent.replace(" · playing", ""), mine: t.selected, off: t.disabled })));
+check("Play as lists both players: this one chosen, the other greyed out (someone is playing as them)", tiles.length === 2 && tiles.some((t) => t.mine && !t.off && t.name.startsWith(ALPHA)) && tiles.some((t) => !t.mine && t.off), JSON.stringify(tiles));
 
 // ── Renaming ───────────────────────────────────────────────────────────
 await rename(a, bMe.name);
@@ -111,9 +111,9 @@ await c.context().close();
 await until(async () => (await seatsOf(key)).filter((s) => s.busy).length === 1, 15000);
 await a.evaluate(() => document.getElementById("settings").hidden = true);
 await a.evaluate(() => document.getElementById("settings").hidden = false);
-await until(() => a.evaluate(() => [...document.querySelectorAll("#seat-tiles button")].some((t) => !t.disabled && t.getAttribute("aria-checked") !== "true")));
-const freeName = await a.evaluate(() => [...document.querySelectorAll("#seat-tiles button")].find((t) => t.getAttribute("aria-checked") !== "true").textContent);
-await a.evaluate(() => [...document.querySelectorAll("#seat-tiles button")].find((t) => t.getAttribute("aria-checked") !== "true").click());
+await until(() => a.evaluate(() => [...document.querySelectorAll("#seat-select option")].some((t) => !t.disabled && !t.selected)));
+const freeName = await a.evaluate(() => [...document.querySelectorAll("#seat-select option")].find((t) => !t.disabled && !t.selected).textContent);
+await a.evaluate(() => { const sel = document.getElementById("seat-select"); sel.value = [...sel.options].find((t) => !t.disabled && !t.selected).value; sel.dispatchEvent(new Event("change")); });
 check("picking the free player switches to them, still building, with no reload", await until(async () => { const m = await me(a); return m.name === freeName && m.builder === true; }), freeName);
 check("…and the player left behind is free", await until(async () => (await seatsOf(key)).find((s) => s.name === NEW)?.busy === false));
 
@@ -121,7 +121,7 @@ check("…and the player left behind is free", await until(async () => (await se
 const h = await device("Home Device", "/");
 check("the home page shows the key's free player as this device's name", await until(async () => (await h.textContent("#me-name")) === NEW), await h.textContent("#me-name"));
 await h.click("#playing-as"); await wait(500);
-check("…its settings have Who's playing", await until(() => h.isVisible("#seat-row")));
+check("…its settings have Play as", await until(() => h.isVisible("#seat-row")));
 await h.fill("#player-name", freeName); await h.dispatchEvent("#player-name", "change");
 check("…renaming there to a name someone has is refused", await until(() => h.isVisible("#name-note")));
 const HOME = `Home ${run}`;

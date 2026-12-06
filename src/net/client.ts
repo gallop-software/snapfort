@@ -257,7 +257,7 @@ export class NetClient {
   /**
    * A key bought or typed in: remembered for joining, and sent now so building
    * opens at once (on a free seat). `seat`: play as that player of the key
-   * instead (picked in "Who's playing?"), if nobody is on it.
+   * instead (picked in "Play as"), if nobody is on it.
    */
   sendKey(key: string, seat?: string): void {
     this.key = key;

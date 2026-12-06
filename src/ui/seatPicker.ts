@@ -4,10 +4,11 @@ import { fetchSeats, loadSeat, type SeatChoice } from "../net/seat";
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /**
- * "Who's playing?" in the settings: a tile for each of the key's players (only
- * when it has more than one). The one this device plays as is marked; one
- * someone else is playing as right now is greyed out and cannot be picked, so
- * nobody is ever sent off. The list is asked for again each time the settings open.
+ * "Play as" in the settings: a dropdown of the key's players (only when it has
+ * more than one), so a key with dozens of them still fits. The one this device
+ * plays as is chosen; one someone else is playing as right now is greyed out
+ * ("playing") and cannot be picked, so nobody is ever sent off. The list is
+ * asked for again each time the settings open.
  */
 let shared: SeatPicker | null = null;
 
@@ -22,13 +23,12 @@ export class SeatPicker {
   private list: SeatChoice[] = [];
   private current: string | null = loadSeat();
   private readonly row = document.getElementById("seat-row")!;
-  private readonly tiles = document.getElementById("seat-tiles")!;
+  private readonly select = document.getElementById("seat-select") as HTMLSelectElement;
 
   constructor(private readonly key: () => string | null) {
-    this.tiles.addEventListener("click", (e) => {
-      const button = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-seat]");
-      const seat = this.list.find((s) => s.id === button?.dataset.seat);
-      if (!seat || button!.disabled || seat.id === this.current) return;
+    this.select.addEventListener("change", () => {
+      const seat = this.list.find((s) => s.id === this.select.value);
+      if (!seat || (seat.busy && seat.id !== this.current) || seat.id === this.current) return this.paint();
       this.current = seat.id;
       this.paint();
       this.onPick(seat);
@@ -61,11 +61,14 @@ export class SeatPicker {
 
   private paint(): void {
     this.row.hidden = this.list.length < 2;
-    this.tiles.innerHTML = this.list
+    this.select.innerHTML = this.list
       .map((s) => {
         const mine = s.id === this.current;
-        return `<button type="button" role="radio" data-seat="${s.id}" aria-checked="${mine}"${s.busy && !mine ? " disabled" : ""}><i style="background:${escape(s.color)}"></i>${escape(s.name)}</button>`;
+        const playing = s.busy && !mine;
+        return `<option value="${s.id}"${mine ? " selected" : ""}${playing ? " disabled" : ""}>${escape(s.name)}${playing ? " · playing" : ""}</option>`;
       })
       .join("");
+    // (No player of this device's yet: nothing is chosen until one is picked.)
+    if (!this.list.some((s) => s.id === this.current)) this.select.selectedIndex = -1;
   }
 }

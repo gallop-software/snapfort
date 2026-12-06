@@ -224,6 +224,13 @@ export class Atlas extends DurableObject<Env> {
     return out;
   }
 
+  /** The home pages on screen now, newest first: each one's player (a page too old to say has no name). For the admin panel. */
+  homePages(): { name: string; color: string }[] {
+    const sql = this.ctx.storage.sql;
+    sql.exec("DELETE FROM lobby WHERE at < ?", Date.now() - LOBBY_MS);
+    return sql.exec<{ name: string; color: string }>("SELECT name, color FROM lobby ORDER BY at DESC LIMIT 500").toArray().map((p) => ({ name: p.name, color: p.color }));
+  }
+
   /** A home page is gone (closed, or a world opened in it). */
   leftHome(tab: string): void {
     this.ctx.storage.sql.exec("DELETE FROM lobby WHERE tab = ?", tab);

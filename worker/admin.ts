@@ -48,15 +48,23 @@ export interface AdminWorld {
   players: AdminPlayer[];
 }
 
+/** Someone on the home page now, picking a world. */
+export interface AdminHomePlayer {
+  name: string;
+  color: string;
+}
+
 /** Everything the admin panel's first page shows, in one call. */
 export interface AdminOverview {
   /** When this was worked out (ms), the site's build, and whether it takes real money (false: Stripe's test mode). */
   at: number;
   build: string;
   live: boolean;
-  /** Paid keys and the seats on them (in this mode); and of everyone here now, how many are paid (on a seat), waiting for one, or free. */
-  totals: { keys: number; seats: number; players: number; paid: number; waiting: number; free: number };
+  /** Paid keys and the seats on them (in this mode); and of everyone in a world now, how many are paid (on a seat), waiting for one, or free; and how many are on the home page, picking a world. */
+  totals: { keys: number; seats: number; players: number; paid: number; waiting: number; free: number; home: number };
   worlds: AdminWorld[];
+  /** Everyone on the home page now (heard from in the last 30 s), newest first; name "" is a page too old to say. */
+  home: AdminHomePlayer[];
   /** The newest paid keys, newest first. */
   recent: KeyRecord[];
   /** Reports from players waiting to be looked at. */
@@ -120,7 +128,12 @@ export async function overview(env: Env): Promise<AdminOverview> {
   );
   const found = rosters.filter((r) => r !== null);
   const keys = [...new Set(found.flatMap((r) => r.players.flatMap((p) => p.key ?? p.spare ?? [])))];
-  const [owners, summary, openReports] = await Promise.all([book.owners(keys), book.summary(live, 25), moderation(env).openCount().catch(() => 0)]);
+  const [owners, summary, openReports, home] = await Promise.all([
+    book.owners(keys),
+    book.summary(live, 25),
+    moderation(env).openCount().catch(() => 0),
+    atlas(env).homePages().catch(() => [] as AdminHomePlayer[]),
+  ]);
   const worlds = found.map((r): AdminWorld => {
     const known = WORLDS.find((w) => w.room === r.room) ?? WORLDS.find((w) => w.id === r.env);
     return {
@@ -144,8 +157,9 @@ export async function overview(env: Env): Promise<AdminOverview> {
     at: Date.now(),
     build: BUILD_ID,
     live,
-    totals: { keys: summary.keys, seats: summary.seats, players: everyone.length, paid: count("paid"), waiting: count("waiting"), free: count("free") },
+    totals: { keys: summary.keys, seats: summary.seats, players: everyone.length, paid: count("paid"), waiting: count("waiting"), free: count("free"), home: home.length },
     worlds,
+    home,
     recent: summary.recent,
     openReports,
   };

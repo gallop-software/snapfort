@@ -2,6 +2,7 @@ import { CELL, LEVEL } from "../../../game/constants";
 import { gridBox, type Piece, type PieceSpec } from "../../../game/pieces";
 import type { PageGame, RowTile, WorldFeature } from "../../pageDoors";
 import {
+  COMPUTER,
   buildingBox,
   BUILDING_KINDS,
   BUILDINGS,
@@ -894,7 +895,8 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
         .map((g) => {
           const name = ARMY_COLOR_NAMES[g.slot] ?? "grey", own = g.slot === slot, theirs = keptForMe(g);
           const who = own ? "you" : g.held ? (theirs ? `back in ${heldFor(g)} s` : `opens ${heldFor(g)} s`) : g.pids[0] ? nameOf(g.pids[0]) : "open";
-          const sub = g.team !== undefined ? `Team ${g.team + 1} · ${who}` : who;
+          // (Only a room has teams to name: in the public war every colour here is on the one side.)
+          const sub = warMode && g.team !== undefined ? `Team ${g.team + 1} · ${who}` : who;
           return tile(`serve:${g.slot}`, `${g.slot + 1}`, name[0]!.toUpperCase() + name.slice(1), "", { icon: flag(g.color), sub, on: own, off: !own && !g.open && !theirs });
         }),
       tile("watch", bystanderKey(), "Bystander", "", { icon: flag(BYSTANDER_GREY), sub: watching() ? "you" : "only look", on: watching() }),
@@ -903,7 +905,9 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
     const back = (label = "Back") => tile("back", "⌫", label, label === "Cancel" || label === "Deselect" ? "cancel" : "back");
     // (In a room of teams, a colour is a team too.)
     const pickWhat = warMode === "two" || warMode === "four" ? "colour and team" : "colour";
-    const choosing = game.touch ? `Pick your ${pickWhat}!` : `Pick your ${pickWhat}! Press its number`;
+    // (The public war: everyone here is together, against the computer's pink.)
+    const together = !warMode && generals.some((g) => g.team !== undefined) ? " Everyone against Pink." : "";
+    const choosing = game.touch ? `Pick your ${pickWhat}!${together}` : `Pick your ${pickWhat}!${together} Press its number`;
     if (watching() && !(mode?.k === "menu" && mode.page === "army")) return { tiles: [tile("menu:army", "J", "Join an army", "army")], status: performance.now() - watchSince < 8000 ? "Bystander: look around and chat" : null };
     if (slot < 0 && why === "choose") return { tiles: armies(), status: choosing };
     if (watching()) return { tiles: [...armies(), back()], status: generals.some((g) => g.open) ? choosing : "All taken: wait here, one opens by itself" };
@@ -1141,6 +1145,9 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
         panel.note(msg.text, msg.kind);
         if (msg.x !== undefined && msg.z !== undefined) pings.push({ x: msg.x, z: msg.z, at: now, color: msg.kind === "attack" ? "#ff5a4a" : "#7ee2a0" });
         if (msg.kind === "attack") game.play("horn");
+        return;
+      case "won":
+        if (panel.won(msg.s, msg.by.map((s) => ARMY_COLORS[s] ?? "#888888"), ARMY_COLORS[COMPUTER]!)) game.play("horn");
         return;
       case "no":
         // (In place of what was just said: it was not done after all.)

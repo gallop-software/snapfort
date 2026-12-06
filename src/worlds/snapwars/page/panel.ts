@@ -1,4 +1,5 @@
 import { CELL } from "../../../game/constants";
+import { RESET_WAIT } from "../kit";
 import { SIGHT_GRID } from "../sim";
 import { HALF_CELLS } from "../world";
 
@@ -107,6 +108,37 @@ body.touch #mj-notes div { background: rgba(31, 42, 55, 0.94); }
 body.touch #mj-notes div.attack { background: rgb(196, 52, 44); }
 body.touch #mj-notes div.ready { background: rgb(34, 120, 84); }
 body.touch #mj-notes div { max-width: 44vw; font-size: calc(14px * var(--u)); padding: 6px 16px; text-align: center; }
+/* The public war, won: who beat pink, and a ring that empties until the new war. Nothing to tap, and nothing under it is held up. */
+#mj-won { position: absolute; left: 50%; top: 13%; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 20px 34px 18px; border-radius: 24px; background: linear-gradient(180deg, rgba(38, 46, 58, 0.94), rgba(20, 25, 32, 0.94)); box-shadow: 0 0 0 3px var(--pink, #ff7ab8), 0 16px 44px rgba(0, 0, 0, 0.5); text-align: center; white-space: nowrap; animation: mj-won-in 0.55s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+#mj-won[hidden] { display: none; }
+#mj-won.out { animation: mj-won-out 0.4s ease-in both; }
+#mj-won h2 { margin: 0; font-size: 32px; line-height: 1.1; font-weight: 900; }
+#mj-won h2 em { font-style: normal; color: var(--pink, #ff7ab8); }
+#mj-won .flags { display: flex; gap: 4px; justify-content: center; }
+#mj-won .flags svg { width: 30px; height: 30px; animation: mj-won-flag 1.6s ease-in-out infinite; }
+#mj-won .flags svg:nth-child(2n) { animation-delay: -0.8s; }
+#mj-won .ring { position: relative; width: 116px; height: 116px; }
+#mj-won .ring svg { display: block; width: 100%; height: 100%; rotate: -90deg; }
+#mj-won .ring circle { fill: none; stroke-width: 9; }
+#mj-won .ring .track { stroke: rgba(255, 248, 234, 0.16); }
+#mj-won .ring .left { stroke: #ffd166; stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
+#mj-won .ring b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 48px; font-weight: 900; font-variant-numeric: tabular-nums; }
+#mj-won.last .ring b { animation: mj-won-beat 1s ease-out infinite; color: #ffd166; }
+#mj-won small { font-size: 15px; font-weight: 700; opacity: 0.85; }
+#mj-won .side { display: grid; gap: 10px; justify-items: center; }
+#mj.big #mj-won { display: none; }
+@keyframes mj-won-in { from { opacity: 0; scale: 0.6; } to { opacity: 1; scale: 1; } }
+@keyframes mj-won-out { to { opacity: 0; scale: 0.9; } }
+@keyframes mj-won-beat { 0% { scale: 1.25; } 100% { scale: 1; } }
+@keyframes mj-won-flag { 0%, 100% { translate: 0 0; } 50% { translate: 0 -4px; } }
+/* (Phones, held sideways: the ring beside the words, in the middle, small enough to play round.) */
+body.touch #mj-won { top: 56%; translate: -50% -50%; flex-direction: row; gap: calc(16px * var(--u)); padding: calc(12px * var(--u)) calc(22px * var(--u)); border-radius: calc(20px * var(--u)); }
+body.touch #mj-won h2 { font-size: calc(22px * var(--u)); }
+body.touch #mj-won .flags svg { width: calc(22px * var(--u)); height: calc(22px * var(--u)); }
+body.touch #mj-won .ring { width: calc(78px * var(--u)); height: calc(78px * var(--u)); }
+body.touch #mj-won .ring b { font-size: calc(32px * var(--u)); }
+body.touch #mj-won small { font-size: calc(12px * var(--u)); }
+@media (prefers-reduced-motion: reduce) { #mj-won, #mj-won.out, #mj-won .flags svg, #mj-won.last .ring b { animation: none; } #mj-won .ring .left { transition: none; } }
 #mj-touch { display: none; }
 body.touch #mj-touch { display: block; }
 body.touch.scoped #mj-touch, #mj-touch button[hidden] { display: none; }
@@ -126,6 +158,8 @@ export interface MapDot {
 }
 
 const HALF = HALF_CELLS * CELL;
+/** The radius of the ring that counts down to a new war (in its own 120 square). */
+const WON_R = 52;
 
 /** Pictures in place of the bank's words (see setBank). */
 const gem = (color: string) => `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1 17 8 10 19 3 8Z" fill="${color}"/></svg>`;
@@ -161,6 +195,7 @@ export class Panel {
     this.root.innerHTML =
       `<div id="mj-bank" class="mj-bank" hidden></div><div id="mj-status" hidden></div><div id="mj-notes"></div><canvas id="mj-map" width="344" height="344"></canvas>` +
       `<div id="mj-armed" hidden></div><div id="mj-said"></div><div id="mj-maphint"><b>Right click</b> sends your army · <b>Tab</b> closes</div>` +
+      `<div id="mj-won" hidden><div class="side"><h2><em>Pink</em> is beaten!</h2><div class="flags"></div><small>New war in</small></div><div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="track" cx="60" cy="60" r="${WON_R}"/><circle class="left" cx="60" cy="60" r="${WON_R}"/></svg><b></b></div></div>` +
       `<div id="mj-touch"><button type="button" class="touch-button" data-id="t-army"></button></div>`;
     (document.getElementById("hud") ?? document.body).appendChild(this.root);
     this.bank = this.root.querySelector("#mj-bank")!;
@@ -252,6 +287,44 @@ export class Panel {
     delete this.saidEl.dataset.on;
     el.textContent = text;
     el.classList.toggle("attack", attack);
+  }
+
+  private wonTimer = 0;
+  private wonFlags = "";
+
+  /**
+   * The public war is won: `s` seconds until the new one (said every second), by these colours, over the computer's.
+   * 0: it has begun, and the card goes. Returns true when the card has just come up.
+   */
+  won(s: number, colors: readonly string[], pink: string): boolean {
+    const el = this.root.querySelector<HTMLElement>("#mj-won")!;
+    clearTimeout(this.wonTimer);
+    if (s <= 0) {
+      if (!el.hidden) {
+        el.classList.add("out");
+        this.wonTimer = window.setTimeout(() => (el.hidden = true), 400);
+      }
+      return false;
+    }
+    const fresh = !!el.hidden || el.classList.contains("out");
+    el.hidden = false;
+    el.classList.remove("out");
+    el.classList.toggle("last", s <= 5);
+    el.style.setProperty("--pink", pink);
+    const flags = colors.join();
+    if (flags !== this.wonFlags) {
+      this.wonFlags = flags;
+      el.querySelector(".flags")!.innerHTML = colors.map((c) => `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M11 36V5" fill="none" stroke="#fff8ea" stroke-width="3.4" stroke-linecap="round"/><path d="M11 7h21l-5 7 5 7H11Z" fill="${/^#[0-9a-f]{6}$/i.test(c) ? c : "#888888"}" stroke="#fff8ea" stroke-width="2" stroke-linejoin="round"/></svg>`).join("");
+    }
+    el.querySelector("b")!.textContent = `${s}`;
+    const ring = el.querySelector<SVGCircleElement>(".left")!;
+    const round = 2 * Math.PI * WON_R;
+    ring.style.strokeDasharray = `${round}`;
+    // (Drawn a second ahead: it is there as the number changes.)
+    ring.style.strokeDashoffset = `${round * (1 - Math.max(0, s - 1) / RESET_WAIT)}`;
+    // (Nothing more said, the connection gone or the war stopped: it does not stand there for ever.)
+    this.wonTimer = window.setTimeout(() => (el.hidden = true), 4000);
+    return fresh;
   }
 
   /** A note from the war: it shows for a few seconds. */

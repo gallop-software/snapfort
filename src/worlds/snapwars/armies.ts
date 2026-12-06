@@ -2,7 +2,7 @@ import { CELL, LEVEL } from "../../game/constants";
 import type { Piece } from "../../game/pieces";
 import type { Room } from "../serverDoors";
 import { Computer } from "./ai";
-import { BUILDING_KINDS, BUILDINGS, COMPUTER, LEAVE_GRACE, MAX_UNITS, ROUTED_WAIT, UNIT_KINDS, UNITS, UPGRADES, type BuildingKind, type UnitKind } from "./kit";
+import { BUILDING_KINDS, BUILDINGS, COMPUTER, LEAVE_GRACE, MAX_UNITS, RESET_WAIT, ROUTED_WAIT, UNIT_KINDS, UNITS, UPGRADES, type BuildingKind, type UnitKind } from "./kit";
 import { mid, STARTS } from "./map";
 import { ARMY_COLOR_NAMES, ARMY_COLORS, DT, NEUTRAL, emptyHappened, generalSight, Sim, T_BUILDING, T_PIECE, T_UNIT, type Building, type General, type Order, type TargetKind, type Unit } from "./sim";
 import { F_DEPLOYED, F_DIGGING, F_DOWN, F_FIRING, F_HIT, F_LOADED, F_MOVING, F_STUNNED, LOOKS, type ToPage, type ToServer, type WireBuilding } from "./wire";
@@ -22,7 +22,10 @@ import { HALF_CELLS } from "./world";
  * connection comes straight back to it), then everything of it disappears,
  * what was built for it too: someone who comes back later begins again, as
  * anyone new does. The computer's army is here while anyone's army is: begun
- * with the first (as anyone's is begun) and gone with the last. With nobody
+ * with the first (as anyone's is begun) and gone with the last. In the public
+ * war the people are one side and the computer the other; when its last Core
+ * falls the war is won, and begins afresh for everyone a minute later (see
+ * `victory`). With nobody
  * here at all the war is paused, the computer with it. Someone without the
  * Full Game is told so and sent nothing of the war: nobody watches.
  */
@@ -100,6 +103,8 @@ export function openWar(room: Room): War {
   sim.match = room.match?.() ?? null;
   // (A test room, where the checks run, is quiet: no computer until a check asks for one.)
   sim.computerOn = !sim.match && room.test?.() !== true;
+  // The public war: every colour a person plays against the computer's pink, together. (Not in a room a player made; nor in a test room, until a check asks.)
+  sim.versus = sim.computerOn;
   // The war is taken up where it was left, however long ago: it has no end.
   const saved = room.load("war") as { at?: number; sim?: unknown } | undefined;
   if (saved && typeof saved.at === "number" && sim.restore(saved.sim)) {
@@ -329,8 +334,8 @@ function tellGens(room: Room): void {
 /** The eight colours, and who serves each now (a colour with no army is nobody's: taking it up begins one). */
 const gensFor = (w: War): ToPage => {
   const match = w.sim.match;
-  // (In a room of teams, each colour says its team.)
-  const team = (slot: number) => (match && match !== "ffa" ? { team: w.sim.teamOf(slot) } : {});
+  // (In a room of teams, each colour says its team; in the public war, its side: the people's, or the computer's.)
+  const team = (slot: number) => (w.sim.versus || (match && match !== "ffa") ? { team: w.sim.teamOf(slot) } : {});
   // (Pink is the computer's even before its army is begun, but in a room a player made, where it is anyone's. A person's army there from before is shown as theirs.)
   const computers = !match;
   return {
@@ -425,17 +430,7 @@ function run(room: Room): void {
       console.error("The war stopped on a fault:", error);
       w.running = false;
       try {
-        const served = new Map([...w.viewers.values()].map((v) => [v.pid, v.slot]));
-        for (const g of w.sim.generals) if (g) w.sim.wipe(g.slot);
-        w.gone.clear();
-        // Everyone serves the army they did, begun afresh.
-        for (const v of w.viewers.values()) {
-          const slot = served.get(v.pid) ?? -1;
-          v.slot = slot >= 0 && w.sim.serve(v.pid, slot, room.tabOf?.(v.pid) ?? null) ? slot : -1;
-          v.told = "";
-          enlist(room, v);
-        }
-        save(room);
+        afresh(room);
         room.broadcast({ m: "note", kind: "attack", text: "The war was stopped by a fault on the server, and has begun afresh. Sorry!" } satisfies ToPage);
         room.later(STEP_MS, () => run(room));
       } catch {
@@ -446,6 +441,44 @@ function run(room: Room): void {
     room.later(STEP_MS / 2, loop);
   };
   room.later(STEP_MS, loop);
+}
+
+/** The war begins afresh: every army of it gone, and everyone serving the army they did, new (a Core and its Haulers). */
+function afresh(room: Room): void {
+  const w = war(room);
+  const served = new Map([...w.viewers.values()].map((v) => [v.pid, v.slot]));
+  for (const g of w.sim.generals) if (g) w.sim.wipe(g.slot);
+  w.gone.clear();
+  w.sim.wonAt = 0;
+  for (const v of w.viewers.values()) {
+    const slot = served.get(v.pid) ?? -1;
+    v.slot = slot >= 0 && w.sim.serve(v.pid, slot, room.tabOf?.(v.pid) ?? null) ? slot : -1;
+    v.told = "";
+    enlist(room, v);
+  }
+  w.gens = "";
+  save(room);
+}
+
+/**
+ * The public war, won (user, 2026-12-06: "when pink is routed and defeated, the game is over. pink doesnt rebuild.
+ * The game should reset in 60 seconds"): the computer's army is gone at once, everything of it, everyone is told how
+ * long is left (every second: whoever arrives meanwhile sees it too), and then the war begins afresh.
+ */
+function victory(room: Room): void {
+  const w = war(room);
+  const sim = w.sim;
+  if (sim.wonAt === 0) return;
+  if (sim.generals[COMPUTER]?.ai) {
+    sim.wipe(COMPUTER);
+    w.gens = "";
+    w.dirty = true;
+  }
+  const left = Math.ceil(RESET_WAIT - (sim.t - sim.wonAt));
+  const by = sim.generals.flatMap((g) => (g && !g.ai ? [g.slot] : []));
+  if (left > 0 && by.length > 0) return void room.broadcast({ m: "won", s: left, by } satisfies ToPage);
+  afresh(room);
+  room.broadcast({ m: "won", s: 0, by } satisfies ToPage);
 }
 
 function save(room: Room): void {
@@ -477,6 +510,7 @@ function step(room: Room): void {
 function everySecond(room: Room): void {
   const w = war(room);
   const sim = w.sim;
+  victory(room);
   sweep(room);
   for (const v of w.viewers.values()) {
     // Their army is not theirs any more (it was begun afresh): they choose again.
@@ -769,6 +803,17 @@ function devMessage(room: Room, pid: string, g: General | null, msg: Record<stri
     sim.keepComputer();
     w.gens = "";
   }
+  // The public war's sides, on or off (a test room is each against all): everyone sees afresh what their side sees.
+  if (msg.do === "versus") {
+    sim.versus = msg.on !== false;
+    if (!sim.versus) sim.wonAt = 0;
+    for (const each of sim.generals) if (each) each.team = sim.teamOf(each.slot);
+    for (const v of w.viewers.values()) {
+      v.told = "";
+      enlist(room, v);
+    }
+    w.gens = "";
+  }
   if (msg.do === "perf") {
     // How the server is doing, and afresh from here.
     const p = w.perf;
@@ -807,6 +852,8 @@ function devMessage(room: Room, pid: string, g: General | null, msg: Record<stri
     const n = isInt(msg.n) ? Math.min(400, msg.n) : 1;
     const side = Math.ceil(Math.sqrt(n));
     for (let i = 0; i < n && sim.units.length < MAX_UNITS; i++) sim.addUnit(msg.kind as UnitKind, slot, at[0] + ((i % side) - side / 2) * 3, at[2] + (Math.floor(i / side) - side / 2) * 3);
+  } else if (msg.do === "rout") {
+    sim.rout(slot);
   } else if (msg.do === "kill") {
     for (const u of [...sim.units]) if (u.owner === slot) sim.kill(u, false);
   } else if (msg.do === "stress") {

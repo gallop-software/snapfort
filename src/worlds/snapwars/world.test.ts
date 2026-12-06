@@ -4,10 +4,11 @@ import type { Fall } from "../../game/fall";
 import type { Piece } from "../../game/pieces";
 import type { Vec } from "../../game/trebuchet";
 import type { Room } from "../serverDoors";
-import { COMPUTER, LEAVE_GRACE, MAX_GENERALS, PIECE_COST, START_LITHIUM, UNIT_KINDS } from "./kit";
+import { teamOfSlot } from "../../net/places";
+import { COMPUTER, LEAVE_GRACE, MAX_GENERALS, PIECE_COST, RESET_WAIT, START_LITHIUM, UNIT_KINDS } from "./kit";
 import { STARTS } from "./map";
 import { server } from "./server";
-import type { Sim } from "./sim";
+import { T_BUILDING, T_UNIT, type Building, type Sim } from "./sim";
 import { UNIT_FIELDS, type ToPage } from "./wire";
 import { HALF_CELLS, world } from "./world";
 
@@ -332,7 +333,8 @@ describe("who is a general", () => {
   });
 
   it("a general changes sides at any moment: they command the other army from then, and are sent what it sees and nothing of the one they left", () => {
-    const r = fakeRoom();
+    // (Each against all, as a test room is: in the public war the army they left is on their own side still.)
+    const r = fakeRoom({ test: true });
     const a = r.join("a", 0)!;
     r.run(3);
     expect([...r.knows("a").values()].filter((o) => o === 0).length).toBe(4);
@@ -721,7 +723,10 @@ describe("leaving and sleeping", () => {
     const sim = second.sim();
     expect(sim.generals.every((x) => x === null || x.here.length === 0)).toBe(true);
     expect(sim.generals.slice(5).every((x) => x === null)).toBe(true);
-    expect(sim.hostile(g.slot, 1)).toBe(true);
+    // (Its sides are the public war's now: the people together, against the computer's pink.)
+    expect(sim.generals[g.slot]!.team).toBe(0);
+    expect(sim.hostile(g.slot, 1)).toBe(false);
+    expect(sim.hostile(g.slot, COMPUTER)).toBe(true);
     expect(sim.generals[g.slot]!.color).not.toBe("#123456");
     expect(sim.generals[1]!.name).toMatch(/army$/);
     expect([...sim.buildings.values()].every((b) => b.doneAt === 0)).toBe(true);
@@ -799,5 +804,180 @@ describe("the kit on the wire", () => {
   it("fits: sixteen kinds of unit and nine owners at most in one number", () => {
     expect(UNIT_KINDS.length).toBeLessThanOrEqual(16);
     expect(MAX_GENERALS + 1).toBeLessThanOrEqual(16);
+  });
+});
+
+describe("the public war: everyone against pink", () => {
+  const coreOf = (sim: Sim, slot: number) => [...sim.buildings.values()].find((b) => b.owner === slot && b.kind === "core" && !b.dead)!;
+  /** Shot down (not gone with its army). */
+  const fell = (sim: Sim, b: Building) => (sim as unknown as { raze(b: Building, left: boolean): void }).raze(b, false);
+  const won = (r: ReturnType<typeof fakeRoom>, id: string) => r.to(id).filter((m) => m.m === "won") as Extract<ToPage, { m: "won" }>[];
+
+  it("every colour a person plays is on one side and the computer's pink on the other: said to each page, with no room's mode", () => {
+    const r = fakeRoom();
+    r.join("a", 0);
+    r.join("b", 1);
+    const sim = r.sim();
+    expect(sim.versus).toBe(true);
+    const gens = r.to("b").filter((m) => m.m === "gens").pop() as Extract<ToPage, { m: "gens" }>;
+    expect(gens.g.map((g) => g.team)).toEqual([0, 0, 0, 0, 0, 0, 0, 1]);
+    expect(gens.mode).toBeUndefined();
+    expect(gens.g[COMPUTER]!.ai).toBe(true);
+    for (let x = 0; x < COMPUTER; x++) for (let y = 0; y < COMPUTER; y++) expect(sim.hostile(x, y)).toBe(false);
+    for (let x = 0; x < COMPUTER; x++) expect(sim.hostile(x, COMPUTER)).toBe(true);
+    // They see what each other sees, and nothing of pink's far away.
+    r.run(3);
+    expect([...r.knows("a").values()].filter((o) => o === 1).length).toBe(4);
+    expect([...r.knows("b").values()].filter((o) => o === 0).length).toBe(4);
+    expect([...r.knows("a").values()].some((o) => o === COMPUTER)).toBe(false);
+    // Pink is still nobody's to serve.
+    r.join("c");
+    r.say("c", { m: "serve", slot: COMPUTER });
+    expect(sim.generalOf("c")).toBeNull();
+  });
+
+  it("nobody hurts their own side, nor is told to, whatever a page sends; pink is hurt, and hurts", () => {
+    const r = fakeRoom();
+    r.join("a", 0);
+    r.join("b", 1);
+    const sim = r.sim();
+    for (const g of sim.generals) if (g) g.shield = null;
+    // Troopers of red's beside blue's Core: nothing happens, and an order to attack it (or a unit of blue's) is refused.
+    const blue = coreOf(sim, 1), [bx, , bz] = sim.centreOf(blue);
+    const mine = [0, 1, 2].map((i) => sim.addUnit("trooper", 0, bx + 9 + i * 2, bz).id);
+    const theirs = sim.units.find((u) => u.owner === 1)!;
+    expect(sim.command(0, mine, { k: "attack", tk: T_BUILDING, id: blue.id })).toBe("They are on your side");
+    expect(sim.command(0, mine, { k: "attack", tk: T_UNIT, id: theirs.id })).toBe("They are on your side");
+    const hp = blue.hp;
+    r.run(6);
+    expect(blue.hp).toBe(hp);
+    expect(sim.units.filter((u) => u.owner === 1 && !u.dead)).toHaveLength(4);
+    // The same troopers beside pink's: told to attack it, they do.
+    const pink = coreOf(sim, COMPUTER), [px, , pz] = sim.centreOf(pink);
+    const more = [0, 1, 2].map((i) => sim.addUnit("trooper", 0, px + 9 + i * 2, pz).id);
+    expect(sim.command(0, more, { k: "attack", tk: T_BUILDING, id: pink.id })).toBe("");
+    const was = pink.hp;
+    r.run(6);
+    expect(pink.hp).toBeLessThan(was);
+  });
+
+  it("a war saved when each was against all: nobody goes on attacking what is on their own side now", () => {
+    const first = fakeRoom({ test: true });
+    first.join("a", 0);
+    first.join("b", 1);
+    const sim = first.sim();
+    const blue = coreOf(sim, 1), [bx, , bz] = sim.centreOf(blue);
+    const u = sim.addUnit("trooper", 0, bx + 60, bz);
+    expect(sim.command(0, [u.id], { k: "attack", tk: T_BUILDING, id: blue.id })).toBe("");
+    expect(sim.command(0, [u.id], { k: "attack", tk: T_UNIT, id: sim.units.find((x) => x.owner === 1)!.id }, true)).toBe("");
+    first.run(12);
+    const second = fakeRoom({ saved: first.saved });
+    const again = second.sim().units.find((x) => x.id === u.id)!;
+    expect(again.order.k).toBe("stop");
+    expect(again.queue).toEqual([]);
+  });
+
+  it("pink's last Core falls: the war is over. Pink is gone at once and builds nothing more, everyone is told how long is left, and then the war begins afresh for all", () => {
+    const r = fakeRoom();
+    r.join("a", 0);
+    r.join("b", 1);
+    const sim = r.sim();
+    r.run(5);
+    sim.addUnit("tank", 0, 0, 0);
+    expect(sim.wonAt).toBe(0);
+    expect(won(r, "a")).toHaveLength(0);
+    fell(sim, coreOf(sim, COMPUTER));
+    expect(sim.wonAt).toBeGreaterThan(0);
+    r.run(2);
+    // Gone, everything of it, and no free Core for it: nobody is pink.
+    expect(sim.generals[COMPUTER]).toBeNull();
+    expect(sim.units.some((u) => u.owner === COMPUTER)).toBe(false);
+    expect([...sim.buildings.values()].some((b) => b.owner === COMPUTER)).toBe(false);
+    const first = won(r, "b")[0]!;
+    expect(first.s).toBeGreaterThanOrEqual(RESET_WAIT - 2);
+    expect(first.s).toBeLessThanOrEqual(RESET_WAIT);
+    expect(first.by).toEqual([0, 1]);
+    // Someone arriving meanwhile is told too; and it counts down.
+    r.join("c", 2);
+    r.run(RESET_WAIT / 2);
+    expect(sim.generals[COMPUTER]).toBeNull();
+    const mid = won(r, "c").pop()!;
+    expect(mid.s).toBeLessThan(RESET_WAIT / 2 + 2);
+    expect(mid.s).toBeGreaterThan(0);
+    expect(mid.by).toEqual([0, 1, 2]);
+    expect(sim.units.some((u) => u.kind === "tank")).toBe(true);
+    // Time is up: a new war, every army as it begins (what was built in the last one gone), each still its general's; pink too.
+    r.run(RESET_WAIT / 2 + 2);
+    expect(sim.wonAt).toBe(0);
+    expect(won(r, "a").pop()!.s).toBe(0);
+    expect(sim.units.some((u) => u.kind === "tank")).toBe(false);
+    expect(sim.generalOf("a")!.slot).toBe(0);
+    expect(sim.generalOf("b")!.slot).toBe(1);
+    expect(sim.generalOf("c")!.slot).toBe(2);
+    for (const slot of [0, 1, 2, COMPUTER]) {
+      expect(sim.units.filter((u) => u.owner === slot).map((u) => u.kind)).toEqual(["hauler", "hauler", "hauler", "hauler"]);
+      expect([...sim.buildings.values()].filter((b) => b.owner === slot).map((b) => b.kind)).toEqual(["core"]);
+    }
+    expect(sim.generals[COMPUTER]!.ai).toBe(true);
+    // …and nothing more is said of the old one.
+    const said = won(r, "a").length;
+    r.run(3);
+    expect(won(r, "a")).toHaveLength(said);
+  }, 60_000);
+
+  it("a room restarted while it counts down goes on counting, with no pink, and begins afresh when it is time", () => {
+    const first = fakeRoom();
+    first.join("a", 0);
+    first.run(3);
+    fell(first.sim(), coreOf(first.sim(), COMPUTER));
+    first.run(12);
+    const second = fakeRoom({ saved: first.saved });
+    expect(second.sim().wonAt).toBeGreaterThan(0);
+    second.join("a", 0);
+    second.run(5);
+    expect(second.sim().generals[COMPUTER]).toBeNull();
+    expect(won(second, "a").pop()!.s).toBeLessThan(RESET_WAIT - 10);
+    second.run(RESET_WAIT);
+    expect(second.sim().wonAt).toBe(0);
+    expect(second.sim().generals[COMPUTER]!.ai).toBe(true);
+    expect(second.sim().generalOf("a")!.slot).toBe(0);
+  }, 60_000);
+
+  it("everyone leaves a war that was won: the next to come begins a new one at once, pink with it", () => {
+    const r = fakeRoom();
+    r.join("a", 0);
+    r.run(3);
+    fell(r.sim(), coreOf(r.sim(), COMPUTER));
+    r.run(3);
+    r.leave("a");
+    r.run(LEAVE_GRACE + 40);
+    r.join("d", 3);
+    r.run(2);
+    expect(r.sim().wonAt).toBe(0);
+    expect(r.sim().generals.filter((x) => x).map((x) => x!.slot)).toEqual([3, COMPUTER]);
+  }, 60_000);
+
+  it("only the public war: where each is against all, a routed computer drops a free Core as ever, and a room a player made keeps its own teams", () => {
+    const r = fakeRoom({ test: true });
+    r.join("a", 0);
+    r.say("a", { m: "dev", do: "computer", on: true });
+    const sim = r.sim();
+    expect(sim.versus).toBe(false);
+    expect(sim.hostile(0, 1)).toBe(true);
+    r.run(2);
+    fell(sim, coreOf(sim, COMPUTER));
+    expect(sim.wonAt).toBe(0);
+    expect(sim.generals[COMPUTER]!.routedAt).toBeGreaterThan(0);
+    r.run(30);
+    expect(sim.generals[COMPUTER]).not.toBeNull();
+    expect(won(r, "a")).toHaveLength(0);
+    // A check may ask for the public war's sides.
+    r.say("a", { m: "dev", do: "versus", on: true });
+    expect(sim.generals[0]!.team).toBe(0);
+    expect(sim.generals[COMPUTER]!.team).toBe(1);
+    expect((r.to("a").filter((m) => m.m === "gens").pop() as Extract<ToPage, { m: "gens" }>).g.map((g) => g.team)).toEqual([0, 0, 0, 0, 0, 0, 0, 1]);
+    // (A room's own sides come first, whatever else is set.)
+    sim.match = "two";
+    for (let slot = 0; slot < MAX_GENERALS; slot++) expect(sim.teamOf(slot)).toBe(teamOfSlot("two", slot));
   });
 });

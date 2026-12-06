@@ -383,18 +383,49 @@ export class Sim {
   // ── Sides ──────────────────────────────────────────────────────────────
 
   /**
-   * How the colours side: null in the one public war (each against all, and
-   * the computer plays pink); in a SnapWars room a player made, each against
+   * How the colours side: null in the one public war (the computer plays pink,
+   * and everyone else is against it together: see `versus`); in a SnapWars room a player made, each against
    * all, four teams of two, or two of four (see teamOfSlot), with no computer.
    * Set by the room before anything is restored or begun.
    */
   match: WarMode | null = null;
 
+  /**
+   * The public war (user, 2026-12-06: "all colors vs Pink"): every colour a person plays is on one side, and the
+   * computer's pink on the other. Set by the room, and never in a room a player made (`match` decides there). Off in
+   * a bare Sim: each against all.
+   */
+  versus = false;
+
+  /** When the people beat the computer (its last Core fell), game seconds: the war is over, and begins afresh RESET_WAIT later (the room does it). 0: not over. */
+  wonAt = 0;
+
+  /** The side a colour is on. */
+  private sideOf(slot: number): number {
+    if (this.match) return teamOfSlot(this.match, slot);
+    if (this.versus) return slot === COMPUTER ? 1 : 0;
+    return slot;
+  }
+
   /** The side an owner is on: its team (in a war of each against all, its own slot); the sentries' is -1. */
   teamOf(owner: number): number {
     if (owner === NEUTRAL) return -1;
     // (Anything else that is not an army, a wall nobody owns: a side of its own, never a team's.)
-    return owner >= 0 && owner < MAX_GENERALS ? teamOfSlot(this.match, owner) : 100 + owner;
+    return owner >= 0 && owner < MAX_GENERALS ? this.sideOf(owner) : 100 + owner;
+  }
+
+  /** The same, while a saved war is being read (its units are not all in place yet). */
+  private ownerOfTargetIn(s: { units: Unit[] }, tk: TargetKind, id: number | string): number {
+    if (tk === T_UNIT) return s.units.find((u) => u.id === id)?.owner ?? NO_OWNER;
+    return this.ownerOfTarget(tk, id);
+  }
+
+  /** Whose the thing an order is against is, or NO_OWNER (gone, or nobody's). */
+  private ownerOfTarget(tk: TargetKind, id: number | string): number {
+    if (tk === T_UNIT) return this.unitById.get(id as number)?.owner ?? NO_OWNER;
+    if (tk === T_BUILDING) return this.buildings.get(id as number)?.owner ?? NO_OWNER;
+    if (tk === T_PIECE) return this.ownerOfPiece(id as string);
+    return NO_OWNER;
   }
 
   /** Whether one side's things fire on another's: every team is against every other, and against the sentries. Teammates never hurt each other. */
@@ -474,9 +505,12 @@ export class Sim {
    */
   keepComputer(): void {
     const people = this.generals.some((g) => g && !g.ai);
+    // (A war that was won, and that everyone has left since: the next to come begins a new one.)
+    if (!people) this.wonAt = 0;
     const c = this.generals[COMPUTER];
     if (c?.ai && (!people || !this.computerOn)) this.wipe(COMPUTER);
-    else if (!c && people && this.computerOn) this.seat(COMPUTER);
+    // (Beaten, it stays gone until the war begins afresh.)
+    else if (!c && people && this.computerOn && this.wonAt === 0) this.seat(COMPUTER);
   }
 
   /** The army a browser tab last served (while this war has been running), or -1. */
@@ -488,7 +522,7 @@ export class Sim {
   seat(slot: number): General {
     const ai = slot === COMPUTER && !this.match;
     const g: General = {
-      slot, here: [], pids: [], name: armyName(slot, ai), color: ARMY_COLORS[slot % ARMY_COLORS.length]!, team: teamOfSlot(this.match, slot), lithium: START_LITHIUM, plasma: 0, pending: 0,
+      slot, here: [], pids: [], name: armyName(slot, ai), color: ARMY_COLORS[slot % ARMY_COLORS.length]!, team: this.sideOf(slot), lithium: START_LITHIUM, plasma: 0, pending: 0,
       upgrades: { weapons: 0, armour: 0 }, start: slot % STARTS.length, routedAt: 0, alertAt: -100, ai, bornAt: this.t, shield: null,
     };
     // (In place before its spot is chosen: where it may build is asked as its own.)
@@ -1054,9 +1088,19 @@ export class Sim {
     const g = this.generals[b.owner];
     // (Taken down by its own general too: a place is never left with no Core and no way to another.)
     if (g && b.kind === "core" && !this.hasAnyCore(b.owner)) {
+      // The computer's last Core, in the public war: it is beaten, and the war is over (it never builds another).
+      if (g.ai && this.versus) {
+        if (this.wonAt === 0 && !left) this.wonAt = Math.max(this.t, DT);
+        return;
+      }
       g.routedAt = this.t;
       this.note(g.slot, `Your last Core is gone: you may drop a new one, free, in ${ROUTED_WAIT} seconds`, "attack");
     }
+  }
+
+  /** For checks: every Core of an army shot down at once (it is routed; in the public war, the computer is beaten). */
+  rout(slot: number): void {
+    for (const b of [...this.buildings.values()]) if (b.owner === slot && b.kind === "core" && !b.dead) this.raze(b, false);
   }
 
   private hasAnyCore(slot: number): boolean {
@@ -1270,6 +1314,11 @@ export class Sim {
       return u && !u.dead && u.owner === slot && !u.inside && u.kind !== "hauler" ? [u] : [];
     });
     if (units.length === 0) return "Nothing to order";
+    // (In the public war nobody is told to shoot their own side, whatever a page sends.)
+    if (this.versus && order.k === "attack" && order.tk !== T_GENERAL) {
+      const whose = this.ownerOfTarget(order.tk, order.id);
+      if (whose >= 0 && whose < MAX_GENERALS && !this.hostile(slot, whose)) return "They are on your side";
+    }
     const group = this.nextGroup++;
     // How much room they need where they are going.
     let area = 0;
@@ -3076,22 +3125,24 @@ export class Sim {
       units: this.units.filter((u) => !u.dead).map((u) => ({ ...u, goal: null, tk: 0, tid: 0 })),
       buildings: [...this.buildings.values()].map((b) => ({ ...b, tk: 0, tid: 0 })),
       fields: this.fields.map((f) => [f.id, Math.round(f.amount), f.refillAt]),
+      wonAt: this.wonAt,
     };
   }
 
   /** Takes up where a snapshot left off. Returns false (and stays empty) when it cannot be read. */
   restore(data: unknown): boolean {
     try {
-      const s = data as { v: number; t: number; step: number; next: number[]; generals: (General | null)[]; units: Unit[]; buildings: Building[]; fields: [number, number, number][]; owners?: [string, number][]; tabs?: [string, number][] };
+      const s = data as { v: number; t: number; step: number; next: number[]; generals: (General | null)[]; units: Unit[]; buildings: Building[]; fields: [number, number, number][]; owners?: [string, number][]; tabs?: [string, number][]; wonAt?: number };
       if (!s || s.v !== 1 || !Array.isArray(s.units) || !Array.isArray(s.buildings) || s.generals.length !== MAX_GENERALS) return false;
       this.t = s.t;
       this.step = s.step;
+      this.wonAt = this.versus && typeof s.wonAt === "number" ? s.wonAt : 0;
       [this.nextUnit, this.nextBuilding, this.nextGroup] = s.next as [number, number, number];
       s.generals.forEach((g, i) => {
         this.generals[i] = g;
         if (!g) return;
         // (A war saved under earlier rules: each army has its own side, colour and name now, and nobody is serving it yet.)
-        g.team = teamOfSlot(this.match, g.slot);
+        g.team = this.sideOf(g.slot);
         g.color = ARMY_COLORS[g.slot % ARMY_COLORS.length]!;
         // (The computer only ever plays pink. A war saved before it did may have a person's army there: it stays theirs.)
         g.ai = g.slot === COMPUTER && g.ai === true && !this.match;
@@ -3129,7 +3180,7 @@ export class Sim {
         if (!UNIT_KINDS.includes(u.kind) || u.owner === NEUTRAL) continue;
         delete (u as unknown as Record<string, unknown>).post;
         // Whatever they were doing, they pick it up again from where they stand.
-        const order = u.order;
+        let order = u.order;
         u.linger ??= 0;
         u.goal = null;
         // (Saved before soldiers chose their own targets.)
@@ -3142,6 +3193,12 @@ export class Sim {
         u.arrived = true;
         this.units.push(u);
         this.unitById.set(u.id, u);
+        // (Saved when every colour was against every other: nobody goes on shooting what is on their own side now.)
+        if (this.versus) {
+          const friendly = (o: Order) => o.k === "attack" && o.tk !== T_GENERAL && !this.hostile(u.owner, this.ownerOfTargetIn(s, o.tk, o.id));
+          u.queue = (u.queue ?? []).filter((o) => !friendly(o));
+          if (friendly(order)) order = u.order = { k: "stop" };
+        }
         if (order.k !== "stop" && order.k !== "hold" && !u.inside) this.begin(u, order, 0, 2);
       }
       // The owners of walls are known again now: the paths are read afresh.

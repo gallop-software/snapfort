@@ -824,3 +824,10 @@ The two wind farms are gone. To the west, a spaceport: slim towers with lit deck
 - Joining with a taken name, a guest gets a fresh one held for them (others see that one) and Settings opens: "Someone is already called X. Type a new name to play." Play asks again until the server accepts a name they typed.
 - A device with a key waiting for a free player isn't blocked: it just gets a free name until it's on.
 - A player of a key can't rename to a guest's name while that guest is online.
+
+## SnapWars: everyone against Pink (user, 2026-12-06: "Pink is really hard which I like. is it possible to make that SnapWars, all colors vs Pink? and I don't want it to affect the \"New SnapWars\" feature"; "when pink is routed and defeated, the game is over. pink doesnt rebuild. The game should reset in 60 seconds and there should be a nice looking countdown")
+- The public war only (`Sim.versus`, set by the room when it is not a room a player made and not a test room): the seven colours people play are one side, the computer's pink the other. They share sight and never hurt each other; the server refuses an order to attack one's own side. Rooms made with New SnapWars are untouched: `Sim.match` still decides everything there, and comes first.
+- Pink's last Core falling ends the war (`Sim.wonAt`, saved with the war): pink's army is removed at once and gets no free Core. `RESET_WAIT` (60) game seconds later every army is wiped and everyone begins afresh on their colour, with a new pink (`afresh` in armies.ts, shared with the fault handler). If everyone leaves first, the next to come begins a new war at once.
+- Pages are sent `{m:"won", s, by}` every second while it counts down; the card is `#mj-won` in page/panel.ts (who won, a ring that empties, the seconds).
+- Pink was tuned for a war of each against all, and is not retuned here: with seven allies it is an easier fight. `ai.ts` (its settings at the top) is where to make it harder.
+- For checks: `{m:"dev", do:"versus"}` turns the sides on in a test room.

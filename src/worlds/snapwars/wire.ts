@@ -60,7 +60,7 @@ export interface WireGeneral {
   was?: string;
   /** The computer's (pink): nobody may serve it. */
   ai?: boolean;
-  /** Its team, in a SnapWars room of teams (see teamOfSlot). */
+  /** Its side: its team in a SnapWars room of teams (see teamOfSlot); in the public war, 0 for every colour a person plays and 1 for the computer's. */
   team?: number;
 }
 
@@ -107,6 +107,8 @@ export type ToPage =
     }
   | { m: "note"; text: string; kind: "attack" | "ready" | "info"; x?: number; z?: number }
   /** An order of yours was refused. */
+  /** The public war is over: the people beat the computer. A new war begins in `s` seconds (said again every second; 0: it has begun). `by`: the colours that won. */
+  | { m: "won"; s: number; by: number[] }
   | { m: "no"; text: string };
 
 /** A spot on the ground an order is for: x, y, z in metres. */
@@ -134,6 +136,6 @@ export type ToServer =
   /** Be a bystander: no army, only looking round and talking. */
   | { m: "watch" }
   /** For checks, on a developer's own computer only. */
-  | { m: "dev"; do: "rich" | "spawn" | "stress" | "kill" | "speed" | "perf" | "fresh" | "quiet" | "all"; kind?: UnitKind; n?: number; at?: WireSpot; slot?: number; on?: boolean };
+  | { m: "dev"; do: "rich" | "spawn" | "stress" | "kill" | "speed" | "perf" | "fresh" | "quiet" | "all" | "computer" | "versus" | "rout"; kind?: UnitKind; n?: number; at?: WireSpot; slot?: number; on?: boolean };
 
 export const LOOKS = ["bullet", "shell", "missile", "laser"] as const;

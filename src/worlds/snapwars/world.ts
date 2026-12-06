@@ -28,9 +28,9 @@ export const world: Environment = {
   room: "snapwars",
   paid: false,
   card: {
-    blurb: "Be the general: mine, build an army and command it from the ground. Seven colours, one general each, one desert.",
+    blurb: "Be the general: mine, build an army and command it from the ground. Seven colours together against Pink, the computer. Beat it and a new war begins.",
     picture: "https://cdn.snapfort.io/worlds/mojave.jpg",
-    perks: ["Mine lithium and plasma, build an army", "Tanks, drones, artillery and Titans", "Every colour has one general: take one that is open"],
+    perks: ["Mine lithium and plasma, build an army", "Tanks, drones, artillery and Titans", "Everyone against Pink: it is hard to beat"],
   },
 
   // No ship lands here and none leaves: what a general has, they made here.

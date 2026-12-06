@@ -36,6 +36,7 @@
     "qa:snapwars-generals": "node qa/snapwars-generals.mjs",
     "qa:snapwars-keys": "node qa/snapwars-keys.mjs",
     "qa:snapwars-select": "node qa/snapwars-select.mjs",
+    "qa:snapwars-versus": "node qa/snapwars-versus.mjs",
     "qa:look": "node qa/look.mjs",
     "qa:terraformer": "node qa/terraformer.mjs",
     "qa:helicopter": "node qa/helicopter.mjs",

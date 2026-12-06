@@ -185,7 +185,8 @@ export const MAX_GENERALS = 8;
 /**
  * The computer's army: always pink, the last colour (user, 2026-11-27: "add 1 computer player... the max number of
  * players is going to be 7"; later the same day, "Make pink really good"). Nobody may serve it; it plays only while
- * someone serves an army, by a person's rules and limits.
+ * someone serves an army, by a person's rules and limits. In the public war every other colour is against it,
+ * together (user, 2026-12-06: "all colors vs Pink"), and beating it ends the war (see RESET_WAIT).
  */
 export const COMPUTER = MAX_GENERALS - 1;
 /**
@@ -236,6 +237,8 @@ export const HIGH_GROUND = 1.3;
 export const LEAVE_GRACE = 60;
 /** A routed general may drop a new Core, free, after this long. */
 export const ROUTED_WAIT = 20;
+/** In the public war, once the people have beaten the computer: the war begins afresh, every army of it, after this long (game seconds). */
+export const RESET_WAIT = 60;
 /** A routed general's free Core comes with at least this much lithium: enough for the first Haulers. */
 export const ROUTED_LITHIUM = 200;
 

@@ -17,8 +17,8 @@ export function reachOf(env: Environment, material: MaterialId): string {
 
 /**
  * Everything on the page that depends on which worlds there are and which one
- * this is. `env` null: the home page, with every world to choose from (public
- * and private, the busiest first, and a card to make a new one); a world: its
+ * this is. `env` null: the home page, with every world to choose from (the
+ * public ones first, a card to make a new one, then the private ones, the busiest first); a world: its
  * name and picture on the card that starts it. Also the unlock panel, and the
  * names of the pieces and materials in the controls. `place`: the private
  * world this is, if it is one. `testWorld` (a dev server's ?world=) is kept on
@@ -190,11 +190,14 @@ export function paintDashboard(pick: (id: string) => void): void {
   const list = document.getElementById("dashboard-list")!;
   const paint = () => {
     const shown = destinations();
+    const dest = (c: PlaceCard) => {
+      return `<button type="button" class="dest${c.private ? " private" : ""}" data-place="${escape(c.id)}"><span class="pic" style="background-image: url(${escape(pictureOf(c))})">${c.private ? `<span class="badge own${c.mine ? " mine" : ""}">${FLAG}</span>` : ""}</span><span class="info"><b>${escape(c.name)}</b><i class="builders" data-builders="${escape(c.id)}"></i></span></button>`;
+    };
+    // The public worlds, then the private ones, each under its heading.
+    const groups = (["public", "private"] as const).map((kind) => [kind, shown.filter((c) => !!c.private === (kind === "private"))] as const).filter(([, some]) => some.length > 0);
     list.innerHTML = shown.length === 0
       ? `<p class="players-empty">There is nowhere to fly to yet.</p>`
-      : shown.map((c) => {
-        return `<button type="button" class="dest${c.private ? " private" : ""}" data-place="${escape(c.id)}"><span class="pic" style="background-image: url(${escape(pictureOf(c))})">${c.private ? `<span class="badge own${c.mine ? " mine" : ""}">${FLAG}</span>` : ""}</span><span class="info"><b>${escape(c.name)}</b><i class="builders" data-builders="${escape(c.id)}"></i></span></button>`;
-      }).join("");
+      : groups.map(([kind, some]) => groupHead(kind) + some.map(dest).join("")).join("");
     for (const el of list.querySelectorAll<HTMLElement>("[data-builders]")) paintCount(el, cards.find((c) => c.id === el.dataset.builders)?.players ?? -1);
   };
   repaintDashboard = paint;
@@ -308,6 +311,13 @@ function paintCount(el: HTMLElement, n: number): void {
 
 const PLUS = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`;
 const FLAG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 4h11l-2.5 4L17 12H6"/></svg>`;
+const GLOBE = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>`;
+
+/** The heading over each group of worlds: the public ones, open to everyone, and the private ones players made (marked with the flag their cards wear). */
+const groupHead = (kind: "public" | "private") =>
+  kind === "public"
+    ? `<div class="worlds-head public"><span class="ico">${GLOBE}</span><b>Public worlds</b><small>Everyone builds together</small></div>`
+    : `<div class="worlds-head private"><span class="ico">${FLAG}</span><b>Private worlds</b><small>Made by players. Anyone can visit; the owner chooses who builds.</small></div>`;
 
 /** Draws the cards on the home page. */
 function paintCards(): void {
@@ -325,7 +335,9 @@ function paintCards(): void {
   };
   const make = `<a class="world new" data-place="new" href="#new-world" role="button"><span class="pic">${PLUS}</span><span class="info"><span class="name"><b>New world</b></span><small>Make your own</small></span></a>`;
   const going = list.querySelector<HTMLElement>(".world.going")?.dataset.place;
-  list.innerHTML = make + cards.map(card).join("");
+  // Earth, Moon, Mars and SnapWars always first, in that order; then "New world", then the private worlds.
+  const publics = cards.filter((c) => !c.private).sort((a, b) => WORLDS.findIndex((w) => w.id === a.id) - WORLDS.findIndex((w) => w.id === b.id));
+  list.innerHTML = groupHead("public") + publics.map(card).join("") + groupHead("private") + make + cards.filter((c) => c.private).map(card).join("");
   if (going) list.querySelector(`.world[data-place="${CSS.escape(going)}"]`)?.classList.add("going");
   for (const el of document.querySelectorAll<HTMLElement>("[data-builders]")) paintCount(el, cards.find((c) => c.id === el.dataset.builders)?.players ?? -1);
 }

@@ -121,10 +121,10 @@ export class Atlas extends DurableObject<Env> {
   // ── The list of worlds ─────────────────────────────────────────────────
 
   /**
-   * One page of every world there is, the busiest first; with nobody in
-   * them, the public worlds first, then private ones last visited most
-   * recently. `who`: worlds that player made are marked as yours, and come
-   * first among equals.
+   * One page of every world there is: the public worlds always first, in
+   * their order (Earth, Moon, Mars, SnapWars), then the private ones, the
+   * busiest first, then those last visited most recently. `who`: worlds that
+   * player made are marked as yours, and come first among equals.
    */
   list(publics: readonly PublicWorld[], offset: number, limit: number, who: Who | null): { places: PlaceCard[]; more: boolean } {
     const yours = (r: PlaceRow) => !!who && ownedBy(r, who);
@@ -155,7 +155,7 @@ export class Atlas extends DurableObject<Env> {
         rank: yours(r) ? -publics.length - 1 : 0,
       })),
     ];
-    all.sort((a, b) => b.players - a.players || a.rank - b.rank || b.at - a.at);
+    all.sort((a, b) => Number(!!a.private) - Number(!!b.private) || (a.private ? b.players - a.players || a.rank - b.rank || b.at - a.at : a.rank - b.rank));
     const total = publics.length + (sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM places WHERE hidden = 0").one().n);
     const page = all.slice(offset, want).map(({ at: _at, rank: _rank, ...card }) => card);
     return { places: page, more: want < total };

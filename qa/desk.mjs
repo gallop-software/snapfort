@@ -51,7 +51,7 @@ const overlayFits = (p) => sf(p, () => { const o = document.getElementById("over
 {
   const p = await open("/", { paid: false });
   check("home: nothing of a game lies behind it (row, count, chat)", (await visible(p, "hotbar", "online", "chat-chip", "keys-now", "toast")).length === 0, (await visible(p, "hotbar", "online", "chat-chip", "keys-now")).join());
-  check("home: no world locked (all free), New world first, one line about SnapFort, and no Play button", (await sf(p, () => [...document.querySelectorAll(".world:not(.private) .badge")].filter((b) => b.getClientRects().length).length)) === 0 && (await sf(p, () => document.querySelector("#worlds > .world")?.classList.contains("new"))) && (await p.textContent("#world-line")).length > 10 && !(await p.isVisible("#play-free")));
+  check("home: no world locked (all free), Earth first and New world after the public worlds, one line about SnapFort, and no Play button", (await sf(p, () => [...document.querySelectorAll(".world:not(.private) .badge")].filter((b) => b.getClientRects().length).length)) === 0 && (await sf(p, () => (() => { const all = [...document.querySelectorAll("#worlds > .world")].map((w) => w.dataset.place); return all.slice(0, 5).join() === "earth,moon,mars,snapwars,new"; })())) && (await p.textContent("#world-line")).length > 10 && !(await p.isVisible("#play-free")));
   const own = await p.textContent("#world-line");
   await p.hover('.world[data-env="mars"]');
   const mars = await p.textContent("#world-line");

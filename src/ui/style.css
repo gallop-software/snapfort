@@ -720,7 +720,7 @@ body.visiting:not(.row-menu) #hotbar { opacity: 0.45; }
 
 
 /* ───────────── The menu: world cards, one button, links ───────────── */
-/* Every world, three to a row, in rows that scroll: "New world" first, then the busiest. */
+/* Every world, three to a row, in rows that scroll: the public worlds, "New world", then the private ones, the busiest first. */
 /* (They make the whole panel as tall as they need: the panel scrolls, its foot stays in sight.) */
 #worlds { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 16px 0 4px; }
 .mini-row::-webkit-scrollbar { width: 8px; }
@@ -732,7 +732,21 @@ body.visiting:not(.row-menu) #hotbar { opacity: 0.45; }
 @keyframes going { to { transform: rotate(360deg); } }
 #view-menu > .buttons:not(:has(#play-free)) { display: none; }
 #worlds > .world { min-width: 0; }
-.world .info b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* Each group of worlds under its heading, across the whole row: the public worlds (a globe), then the private ones (the flag their cards wear). */
+.worlds-head { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin: 10px 0 -4px; text-align: left; color: var(--ink); }
+.worlds-head:first-child { margin-top: 0; }
+.worlds-head .ico { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--teal); }
+.worlds-head.private .ico { background: #fff; box-shadow: 0 0 0 2px rgba(31, 42, 55, 0.15); }
+.worlds-head .ico svg { width: 20px; height: 20px; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.worlds-head.private .ico svg { stroke: var(--ink); stroke-width: 2.4; }
+.worlds-head b { font-size: 20px; font-weight: 900; }
+.worlds-head small { font-size: 14px; font-weight: 700; opacity: 0.7; }
+#dashboard-list .worlds-head { margin: 6px 0 -2px; color: #dff6ff; }
+#dashboard-list .worlds-head:first-child { margin-top: 0; }
+#dashboard-list .worlds-head b { font-size: 16px; }
+#dashboard-list .worlds-head .ico { width: 28px; height: 28px; }
+#dashboard-list .worlds-head .ico svg { width: 16px; height: 16px; }
+.world .info b { min-width: 0; overflow-wrap: anywhere; } /* (A world's whole name, however long: it wraps, never cut short.) */
 .world.new .pic { display: grid; place-items: center; background: linear-gradient(160deg, var(--teal), #1d6562); }
 .world.new .pic svg { width: 46%; max-width: 64px; fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; }
 .world .badge.own { display: block !important; left: 8px; top: 8px; width: 30px; height: 30px; padding: 0; border-radius: 50%; font-size: 0; background: rgba(255, 255, 255, 0.92); }
@@ -1058,7 +1072,7 @@ button.small.danger { background: var(--coral); color: #fff; }
 .dest:active { transform: scale(0.97); }
 .dest .pic { position: relative; display: block; aspect-ratio: 16 / 9; background: #223 center / cover no-repeat; }
 .dest .info { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 7px 10px 9px; }
-.dest .info b { overflow: hidden; font-size: 15px; font-weight: 900; text-overflow: ellipsis; white-space: nowrap; }
+.dest .info b { min-width: 0; font-size: 15px; font-weight: 900; overflow-wrap: anywhere; }
 .dest .builders { color: #6ee7a0; }
 .dest .builders.none { color: rgba(223, 246, 255, 0.45); }
 .dest .badge.own { display: block; position: absolute; left: 6px; top: 6px; width: 26px; height: 26px; padding: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.92); }

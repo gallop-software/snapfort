@@ -35,7 +35,9 @@ check("a new world has no picture yet: its card shows what it is made from", !(a
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--enable-unsafe-webgpu", "--use-angle=metal", "--ignore-gpu-blocklist"] });
 async function open(key, path) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  await ctx.addInitScript((k) => { if (k) localStorage.setItem("snapfort.key", k); localStorage.setItem("snapfort.tips", "done"); }, key);
+  // (One device per key, each time: a username belongs to the device that first plays as it.)
+  const device = `qa${(key ?? "guest").toLowerCase().replace(/[^a-z0-9]/g, "")}`.padEnd(16, "0").slice(0, 40);
+  await ctx.addInitScript(([k, d]) => { localStorage.setItem("snapfort.device", d); if (k) localStorage.setItem("snapfort.key", k); localStorage.setItem("snapfort.tips", "done"); }, [key, device]);
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(e.message.slice(0, 200)));
   await page.goto(base + path); await page.waitForSelector("body.ready", { timeout: 60000 });

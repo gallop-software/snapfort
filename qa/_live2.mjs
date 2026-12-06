@@ -22,7 +22,8 @@ const browser = await chromium.launch({ channel: "chrome", headless: true, args:
 const errors = [];
 async function open(label, army) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 760 } });
-  await context.addInitScript((k) => { localStorage.setItem("snapfort.key", k); localStorage.setItem("snapfort.tips", "done"); localStorage.setItem("snapfort.snapwars.intro", "seen"); }, key);
+  // (The same device for each label every run: a username of the QA key belongs to the device that first plays as it.)
+  await context.addInitScript(([k, d]) => { localStorage.setItem("snapfort.device", d); localStorage.setItem("snapfort.key", k); localStorage.setItem("snapfort.tips", "done"); localStorage.setItem("snapfort.snapwars.intro", "seen"); }, [key, `qalive${label.toLowerCase().replace(/[^a-z0-9]/g, "")}`.padEnd(16, "0").slice(0, 40)]);
   const page = await context.newPage();
   page.on("pageerror", (e) => errors.push(`[${label}] ${e.message.slice(0, 200)}`));
   page.on("console", (m) => { if (m.type() === "error") errors.push(`[${label}] ${m.text().slice(0, 200)}`); });

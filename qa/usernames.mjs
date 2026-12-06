@@ -6,7 +6,10 @@
  * greys out a player someone is playing as; renaming to a name
  * someone has is refused, and a name given up is free at once; a device waiting
  * gets on when a player stops; switching to a free player in a world; and the
- * home page shows and renames the key's player. Worlds belong to players:
+ * home page shows and renames the key's player. Each username belongs to the
+ * device that first played as it (user, 2026-12-05): no other device on the
+ * key can play as it, rename it, or switch to it, until that device lets it
+ * go (or the buyer frees it: an emailed link, or support). Worlds belong to players:
  * three each, kept through a rename; only the one who made it builds in them
  * (another player on the same key visits until let in, like anyone) and owns
  * it, and another key visits. Guests'
@@ -26,11 +29,15 @@ const check = (name, ok, detail = "") => { results.push({ name, ok }); console.l
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn().catch(() => false)) return true; await wait(250); } return false; };
 const admin = (path) => fetch(base + path, { method: "POST", headers: { "x-admin-secret": secret } }).then((r) => r.json());
+/** A page's device id (its browser's, as the game keeps it). */
+const deviceOf = (page) => page.evaluate(() => localStorage.getItem("snapfort.device"));
 const post = (path, body) => fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, ...(await r.json()) }));
 const seatsOf = async (key) => (await post("/api/seats", { key })).seats ?? [];
 
 const run = Date.now().toString(36).slice(-6);
 const ALPHA = `Alpha ${run}`;
+// (Guest names are held a while after a run: one of this run's own.)
+const GAMMA = `Gamma ${run}`;
 const key = (await admin(`/admin/grant?email=names-${run}@snapfort.io&seats=2`)).key;
 const before = await seatsOf(key);
 check("a 2-player key has two players, each with a username like \"Swift Mason 27\", nobody playing", before.length === 2 && before.every((s) => /^[A-Z][a-z]+ [A-Z][a-z]+ \d{2,5}$/.test(s.name) && !s.busy) && before[0].name !== before[1].name, before.map((s) => s.name).join(", "));
@@ -71,21 +78,22 @@ const busy = await seatsOf(key);
 check("both players show as playing now", busy.length === 2 && busy.every((s) => s.busy));
 
 // ── A third device visits, and nobody is sent off ───────────────────────
-const c = await device("Gamma", "/moon");
+const c = await device(GAMMA, "/moon");
 await play(c);
 const cMe = await me(c);
-check("a third device has no player of its own (every player on the key is playing): in a free world it plays free", cMe.waiting === "full" && cMe.name === "Gamma", JSON.stringify(cMe));
+check("a third device has no player of its own (every player on the key is playing): in a free world it plays free", cMe.waiting === "full" && cMe.name === GAMMA, JSON.stringify(cMe));
 check("…the bar says why, with no way to push anyone off", await c.evaluate(() => {
   const bar = document.getElementById("visit-bar");
-  return /players on your key are playing/.test(bar.textContent) && document.getElementById("visit-buy").hidden;
+  return /players on your key are playing or on other devices/.test(bar.textContent) && document.getElementById("visit-buy").hidden;
 }));
 check("…and the other two still build", (await me(a)).builder === true && (await me(b)).builder === true);
 
 // ── Play as ─────────────────────────────────────────────────────────────
 await openSettings(a);
 await until(() => a.isVisible("#seat-row"));
-const tiles = await a.evaluate(() => [...document.querySelectorAll("#seat-select option")].map((t) => ({ name: t.textContent.replace(" · playing", ""), mine: t.selected, off: t.disabled })));
-check("Play as lists both players: this one chosen, the other greyed out (someone is playing as them)", tiles.length === 2 && tiles.some((t) => t.mine && !t.off && t.name.startsWith(ALPHA)) && tiles.some((t) => !t.mine && t.off), JSON.stringify(tiles));
+const tiles = await a.evaluate(() => [...document.querySelectorAll("#seat-select option")].map((t) => ({ name: t.textContent, mine: t.selected, off: t.disabled })));
+check("Play as lists both players: this one chosen, the other locked (it belongs to the other device)", tiles.length === 2 && tiles.some((t) => t.mine && !t.off && t.name.startsWith(ALPHA)) && tiles.some((t) => !t.mine && /^🔒 .* · another device$/.test(t.name)), JSON.stringify(tiles));
+check("…and under it, this device's name stays here, with a way to let it go", await a.evaluate((n) => { const note = document.getElementById("seat-note"); return !note.hidden && note.textContent.includes(`${n} stays on this device`) && !!note.querySelector("[data-act=let-go]"); }, ALPHA));
 
 // ── Renaming ───────────────────────────────────────────────────────────
 await rename(a, bMe.name);
@@ -102,27 +110,53 @@ const other = (await seatsOf(guestKey))[0];
 const clash = await post("/api/seats/name", { key: guestKey, seat: other.id, name: NEW.toUpperCase(), color: "#4a8fe0" });
 check("another key cannot take it either, whatever the capitals", clash.status === 409 && clash.error === "taken");
 
-// ── A player stops: the waiting device gets on ─────────────────────────
+// ── A player stops: their username stays theirs ────────────────────────
+const bDevice = await deviceOf(b);
+const bSeat = (await seatsOf(key)).find((s) => s.name !== NEW).id;
 await b.context().close();
-check("when a player stops, the waiting device gets on by itself, as that player", await until(async () => { const m = await me(c); return m.waiting === null && m.name !== "Gamma"; }, 25000));
+await wait(20000);
+check("when a player stops, the waiting device does not get their username: it belongs to their device", (await me(c)).waiting === "full");
+check("another device cannot rename it from outside a world either", (await post("/api/seats/name", { key, seat: bSeat, name: `Thief ${run}`, color: "#4a8fe0", device: await deviceOf(c) })).status === 400);
+check("only its own device can let it go", !(await post("/api/seats/let-go", { key, seat: bSeat, device: await deviceOf(c) })).ok && (await post("/api/seats/let-go", { key, seat: bSeat, device: bDevice })).ok);
+check("let go, the waiting device gets on by itself, as that player", await until(async () => { const m = await me(c); return m.waiting === null && m.name !== GAMMA; }, 25000));
 
 // ── Switching to a free player ─────────────────────────────────────────
 await c.context().close();
 await until(async () => (await seatsOf(key)).filter((s) => s.busy).length === 1, 15000);
 await a.evaluate(() => document.getElementById("settings").hidden = true);
 await a.evaluate(() => document.getElementById("settings").hidden = false);
-await until(() => a.evaluate(() => [...document.querySelectorAll("#seat-select option")].some((t) => !t.disabled && !t.selected)));
-const freeName = await a.evaluate(() => [...document.querySelectorAll("#seat-select option")].find((t) => !t.disabled && !t.selected).textContent);
-await a.evaluate(() => { const sel = document.getElementById("seat-select"); sel.value = [...sel.options].find((t) => !t.disabled && !t.selected).value; sel.dispatchEvent(new Event("change")); });
-check("picking the free player switches to them, still building, with no reload", await until(async () => { const m = await me(a); return m.name === freeName && m.builder === true; }), freeName);
+// (The other player is C's device's now: picking it changes nothing, and offers the link that frees it.)
+const lockedName = (await seatsOf(key)).find((s) => s.name !== NEW).name;
+await until(() => a.evaluate((n) => [...document.querySelectorAll("#seat-select option")].some((t) => !t.selected && t.textContent === `🔒 ${n} · another device`), lockedName));
+const pickOther = () => a.evaluate(() => { const sel = document.getElementById("seat-select"); sel.value = [...sel.options].find((t) => !t.selected).value; sel.dispatchEvent(new Event("change")); });
+await pickOther();
+check("picking another device's player does not switch: it says whose it is, with a link to free it (a lost device)", await until(() => a.evaluate((n) => { const note = document.getElementById("seat-note"); return note.textContent.includes(`${n} belongs to another device`) && !!note.querySelector("[data-act=free]"); }, lockedName)) && (await me(a)).name === NEW);
+await a.evaluate(() => document.querySelector("#seat-note [data-act=free]").click());
+check("…the link goes to the buyer's email (masked)", await until(() => a.evaluate(() => /on its way to .*@/.test(document.getElementById("seat-note").textContent))));
+const freePage = await fetch(`${base}/api/seats/freed?t=${"0".repeat(48)}`).then(async (r) => ({ status: r.status, text: await r.text() }));
+check("…the emailed link asks first (one button: a mail scanner opening it frees nothing)", freePage.status === 200 && /Yes, free it/.test(freePage.text) && /method="post"/.test(freePage.text));
+check("…and a link that is no good frees nothing", (await fetch(`${base}/api/seats/freed?t=${"0".repeat(48)}`, { method: "POST" })).status === 410);
+const cSeat = (await seatsOf(key)).find((s) => s.name === lockedName).id;
+await admin(`/admin/seat-free?id=${cSeat}`);
+await a.evaluate(() => document.getElementById("settings").hidden = true);
+await a.evaluate(() => document.getElementById("settings").hidden = false);
+await until(() => a.evaluate(() => [...document.querySelectorAll("#seat-select option")].some((t) => !t.disabled && !t.selected && !t.textContent.startsWith("🔒"))));
+const freeName = lockedName;
+await pickOther();
+check("freed (support), picking it switches to it, still building, with no reload", await until(async () => { const m = await me(a); return m.name === freeName && m.builder === true; }), freeName);
 check("…and the player left behind is free", await until(async () => (await seatsOf(key)).find((s) => s.name === NEW)?.busy === false));
 
 // ── The home page ──────────────────────────────────────────────────────
-const h = await device("Home Device", "/");
-check("the home page shows the key's free player as this device's name", await until(async () => (await h.textContent("#me-name")) === NEW), await h.textContent("#me-name"));
+const stranger0 = await device("Home Device", "/");
+check("on a new device, the home page has no player of the key's (both belong to the other device)", (await wait(3000), (await stranger0.textContent("#me-name")) === "Home Device"));
+await stranger0.context().close();
+// (The same device as A: a second tab.)
+const h = await a.context().newPage();
+await h.goto(base + "/"); await h.waitForSelector("body.ready", { timeout: 60000 });
+check("the home page in another tab of the same device shows the player this device plays as", await until(async () => (await h.textContent("#me-name")) === freeName), await h.textContent("#me-name"));
 await h.click("#playing-as"); await wait(500);
 check("…its settings have Play as", await until(() => h.isVisible("#seat-row")));
-await h.fill("#player-name", freeName); await h.dispatchEvent("#player-name", "change");
+await h.fill("#player-name", NEW); await h.dispatchEvent("#player-name", "change");
 check("…renaming there to a name someone has is refused", await until(() => h.isVisible("#name-note")));
 const HOME = `Home ${run}`;
 await h.fill("#player-name", HOME); await h.dispatchEvent("#player-name", "change");
@@ -133,6 +167,8 @@ await h.context().close();
 await a.context().close();
 await until(async () => (await seatsOf(key)).every((s) => !s.busy), 15000);
 const [s0, s1] = (await seatsOf(key)).map((s) => s.id);
+// (Both players are A's device's: freed, so the devices below can be them.)
+for (const id of [s0, s1]) await admin(`/admin/seat-free?id=${id}`);
 const make = (seat, name, kind = "earth") => post("/api/places/new", { key, seat, kind, name });
 const w1 = await make(s0, `First ${run}`), w2 = await make(s0, `Second ${run}`, "moon"), w3 = await make(s0, `Third ${run}`, "mars");
 check("a player makes three worlds of their own", !!w1.id && !!w2.id && !!w3.id, JSON.stringify(w1));
@@ -163,6 +199,7 @@ const sisterRow = ownerPage.locator(".player", { hasText: sisterName });
 check("the owner can let the other player on their key build, like anyone", await until(async () => (await sisterRow.locator("[data-act=let]").count()) === 1), sisterName);
 await sisterRow.locator("[data-act=let]").evaluate((b) => b.click());
 check("…and then they build there", await until(async () => (await me(sisterPage)).builder === true), JSON.stringify(await me(sisterPage)));
+const sisterDevice = await deviceOf(sisterPage);
 for (const p of [ownerPage, sisterPage, stranger]) await p.context().close();
 
 const moved = await admin("/admin/migrate-seats");
@@ -193,7 +230,7 @@ const G2 = `Second ${run}`;
 await rename(g2, G2);
 check("a free name is theirs, and now Play plays", await until(async () => (await me(g2)).name === G2) && await (async () => { await g2.evaluate(() => document.getElementById("settings-back").click()); await play(g2); return g2.evaluate(() => document.body.classList.contains("in-game") || document.getElementById("settings").hidden); })());
 check("…everyone sees the new name", await until(async () => (await theyCall(g1)).includes(G2)));
-check("a player of a key cannot take a guest's name while they are online", (await post("/api/seats/name", { key, seat: s1, name: GUEST, color: "#4a8fe0" })).status === 409);
+check("a player of a key cannot take a guest's name while they are online", (await post("/api/seats/name", { key, seat: s1, name: GUEST, color: "#4a8fe0", device: sisterDevice })).status === 409);
 await g1.reload(); await g1.waitForSelector("body.ready", { timeout: 60000 });
 check("the guest reloading keeps their name (it is held for their tab)", await until(async () => (await me(g1)).name === GUEST), (await me(g1)).name);
 for (const p of [g1, g2]) await p.context().close();

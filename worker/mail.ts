@@ -173,6 +173,23 @@ export function replaceEmail(link: string, site: string): Mail {
   return { subject, html: layout(subject, heading, intro, body, site, "Confirm replacing your SnapFort key"), text };
 }
 
+/** The email with the link that frees a username from the device it belongs to (a lost or wiped one). */
+export function freeSeatEmail(link: string, name: string, site: string): Mail {
+  const subject = `Free the username ${name}?`;
+  const heading = `Free ${name} for another device?`;
+  const intro = `Each username on your SnapFort key belongs to one device, so nobody else can play as it. Someone (hopefully you) asked to free ${name}, for example because that device was lost or its browser was cleared.`;
+  const note = "The next device to play as it gets it. The link works once, for a day. If you didn't ask for this, ignore this email: nothing changes.";
+  const body = `
+    <tr><td align="center" style="padding:22px 30px 6px;">
+      ${button(link, `Yes, free ${name}`)}
+    </td></tr>
+    <tr><td align="center" style="padding:12px 34px 24px;">
+      <p style="margin:0;font-size:13px;line-height:1.55;font-weight:600;color:#4a5562;">${note}</p>
+    </td></tr>`;
+  const text = ["SnapFort.io", "", heading, "", intro, "", `Yes, free ${name}: ${link}`, "", note, "", ...footerText(site)].join("\n");
+  return { subject, html: layout(subject, heading, intro, body, site, `Free ${name} for another device`), text };
+}
+
 function button(href: string, label: string): string {
   return `<a href="${href}" style="display:inline-block;padding:15px 30px;border-radius:14px;background:#f0765a;color:#ffffff;font-size:17px;font-weight:800;text-decoration:none;box-shadow:0 4px 0 #c95a41;">${label}</a>`;
 }
@@ -239,6 +256,11 @@ export function sendReplaceEmail(mail: MailBinding | undefined, to: string, link
 }
 
 /** An address shown without giving it away: c***@gmail.com. */
+/** Sends the link that frees a username from its device. */
+export function sendFreeSeatEmail(mail: MailBinding | undefined, to: string, link: string, name: string, site: string): Promise<boolean> {
+  return sendMail(mail, to, freeSeatEmail(link, name, site), "Free seat");
+}
+
 export function maskEmail(email: string): string {
   const [name = "", domain = ""] = email.split("@");
   return `${name.slice(0, 1)}***@${domain}`;

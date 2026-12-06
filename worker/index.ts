@@ -6,10 +6,10 @@ import { BUILD_ID, cleanSeatId } from "../src/net/protocol";
 import { APP_LINKS, APP_LINKS_PATH } from "../src/net/appLinks";
 import { isAppOrigin } from "../src/net/appOrigins";
 import { ban, overview, unban } from "./admin";
-import { cleanUid } from "../src/net/moderation";
+import { cleanDevice, cleanUid, uidOf } from "../src/net/moderation";
 import type { Paid } from "./ledger";
 import { cleanSeats, MOST_SEATS } from "./seats";
-import { looksLikeEmail, maskEmail, sendKeyEmail, sendReplaceEmail, sendSeatsEmail } from "./mail";
+import { looksLikeEmail, maskEmail, sendFreeSeatEmail, sendKeyEmail, sendReplaceEmail, sendSeatsEmail } from "./mail";
 import { stripe, stripeLive, stripeReady, verifyWebhook, type CheckoutSession } from "./stripe";
 import type { Env } from "./world";
 
@@ -61,6 +61,11 @@ export default {
       }
       // Who has a username: GET /admin/seat-find?name=… → their seat (id, key, slot, name, colour), or null.
       if (url.pathname === "/admin/seat-find") return Response.json(await ledger(env).seatByName(url.searchParams.get("name") ?? ""));
+      // Frees a username from the device it belongs to (support): POST /admin/seat-free?id=…
+      if (url.pathname === "/admin/seat-free") {
+        if (request.method !== "POST") return new Response("Use POST", { status: 405 });
+        return Response.json({ ok: await ledger(env).adminFreeSeat(cleanSeatId(url.searchParams.get("id")) ?? "") });
+      }
       // Gives a private world to a player (support): POST /admin/place-give?id=…&seat=…
       if (url.pathname === "/admin/place-give") {
         if (request.method !== "POST") return new Response("Use POST", { status: 405 });
@@ -181,6 +186,29 @@ function roomOf(url: URL, place: Environment): string {
 }
 
 /** Where links in emails go: the real site, or this dev server. */
+/** A device id a page sent, as the uid the server keeps for it (see moderation.ts); null for none. */
+const deviceUid = async (value: unknown): Promise<string | null> => {
+  const device = cleanDevice(value);
+  return device ? await uidOf(device) : null;
+};
+
+/** The page a free link opens: asking (one button), done (the username, free for any device now), or a used or expired link. */
+function freedPage(state: "ask" | "done" | null, name: string | null, site: string, token: string): Response {
+  const safe = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const heading = state === "ask" ? "Free this username?" : state === "done" ? `${safe(name!)} is free` : "That link has been used or has expired";
+  const line = state === "ask"
+    ? `It will no longer belong to the device it is on now. The next device to play as it gets it.</p><form method="post" action="/api/seats/freed?t=${safe(token)}" style="margin:0 0 14px;"><button type="submit" style="padding:13px 26px;border:0;border-radius:14px;background:#2f8f8a;color:#fff;font:inherit;font-weight:800;cursor:pointer;">Yes, free it</button></form><p style="margin:0 0 20px;">`
+    : state === "done" ? `The next device to play as ${safe(name!)} gets it. Open SnapFort on that device and pick ${safe(name!)} in Settings, under Play as.` : "Ask for a new one from Settings, under Play as.";
+  name = state === null ? null : (name ?? "");
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${heading} · SnapFort</title></head>
+<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#fbe9c8;font-family:ui-rounded,'SF Pro Rounded',system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#1f2a37;">
+<main style="max-width:440px;margin:24px;padding:28px 30px;border-radius:24px;background:#fff6e4;box-shadow:0 6px 0 rgba(31,42,55,0.45);text-align:center;">
+<div style="font-size:34px;font-weight:900;">Snap<span style="color:#f0765a;">Fort</span><span style="font-size:17px;color:#2f8f8a;">.io</span></div>
+<h1 style="font-size:22px;margin:16px 0 8px;">${heading}</h1><p style="margin:0 0 20px;font-weight:600;color:#4a5562;line-height:1.5;">${line}</p>
+<a href="${site}/" style="display:inline-block;padding:13px 26px;border-radius:14px;background:#f0765a;color:#fff;font-weight:800;text-decoration:none;box-shadow:0 4px 0 #c95a41;">Open SnapFort</a></main></body></html>`;
+  return new Response(html, { status: name !== null ? 200 : 410, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+}
+
 const siteOf = (url: URL) => (url.hostname === "localhost" || url.hostname === "127.0.0.1" ? url.origin : "https://snapfort.io");
 
 /**
@@ -286,22 +314,55 @@ async function api(url: URL, request: Request, env: Env, ctx: ExecutionContext):
       return Response.json({ id: made.id, path: placePath(made.id) });
     }
 
-    // A key's players for "Who's playing?": POST { key } → each seat's username, and whether someone is on it now.
+    // A key's players for "Who's playing?": POST { key, device } → each seat's username, whether someone is on it now,
+    // and whether it belongs to another device (then this one cannot play as it).
     case "/api/seats": {
       if (request.method !== "POST") return new Response("Use POST", { status: 405 });
-      const body = (await request.json().catch(() => ({}))) as { key?: unknown };
+      const body = (await request.json().catch(() => ({}))) as { key?: unknown; device?: unknown };
       const key = cleanKey(body.key);
-      return Response.json({ seats: key ? await ledger(env).seatList(key, live) : [] }, { headers: { "Cache-Control": "no-store" } });
+      return Response.json({ seats: key ? await ledger(env).seatList(key, live, await deviceUid(body.device)) : [] }, { headers: { "Cache-Control": "no-store" } });
+    }
+
+    // This device lets its username go, for another device to play as: POST { key, seat, device }.
+    case "/api/seats/let-go": {
+      if (request.method !== "POST") return new Response("Use POST", { status: 405 });
+      const body = (await request.json().catch(() => ({}))) as { key?: unknown; seat?: unknown; device?: unknown };
+      const key = cleanKey(body.key), seat = cleanSeatId(body.seat), uid = await deviceUid(body.device);
+      return Response.json({ ok: !!key && !!seat && !!uid && (await ledger(env).letGo(key, live, seat, uid)) });
+    }
+
+    // A username belongs to a device that is lost: a link that frees it goes to the buyer's email (only their
+    // inbox can use it). POST { key, seat }.
+    case "/api/seats/free": {
+      if (request.method !== "POST") return new Response("Use POST", { status: 405 });
+      const body = (await request.json().catch(() => ({}))) as { key?: unknown; seat?: unknown };
+      const key = cleanKey(body.key), seat = cleanSeatId(body.seat);
+      const book = ledger(env);
+      const link = key && seat ? await book.freeToken(key, live, seat) : null;
+      if (!link) return Response.json({ error: "That name can't be freed here." }, { status: 400 });
+      if (await book.mayMail(`free:${link.email}`, 60_000, 10)) ctx.waitUntil(sendFreeSeatEmail(env.EMAIL, link.email, `${siteOf(url)}/api/seats/freed?t=${link.token}`, link.name, siteOf(url)));
+      return Response.json({ ok: true, to: maskEmail(link.email) });
+    }
+
+    // The link from that email (opened in any browser): a page with one button, and pressing it (a POST, so a
+    // mail scanner that opens links frees nothing) makes the username nobody's device's.
+    case "/api/seats/freed": {
+      const token = url.searchParams.get("t");
+      const good = !!token && /^[0-9a-f]{48}$/.test(token);
+      if (request.method !== "POST") return freedPage(good ? "ask" : null, null, siteOf(url), token ?? "");
+      const name = good ? await ledger(env).freeSeat(token!) : null;
+      return freedPage(name ? "done" : null, name, siteOf(url), "");
     }
 
     // A seat's username (and colour) changed from the home page: POST { key, seat, name, color }. (In a world, the "name" message does it.)
     case "/api/seats/name": {
       if (request.method !== "POST") return new Response("Use POST", { status: 405 });
-      const body = (await request.json().catch(() => ({}))) as { key?: unknown; seat?: unknown; name?: unknown; color?: unknown };
+      const body = (await request.json().catch(() => ({}))) as { key?: unknown; seat?: unknown; name?: unknown; color?: unknown; device?: unknown };
       const key = cleanKey(body.key);
       const seat = cleanSeatId(body.seat);
       if (!key || !seat) return Response.json({ error: "bad" }, { status: 400 });
-      const named = await ledger(env).renameSeat(key, live, seat, body.name, body.color);
+      // (Only on the device the username belongs to.)
+      const named = await ledger(env).renameSeat(key, live, seat, body.name, body.color, await deviceUid(body.device));
       return Response.json(named, { status: "error" in named ? (named.error === "taken" ? 409 : 400) : 200 });
     }
 

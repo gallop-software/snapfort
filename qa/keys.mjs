@@ -3,7 +3,8 @@
  * opened on, a device remembers its key (a year-long cookie, should the
  * browser forget), a player on every seat (with all seats in use one more
  * device waits, nobody is ever sent off, and it gets on by itself when a seat
- * frees up; "Add a seat" buys one more), keys with several seats, "Email me a link"
+ * frees up: the username belongs to the device that played as it first, so
+ * when that device lets it go; "Add a seat" buys one more), keys with several seats, "Email me a link"
  * unlocks another device, "Replace my key" retires a leaked key everywhere,
  * a seat counts in the free Earth world too (where everyone builds regardless), and
  * "Remove from this device" takes a key off one device. Uses the emails the dev
@@ -81,6 +82,12 @@ async function paidKey(seats = 1, by = buyer) {
   return k;
 }
 
+/** A device's id, as its browser keeps it (works on any page of the site). */
+const deviceOf = (page) => page.evaluate(() => localStorage.getItem("snapfort.device"));
+/** The seat (username) a key has, when it has one. */
+const seatOf = async (key) => (await api("/api/seats", { key })).seats?.[0]?.id;
+/** A device lets its username go, for another of the buyer's devices (Settings, under Play as). */
+const letGo = async (page, key) => (await api("/api/seats/let-go", { key, seat: await seatOf(key), device: await deviceOf(page) })).ok === true;
 /** A device: its own browser storage and cookies. */
 async function device(label) {
   const context = await browser.newContext({ viewport: { width: 1100, height: 700 } });
@@ -139,11 +146,15 @@ await b.click("#unlock-later"); await wait(600);
 await b.keyboard.press("KeyU"); await wait(1200);
 check("U takes nobody's seat: the first keeps building, the second still waits", !(await builder(b)) && (await builder(a)));
 await a.goto(new URL("/terms", base).toString());
+await wait(12000);
+check("when the first device stops, the waiting one still waits: the username belongs to the first device", !(await builder(b)));
+check("…only the device it belongs to can let it go", !(await letGo(b, key)) && (await letGo(a, key)));
 {
   let on = false;
   for (let i = 0; i < 50 && !on; i++) { await wait(500); on = await builder(b); }
-  check("when the first device stops, the seat is free and the waiting one builds by itself", on);
+  check("let go, the waiting one builds by itself", on);
 }
+check("…and done there, it lets it go too", await letGo(b, key));
 await b.context().close();
 
 // ── Email me a link ─────────────────────────────────────────────────────
@@ -326,8 +337,9 @@ check("Earth: everyone builds, key or not", await builder(a));
   check("…in the private world it is back to visiting at once, with nothing to buy and no 'Use it here'", !(await builder(m2)) && (await waiting(m2)) === null && (await sf(m2, () => !document.getElementById("visit-buy").checkVisibility() && !document.getElementById("visit-own").checkVisibility())), await m2.textContent("#visit-bar"));
   check("…the key itself still works", (await api("/api/key", { key: one })).valid === true);
   {
-    // The one on Earth with the seat stops: the other there gets it by itself.
+    // The one on Earth with the seat stops and lets the username go: the other there gets it by itself.
     await m1.goto(new URL("/terms", base).toString());
+    await letGo(m1, one);
     let seated = false;
     for (let i = 0; i < 50 && !seated; i++) { await wait(500); seated = (await waiting(m3)) === null; }
     check("when the seated one on Earth stops, the other there gets its seat by itself", seated, `${await waiting(m3)}`);

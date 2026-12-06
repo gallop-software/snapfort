@@ -44,10 +44,13 @@ check("no more than three worlds a key", (await post("/api/places/new", { key: o
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--enable-unsafe-webgpu", "--use-angle=metal", "--ignore-gpu-blocklist"] });
 async function open(path, key, name) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  await context.addInitScript(([k, n]) => {
+  // (One person, one device: the same device id each time, so a username of theirs is still theirs.)
+  const device = `qa${name.toLowerCase().replace(/[^a-z0-9]/g, "")}`.padEnd(16, "0").slice(0, 40);
+  await context.addInitScript(([k, n, d]) => {
     if (k) localStorage.setItem("snapfort.key", k);
+    localStorage.setItem("snapfort.device", d);
     localStorage.setItem("snapfort.identity", JSON.stringify({ name: n, color: "#3b82f6" }));
-  }, [key, name]);
+  }, [key, name, device]);
   const page = await context.newPage();
   page.on("pageerror", (e) => errors.push(`${name}: ${e.message.slice(0, 200)}`));
   await page.goto(base + path);

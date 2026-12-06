@@ -323,7 +323,7 @@ export class World extends DurableObject<Env> {
         // joining again (and, one player at a time, moves here from wherever the key was). No key:
         // it was removed from this device, so its seat is free and they play free from here on.
         const before = player.key;
-        const access = await this.mayBuild(msg.key, player.id, player.tab, cleanSeatId(msg.seat) ?? player.seat, { name: player.name, color: player.color });
+        const access = await this.mayBuild(msg.key, player.id, player.tab, cleanSeatId(msg.seat) ?? player.seat, { name: player.name, color: player.color }, player.uid);
         if (this.place && !this.warMode) this.placeAccess(player, access);
         // Switched to another key (their own, after sharing one): the old one is free for whoever
         // else plays with it, and taking it over there no longer sends this player back to visiting.
@@ -442,7 +442,7 @@ export class World extends DurableObject<Env> {
     let access: Access;
     let banned = false;
     try {
-      [access, banned] = await Promise.all([this.mayBuild(msg.key, id, tab, cleanSeatId(msg.seat), { name: msg.name, color: msg.color }), uid ? this.isBanned(uid) : false]);
+      [access, banned] = await Promise.all([this.mayBuild(msg.key, id, tab, cleanSeatId(msg.seat), { name: msg.name, color: msg.color }, uid), uid ? this.isBanned(uid) : false]);
     } finally {
       this.greeting.delete(ws);
     }
@@ -756,14 +756,15 @@ export class World extends DurableObject<Env> {
    * seated build (the rest visit); a free one lets everyone, and just knows
    * who is paid (`key`) and who plays free.
    */
-  private async mayBuild(rawKey: unknown, playerId: string, tab: string | undefined, want: string | null | undefined, offered: { name: unknown; color: unknown }): Promise<Access> {
+  private async mayBuild(rawKey: unknown, playerId: string, tab: string | undefined, want: string | null | undefined, offered: { name: unknown; color: unknown }, uid: string | undefined): Promise<Access> {
     // (In a private world, who builds is then decided by placeAccess.)
     const free = !this.environment.paid && (!this.place || !!this.warMode);
     const key = cleanKey(rawKey);
     if (!key) return { builder: free };
     try {
       const live = stripeLive(this.env);
-      const seated = await this.ledger().claim(key, live, this.name, playerId, tab ?? null, cleanSeatId(want), offered);
+      // (Only a username this device may play as: its own, or nobody's yet. See Ledger.claim.)
+      const seated = await this.ledger().claim(key, live, this.name, playerId, tab ?? null, cleanSeatId(want), offered, uid ?? null);
       if (seated === "full") return { builder: free, full: true, spare: key, seats: await this.ledger().seatsOf(key, live) };
       if (seated === 0) return { builder: free };
       const { id, name, color } = seated.seat;

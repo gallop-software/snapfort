@@ -38,12 +38,13 @@ export interface SeatRecord {
   color: string;
 }
 
-/** A seat for "Who's playing?": `busy`, someone is playing on it right now. */
+/** A seat for "Who's playing?": `busy`, someone is playing on it right now; `locked`, it belongs to another device. */
 export interface SeatChoice {
   id: string;
   name: string;
   color: string;
   busy: boolean;
+  locked?: boolean;
 }
 
 interface SeatRow extends Record<string, SqlStorageValue> {
@@ -55,6 +56,7 @@ interface SeatRow extends Record<string, SqlStorageValue> {
   color: string;
   used: number;
   created: number;
+  device: string;
 }
 
 /** What paying for a checkout did: a new key, more seats on one, or nothing (it was already counted). */
@@ -136,6 +138,12 @@ export class Ledger extends DurableObject<LedgerEnv> {
       ctx.storage.sql.exec("DELETE FROM playing");
       ctx.storage.sql.exec("ALTER TABLE playing ADD COLUMN seat TEXT NOT NULL DEFAULT ''");
       ctx.storage.sql.exec("CREATE INDEX IF NOT EXISTS playing_seat ON playing (seat)");
+    }
+    // The device each username belongs to (user, 2026-12-05): the first that plays as it claims it (its uid,
+    // see moderation.ts, never the device id itself), and no other device on the key can play as it until that
+    // device lets it go, or the buyer frees it from an emailed link. "": nobody's yet.
+    if (!ctx.storage.sql.exec<{ name: string }>("PRAGMA table_info(seats)").toArray().some((c) => c.name === "device")) {
+      ctx.storage.sql.exec("ALTER TABLE seats ADD COLUMN device TEXT NOT NULL DEFAULT ''");
     }
     // Every paid key has a seat row for each of its seats (keys bought before usernames get theirs here).
     for (const k of ctx.storage.sql.exec<{ key: string }>("SELECT key FROM keys WHERE status = 'paid'").toArray()) this.giveSeats(k.key);
@@ -286,11 +294,12 @@ export class Ledger extends DurableObject<LedgerEnv> {
    * `offered`: the name and colour their device had, taken by a seat nobody
    * has played on yet when the name is free.
    */
-  async claim(key: string, live: boolean, world: string, player: string, tab: string | null, want: string | null, offered: { name: unknown; color: unknown } | null = null): Promise<{ seats: number; seat: SeatRecord } | "full" | 0> {
+  async claim(key: string, live: boolean, world: string, player: string, tab: string | null, want: string | null, offered: { name: unknown; color: unknown } | null = null, device: string | null = null): Promise<{ seats: number; seat: SeatRecord } | "full" | 0> {
     const seats = this.seatsOf(key, live);
     if (seats === 0) return 0;
     const who = { world, player, tab };
-    const ids = this.seatIds(key);
+    // Only the usernames this device may play as: its own, and those nobody's device has claimed yet.
+    const ids = this.seatRows(key).filter((r) => mayUse(r, device)).map((r) => r.id);
     let outcome = seating(this.seated(key), ids, who, want);
     // Before turning anyone away, make sure the seats are really in use: a world that restarted may never have said its builders left.
     if (outcome === "full" || (want && outcome.seat !== want)) {
@@ -304,6 +313,8 @@ export class Ledger extends DurableObject<LedgerEnv> {
     this.ctx.storage.sql.exec("INSERT OR REPLACE INTO playing (key, world, player, tab, since, seat) VALUES (?, ?, ?, ?, ?, ?)", key, world, player, tab, Date.now(), outcome.seat);
     const row = this.seatRow(outcome.seat)!;
     if (row.used === 0) this.firstUse(row, offered, tab);
+    // The first device to play as a username claims it.
+    if (!row.device && device) this.ctx.storage.sql.exec("UPDATE seats SET device = ? WHERE id = ?", device, row.id);
     // (Its own old connection, from the same tab, is replaced, not sent back to visiting.)
     await this.tell(outcome.leaves.filter((s) => !(s.world === world && s.player === player) && (!tab || s.tab !== tab)));
     return { seats, seat: toSeat(this.seatRow(outcome.seat)!) };
@@ -322,11 +333,55 @@ export class Ledger extends DurableObject<LedgerEnv> {
   // ── Seats and their usernames ───────────────────────────────────────────
 
   /** The key's seats for "Who's playing?", and whether someone is on each now. Empty for a key that is no good. */
-  async seatList(key: string, live: boolean): Promise<SeatChoice[]> {
+  async seatList(key: string, live: boolean, device: string | null = null): Promise<SeatChoice[]> {
     if (this.seatsOf(key, live) === 0) return [];
     await this.sweep(key);
     const busy = new Set(this.seated(key).map((s) => s.seat));
-    return this.seatRows(key).map((r) => ({ id: r.id, name: r.name, color: r.color, busy: busy.has(r.id) }));
+    return this.seatRows(key).map((r) => ({ id: r.id, name: r.name, color: r.color, busy: busy.has(r.id), ...(mayUse(r, device) ? {} : { locked: true }) }));
+  }
+
+  /** The device a username belongs to lets it go: from now the next device to play as it claims it. False when it is not this device's. */
+  letGo(key: string, live: boolean, id: string, device: string): boolean {
+    const row = this.seatRow(id);
+    if (!row || row.key !== key || this.seatsOf(key, live) === 0 || row.device !== device) return false;
+    this.ctx.storage.sql.exec("UPDATE seats SET device = '' WHERE id = ?", id);
+    return true;
+  }
+
+  /**
+   * A username on a lost (or wiped) device: a one-time link, for the buyer's
+   * email, that frees it for any device. Null when it is not the key's, is
+   * nobody's device's anyway, or the key has no email.
+   */
+  freeToken(key: string, live: boolean, id: string): { token: string; email: string; name: string } | null {
+    const row = this.seatRow(id);
+    const owner = this.get(key);
+    if (!row || row.key !== key || !row.device || !owner || owner.status !== "paid" || owner.live !== live || !owner.email) return null;
+    const token = [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    this.ctx.storage.sql.exec("DELETE FROM tokens WHERE expires < ?", Date.now());
+    // (Kept with the replace links: its "key" is the seat's, marked, so it is never taken for a key.)
+    this.ctx.storage.sql.exec("INSERT INTO tokens (token, key, expires) VALUES (?, ?, ?)", token, `seat:${id}`, Date.now() + FREE_TOKEN_MS);
+    return { token, email: owner.email, name: row.name };
+  }
+
+  /** Uses a free link: the username is nobody's device's now. Its name, or null for a used, expired or unknown link. */
+  freeSeat(token: string): string | null {
+    const sql = this.ctx.storage.sql;
+    const t = sql.exec<{ key: string; expires: number }>("SELECT key, expires FROM tokens WHERE token = ?", token).toArray()[0];
+    if (!t || !t.key.startsWith("seat:")) return null;
+    sql.exec("DELETE FROM tokens WHERE token = ?", token);
+    if (t.expires < Date.now()) return null;
+    const row = this.seatRow(t.key.slice("seat:".length));
+    if (!row) return null;
+    sql.exec("UPDATE seats SET device = '' WHERE id = ?", row.id);
+    return row.name;
+  }
+
+  /** The owner frees a username from its device (support). */
+  adminFreeSeat(id: string): boolean {
+    if (!this.seatRow(id)) return false;
+    this.ctx.storage.sql.exec("UPDATE seats SET device = '' WHERE id = ?", id);
+    return true;
   }
 
   /** The seats of a key it has now (not ones it lost), in order. */
@@ -371,9 +426,11 @@ export class Ledger extends DurableObject<LedgerEnv> {
    * theirs at once, and the old one is free for anyone. "taken": someone has it;
    * "bad": nothing usable was left of it (or it is not the key's seat).
    */
-  renameSeat(key: string, live: boolean, id: string, rawName: unknown, rawColor?: unknown): { name: string; color: string } | { error: "taken" | "bad" } {
+  renameSeat(key: string, live: boolean, id: string, rawName: unknown, rawColor?: unknown, device?: string | null): { name: string; color: string } | { error: "taken" | "bad" } {
     const row = this.seatRow(id);
     if (!row || row.key !== key || this.seatsOf(key, live) === 0) return { error: "bad" };
+    // (From the home page, only the device the username belongs to renames it. In a world, the player is on it already.)
+    if (device !== undefined && !mayUse(row, device)) return { error: "bad" };
     return this.setSeatName(row, rawName, rawColor);
   }
 
@@ -560,7 +617,9 @@ export class Ledger extends DurableObject<LedgerEnv> {
     sql.exec("UPDATE purchases SET key = ? WHERE key = ? AND done = 0", key, old.key);
     sql.exec("UPDATE keys SET status = 'retired' WHERE key = ?", old.key);
     // The same players, with the same usernames (and worlds), on the new key.
-    sql.exec("UPDATE seats SET key = ? WHERE key = ?", key, old.key);
+    // (Its usernames go with it, belonging to no device now: a leaked key's taker may have claimed some, and
+    // only the buyer has the new key, so whichever of their devices plays as one first gets it.)
+    sql.exec("UPDATE seats SET key = ?, device = '' WHERE key = ?", key, old.key);
     sql.exec("DELETE FROM tokens WHERE key = ?", old.key);
     await this.unseat(this.seated(old.key));
     return { key, old: old.key, email: old.email, seats: old.seats };
@@ -579,6 +638,12 @@ export class Ledger extends DurableObject<LedgerEnv> {
     return row ? toRecord(row) : null;
   }
 }
+
+/** Whether a device may play as a username: it is that device's, or nobody's yet. (No device known: only nobody's.) */
+const mayUse = (r: { device: string }, device: string | null): boolean => !r.device || r.device === device;
+
+/** How long a link that frees a username works, ms. */
+const FREE_TOKEN_MS = 24 * 3600_000;
 
 const toSeat = (r: SeatRow): SeatRecord => ({ id: r.id, key: r.key, slot: r.slot, name: r.name, color: r.color });
 

@@ -1197,3 +1197,8 @@ html.arriving #loading {
 #mine-delete-sure { flex: 1 1 100%; justify-content: flex-start; gap: 10px; margin: 0; }
 #mine-delete-sure .note { flex: 1; text-align: left; }
 .mine-foot:has(#mine-delete-sure:not([hidden])) .buttons { margin-left: auto; }
+
+/* Under Play as: why a name of another device's cannot be picked (and the link that frees it), or that this device's stays here. */
+.seat-note { grid-column: 1 / -1; margin: 6px 0 0; font-size: 13px; font-weight: 700; line-height: 1.4; opacity: 0.8; text-align: left; }
+.seat-note[hidden] { display: none; }
+.seat-note .link { font-size: inherit; }

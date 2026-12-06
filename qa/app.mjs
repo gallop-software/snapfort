@@ -198,7 +198,7 @@ const b = await install("restore", stay, { prefs: { "snapfort.identity": JSON.st
 b.serve(stay);
 await b.open();
 await b.ready();
-check("a name and device cleared from web storage come back", (await b.page.textContent("#me-name")) === "Kept Koala" && (await b.page.evaluate(() => localStorage.getItem("snapfort.device"))) === "abcdefghij0123456789xyz0");
+check("a name and device cleared from web storage come back", (await b.page.textContent("#me-name")) === "Kept Koala" && (await b.page.evaluate(() => localStorage.getItem("snapfort.device"))) === "abcdefghij0123456789xyz0", `${await b.page.textContent("#me-name")} · ${await b.page.evaluate(() => localStorage.getItem("snapfort.device"))}`);
 await b.page.context().close();
 
 // ── Updating as it opens ─────────────────────────────────────────────────

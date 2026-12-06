@@ -7,7 +7,8 @@ const keys = await fetch(`${base}/admin/keys?email=qa@snapfort.io`, { headers: {
 const key = keys.find((k) => (k.seats ?? 1) >= 2 && k.paid !== false)?.key;
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--enable-unsafe-webgpu", "--use-angle=metal", "--ignore-gpu-blocklist"] });
 const context = await browser.newContext({ viewport: { width: 1280, height: 760 } });
-await context.addInitScript((k) => { localStorage.setItem("snapfort.key", k); localStorage.setItem("snapfort.tips", "done"); localStorage.setItem("snapfort.snapwars.intro", "seen"); }, key);
+// (The same device every run: a username of the QA key belongs to the device that first plays as it.)
+await context.addInitScript((k) => { localStorage.setItem("snapfort.device", "qalive0room00000"); localStorage.setItem("snapfort.key", k); localStorage.setItem("snapfort.tips", "done"); localStorage.setItem("snapfort.snapwars.intro", "seen"); }, key);
 const page = await context.newPage();
 await page.goto(`${base}/snapwars`);
 await page.waitForSelector("body.ready", { timeout: 40000 });

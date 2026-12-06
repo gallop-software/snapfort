@@ -434,10 +434,11 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
   /** Why they wait, in a few words. */
   function seatsTaken(): string {
     if (waiting === "elsewhere") return "Your key changed";
-    return store.seats > 1 ? `All ${store.seats} players on your key are playing` : "Your key is in use on another device";
+    // (A player belongs to the device it is on: those of other devices are as taken as those playing now.)
+    return store.seats > 1 ? `All ${store.seats} players on your key are playing or on other devices` : "Your key is in use on another device";
   }
   /** When building opens again, said after seatsTaken. */
-  const whenFree = () => (store.seats > 1 ? "you can build when one of them stops" : "you can build when it's free");
+  const whenFree = () => (store.seats > 1 ? "you can build when one of them is free here" : "you can build when it's free");
   /** The unlock panel: the Full Game for so many players, or (`add`) more seats on the key this device has. */
   function offerUnlock(add = false): void {
     store.offer(add);

@@ -139,7 +139,8 @@ export function startHome(enter: (href: string) => void): void {
   if (theStore().key) {
     void picker.refresh().then(() => {
       if (!active) return;
-      const mine = picker.seats.find((s) => s.id === loadSeat()) ?? picker.seats.find((s) => !s.busy);
+      // (Never one that belongs to another device.)
+      const mine = picker.seats.find((s) => s.id === loadSeat() && !s.locked) ?? picker.seats.find((s) => !s.busy && !s.locked);
       if (!mine) return;
       playAs(mine);
       picker.setCurrent(mine.id);

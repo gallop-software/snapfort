@@ -21,7 +21,7 @@ import {
   type WireVec,
 } from "./protocol";
 import { siteSocket } from "./site";
-import { loadSeat, saveSeat } from "./seat";
+import { deviceId, loadSeat, saveSeat } from "./seat";
 
 export interface WelcomeExtras {
   crews: [string, string][];
@@ -395,27 +395,6 @@ export function tabId(): string {
   return id;
 }
 
-/**
- * This browser's device id: the same every visit (it lives in localStorage),
- * so a block or a ban lasts (see moderation.ts). Where storage is blocked, one
- * for this visit.
- */
-let visitDevice = "";
-export function deviceId(): string {
-  try {
-    const saved = localStorage.getItem("snapfort.device");
-    if (saved && /^[a-z0-9]{16,40}$/.test(saved)) return saved;
-  } catch {
-    // Storage blocked: one for this visit.
-  }
-  visitDevice ||= Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => (b % 36).toString(36)).join("");
-  try {
-    localStorage.setItem("snapfort.device", visitDevice);
-  } catch {
-    // Kept for this visit only.
-  }
-  return visitDevice;
-}
 
 /** The shared world's address on the game's server (`place`: a private world's id). */
 export function worldUrl(env: string, place: string | null = null): string {

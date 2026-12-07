@@ -89,6 +89,14 @@ export interface NetHandlers {
   owned(what: "rename" | "let" | "unmake", error?: string): void;
 }
 
+/** When anyone last touched this page (a key, the mouse, a touch), performance.now(). */
+let touchedAt = 0;
+if (typeof window !== "undefined") {
+  for (const type of ["keydown", "pointerdown", "pointermove", "wheel", "touchstart"]) {
+    window.addEventListener(type, () => (touchedAt = performance.now()), { capture: true, passive: true });
+  }
+}
+
 /** How often this builder's position goes out while they move, ms. */
 const MOVE_INTERVAL = 100;
 /**
@@ -136,7 +144,7 @@ export class NetClient {
     this.ws = ws;
     ws.onopen = () => {
       this.heardAt = performance.now();
-      this.raw({ t: "hello", v: PROTOCOL_VERSION, name: this.identity.name, ...(this.identity.chosen ? { chosen: true } : {}), color: this.identity.color, build: pageBuild(), tab: tabId(), device: deviceId(), ...(this.key ? { key: this.key } : {}), ...(this.key && loadSeat() ? { seat: loadSeat()! } : {}) });
+      this.raw({ t: "hello", v: PROTOCOL_VERSION, name: this.identity.name, ...(this.identity.chosen ? { chosen: true } : {}), color: this.identity.color, build: pageBuild(), tab: tabId(), device: deviceId(), idle: Math.round(performance.now() - touchedAt), ...(this.key ? { key: this.key } : {}), ...(this.key && loadSeat() ? { seat: loadSeat()! } : {}) });
     };
     ws.onmessage = (event) => {
       this.heardAt = performance.now();

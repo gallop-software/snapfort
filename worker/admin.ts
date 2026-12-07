@@ -20,6 +20,12 @@ export interface AdminPlayer {
   uid: string | null;
   /** When they joined (ms). */
   joined: number | null;
+  /**
+   * When they last did something there (moved, looked around, built, chatted), ms: long ago, they are away
+   * (the page is open, nobody is at it). On joining, as long ago as their page was last touched.
+   * null: a page too old to say (it is outdated: it cannot play until it reloads).
+   */
+  active: number | null;
   /** "paid": on a seat of a Full Game key; "waiting": has a good key, every seat of it in use; "free": no key. */
   status: "paid" | "waiting" | "free";
   /** Their key (paid or waiting), with its buyer's email and its seats. The email is the buyer's: everyone sharing the key shows the same one. */
@@ -147,7 +153,7 @@ export async function overview(env: Env): Promise<AdminOverview> {
       players: r.players.map((p): AdminPlayer => {
         const key = p.key ?? p.spare;
         const owner = key ? owners[key] : undefined;
-        return { id: p.id, name: p.name, color: p.color, uid: p.uid ?? null, joined: p.joined, status: p.key ? "paid" : p.spare ? "waiting" : "free", key, email: owner?.email ?? null, seats: owner?.seats ?? null, builder: p.builder, outdated: p.outdated };
+        return { id: p.id, name: p.name, color: p.color, uid: p.uid ?? null, joined: p.joined, active: p.active, status: p.key ? "paid" : p.spare ? "waiting" : "free", key, email: owner?.email ?? null, seats: owner?.seats ?? null, builder: p.builder, outdated: p.outdated };
       }),
     };
   });

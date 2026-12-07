@@ -79,6 +79,11 @@ interface Attachment extends WirePlayer {
   here?: boolean;
   /** When they joined (ms): until their first heartbeat, that counts as heard from. */
   joined?: number;
+  /**
+   * When they last did something here (moved, looked around, built, chatted), ms; on joining, as long
+   * ago as their page says it was last touched. Missing: a page too old to say (it is outdated, so cannot play).
+   */
+  active?: number;
   /** In a private world: builds there because its owner let their key in. */
   letIn?: boolean;
   /** The seat of `key` they play on (its username is their name). */
@@ -88,6 +93,14 @@ interface Attachment extends WirePlayer {
 /** How often silent connections are looked for, and how long silence lasts before one is dropped, ms. */
 const SWEEP_MS = 30_000;
 const STALE_MS = 90_000;
+/** What a player does (not what their page sends by itself): it says they are at the screen. */
+const DOINGS = new Set(["act", "move", "say", "fire", "board", "leave", "w", "let", "rename", "unmake", "name", "report"]);
+/** Just after joining, a page sends some of those by itself (where it stands, again): not counted as doing. */
+const SETTLING_MS = 5_000;
+/** How stale the kept `active` may get before it is written to the socket again (it survives hibernation there), ms. */
+const ACTIVE_KEEP_MS = 30_000;
+/** The longest idle a page is believed about (a week), ms. */
+const IDLE_CAP_MS = 7 * 24 * 3_600_000;
 /** Most builders connected at once. */
 const MAX_PLAYERS = 120;
 /** Most pieces in the world. */
@@ -149,7 +162,7 @@ export interface Roster {
   joins: number;
   /** The build of the code this world is running (an old one: it has not restarted since a deploy). */
   code?: string;
-  players: { id: string; name: string; color: string; uid: string | null; joined: number | null; builder: boolean; key: string | null; spare: string | null; outdated: boolean }[];
+  players: { id: string; name: string; color: string; uid: string | null; joined: number | null; active: number | null; builder: boolean; key: string | null; spare: string | null; outdated: boolean }[];
 }
 
 /**
@@ -313,6 +326,7 @@ export class World extends DurableObject<Env> {
     const player = this.players.get(ws);
     if (msg.t === "hello") return this.hello(ws, msg);
     if (!player) return;
+    if (typeof msg.t === "string" && DOINGS.has(msg.t)) this.doing(ws, player);
     switch (msg.t) {
       case "act":
         if (player.outdated) return this.refuseAll(ws, msg.seq, msg.ops);
@@ -480,6 +494,7 @@ export class World extends DurableObject<Env> {
     const build = typeof msg.build === "string" ? msg.build.slice(0, 40) : undefined;
     const outdated = !!build && olderBuild(build, BUILD_ID);
     const player: Attachment = { id, name: guest.name, color: cleanColor(msg.color), builder, tab, build, outdated, joined: Date.now() };
+    if (typeof msg.idle === "number" && Number.isFinite(msg.idle) && msg.idle >= 0) player.active = player.joined! - Math.min(msg.idle, IDLE_CAP_MS);
     if (uid) player.uid = uid;
     if (access.key) player.key = access.key;
     if (access.spare) player.spare = access.spare;
@@ -521,6 +536,15 @@ export class World extends DurableObject<Env> {
   }
 
   /** A builder plays now: everyone is told they joined (not when they are only back after a moment). */
+  /** They did something: they are at the screen (for the admin panel's "away"). */
+  private doing(ws: WebSocket, player: Attachment): void {
+    const now = Date.now();
+    if (now - (player.joined ?? 0) < SETTLING_MS) return;
+    const before = player.active ?? 0;
+    player.active = now;
+    if (now - before > ACTIVE_KEEP_MS) ws.serializeAttachment(player);
+  }
+
   private begins(ws: WebSocket, player: Attachment): void {
     if (player.here) return;
     player.here = true;
@@ -798,7 +822,7 @@ export class World extends DurableObject<Env> {
       pieces: this.build.size,
       joins,
       code: BUILD_ID,
-      players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, uid: p.uid ?? null, joined: p.joined ?? null, builder: p.builder === true, key: p.key ?? null, spare: p.spare ?? null, outdated: p.outdated === true })),
+      players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, uid: p.uid ?? null, joined: p.joined ?? null, active: p.active ?? null, builder: p.builder === true, key: p.key ?? null, spare: p.spare ?? null, outdated: p.outdated === true })),
     };
   }
 

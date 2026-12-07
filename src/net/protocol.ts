@@ -116,6 +116,8 @@ export type ClientMessage =
       device?: string;
       /** The seat of the key this device played on last, or picked in "Play as" (taken only if nobody is on it). */
       seat?: string;
+      /** How long since anyone touched this page (a key, the mouse, a touch), ms: a tab left open that joins again is still away. */
+      idle?: number;
     }
   /**
    * A key bought or typed in while here: asks again whether building is open

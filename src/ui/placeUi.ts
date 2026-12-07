@@ -1,4 +1,4 @@
-import { loadSeat } from "../net/seat";
+import { deviceId, loadSeat, saveSeat } from "../net/seat";
 import { OWNABLE, ROOM_WORLD, worldOf } from "../worlds";
 import { herePicture, pictureOf } from "./worlds";
 import { site } from "../net/site";
@@ -103,7 +103,7 @@ export class NewWorldPanel {
     if (c.loading || !c.more) return;
     c.loading = true;
     try {
-      const response = await fetch(site("/api/places"), { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", body: JSON.stringify({ offset: c.offset, limit: PLACES_PAGE, key: this.key(), seat: loadSeat() }) });
+      const response = await fetch(site("/api/places"), { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", body: JSON.stringify({ offset: c.offset, limit: PLACES_PAGE, key: this.key(), seat: loadSeat(), device: deviceId() }) });
       const page = (await response.json()) as { places?: PlaceCard[]; more?: boolean };
       if (c !== this.copies) return;
       const places = page.places ?? [];
@@ -140,7 +140,7 @@ export class NewWorldPanel {
     const key = this.key();
     if (!key) return;
     try {
-      const response = await fetch(site("/api/places/mine"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key, seat: loadSeat() }) });
+      const response = await fetch(site("/api/places/mine"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key, seat: loadSeat(), device: deviceId() }) });
       const { places } = (await response.json()) as { places?: unknown[] };
       if (places) el("newworld-count").textContent = `You have ${places.length} of ${MOST_PLACES} worlds`;
     } catch {
@@ -161,8 +161,10 @@ export class NewWorldPanel {
     const button = el<HTMLButtonElement>("newworld-make");
     button.disabled = true;
     try {
-      const response = await fetch(site("/api/places/new"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(this.from ? { key, seat: loadSeat(), from: this.from, name } : { key, seat: loadSeat(), kind: this.kind, name }) });
-      const data = (await response.json()) as { path?: string; error?: string };
+      const response = await fetch(site("/api/places/new"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(this.from ? { key, seat: loadSeat(), device: deviceId(), from: this.from, name } : { key, seat: loadSeat(), device: deviceId(), kind: this.kind, name }) });
+      const data = (await response.json()) as { path?: string; seat?: string; error?: string };
+      // (Made as this player: the one this page goes in as.)
+      if (data.path && data.seat) saveSeat(data.seat);
       if (data.path) return this.onMade(data.path);
       this.say(data.error ?? "That did not work. Try again.");
       // The world to copy has gone: the ones that are there, again.
@@ -233,8 +235,10 @@ export class NewWarPanel {
     const buttons = [...el("newwar-modes").querySelectorAll<HTMLButtonElement>("button")];
     for (const b of buttons) b.disabled = true;
     try {
-      const response = await fetch(site("/api/wars/new"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key, seat: loadSeat(), mode }) });
-      const data = (await response.json()) as { path?: string; error?: string };
+      const response = await fetch(site("/api/wars/new"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key, seat: loadSeat(), device: deviceId(), mode }) });
+      const data = (await response.json()) as { path?: string; seat?: string; error?: string };
+      // (Made as this player: the one this page goes in as.)
+      if (data.path && data.seat) saveSeat(data.seat);
       if (data.path) return this.onMade(data.path);
       this.say(data.error ?? "That did not work. Try again.");
     } catch {

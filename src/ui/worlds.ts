@@ -1,4 +1,4 @@
-import { loadSeat, tabId } from "../net/seat";
+import { deviceId, loadSeat, tabId } from "../net/seat";
 import type { Environment } from "../game/environments";
 import { MATERIALS, type MaterialId } from "../game/pieces";
 import { pieceLabel } from "../game/environments";
@@ -254,7 +254,7 @@ const onHome = () => !!here && !here.env && !document.hidden;
 async function fetchPlaces(offset: number, limit = PLACES_PAGE): Promise<{ places: PlaceCard[]; more: boolean; online?: Online } | null> {
   try {
     const query = here?.testWorld ? `?world=${encodeURIComponent(here.testWorld)}` : "";
-    const response = await fetch(site(`/api/places${query}`), { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", body: JSON.stringify({ offset, limit, key: savedKey(), seat: loadSeat(), ...(onHome() ? { tab: tabId(), name: loadIdentity().name, color: loadIdentity().color } : {}) }) });
+    const response = await fetch(site(`/api/places${query}`), { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", body: JSON.stringify({ offset, limit, key: savedKey(), seat: loadSeat(), device: deviceId(), ...(onHome() ? { tab: tabId(), name: loadIdentity().name, color: loadIdentity().color } : {}) }) });
     if (!response.ok) return null;
     const page = (await response.json()) as { places: PlaceCard[]; more: boolean; online?: Online };
     if (page.online) paintOnline(page.online);

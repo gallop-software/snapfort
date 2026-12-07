@@ -203,6 +203,14 @@ check("the owner can let the other player on their key build, like anyone", awai
 await sisterRow.locator("[data-act=let]").evaluate((b) => b.click());
 check("…and then they build there", await until(async () => (await me(sisterPage)).builder === true), JSON.stringify(await me(sisterPage)));
 const sisterDevice = await deviceOf(sisterPage);
+// A world is made by the player its device plays as, whoever the page remembers (a device that still remembers
+// another device's username once made worlds for that player, and then could only visit them).
+const asOther = await post("/api/places/new", { key, seat: s0, device: sisterDevice, kind: "earth", name: `Hers ${run}` });
+check("a device that remembers another device's player makes a world as its own player", asOther.seat === s1 && (await mine(s1)).includes(asOther.id) && !(await mine(s0)).includes(asOther.id), JSON.stringify(asOther));
+check("…and its list and its count are its own player's too", ((await post("/api/places/mine", { key, seat: s0, device: sisterDevice })).places ?? []).length === 2 && ((await post("/api/places", { key, seat: s0, device: sisterDevice, limit: 60 })).places ?? []).filter((c) => c.mine).length === 2);
+const nobody = await post("/api/places/new", { key, seat: s0, device: "qanobodysdevice0000", kind: "earth", name: `Nobody ${run}` });
+check("a device with no player it may be on the key makes none", nobody.status === 403 && /another device/.test(nobody.error ?? ""), JSON.stringify(nobody));
+if (asOther.id) await admin(`/admin/place-delete?id=${asOther.id}`);
 for (const p of [ownerPage, sisterPage, stranger]) await p.context().close();
 
 const moved = await admin("/admin/migrate-seats");

@@ -194,6 +194,12 @@ function roomOf(url: URL, place: Environment): string {
 
 /** Where links in emails go: the real site, or this dev server. */
 /** A device id a page sent, as the uid the server keeps for it (see moderation.ts); null for none. */
+/** Said to a device with a good key and no username it may play as: nothing can be made as nobody. */
+const NO_USERNAME = "Every username on this key belongs to another device.";
+
+/** The device a page says it is, for playerOf: its uid; undefined when it sent none (a page from before they were sent). */
+const deviceOf = async (value: unknown): Promise<string | null | undefined> => (value === undefined || value === null ? undefined : await deviceUid(value));
+
 const deviceUid = async (value: unknown): Promise<string | null> => {
   const device = cleanDevice(value);
   return device ? await uidOf(device) : null;
@@ -282,24 +288,26 @@ async function api(url: URL, request: Request, env: Env, ctx: ExecutionContext):
     case "/api/places": {
       if (request.method !== "POST") return new Response("Use POST", { status: 405 });
       // (`tab`, with its player's `name` and `color`: sent by a home page on screen, so it counts as on the site.)
-      const body = (await request.json().catch(() => ({}))) as { offset?: unknown; key?: unknown; seat?: unknown; limit?: unknown; tab?: unknown; name?: unknown; color?: unknown };
+      const body = (await request.json().catch(() => ({}))) as { offset?: unknown; key?: unknown; seat?: unknown; limit?: unknown; tab?: unknown; name?: unknown; color?: unknown; device?: unknown };
       const offset = Number.isInteger(body.offset) ? Math.max(0, Math.min(5_000, body.offset as number)) : 0;
       const limit = Number.isInteger(body.limit) ? Math.max(1, Math.min(PLACES_PAGE, body.limit as number)) : PLACES_PAGE;
       const publics = WORLDS.map((w) => ({ id: w.id, name: w.name, room: roomOf(url, w) }));
       const key = cleanKey(body.key);
-      const seat = key ? await ledger(env).playerOf(key, live, cleanSeatId(body.seat)) : null;
+      const seat = key ? await ledger(env).playerOf(key, live, cleanSeatId(body.seat), await deviceOf(body.device)) : null;
       const tab = cleanTab(body.tab);
       const list = await atlas(env).list(publics, offset, limit, key ? { key, seat } : null, tab ? { tab, name: usableName(body.name), color: cleanColor(body.color) } : null);
       return Response.json(list, { headers: { "Cache-Control": "no-store" } });
     }
 
-    // A paid player makes a private world: POST { key, seat, kind, name } (seat: which player of the key; each has worlds of their own),
+    // A paid player makes a private world: POST { key, seat, device, kind, name } (seat and device: which player of the key, see playerOf; each has worlds of their own),
     // or { key, seat, from, name } for a copy of a private world (anyone's), with everything built in it. Answers with its id and address.
     case "/api/places/new": {
       if (request.method !== "POST") return new Response("Use POST", { status: 405 });
-      const body = (await request.json().catch(() => ({}))) as { key?: unknown; seat?: unknown; kind?: unknown; name?: unknown; from?: unknown };
+      const body = (await request.json().catch(() => ({}))) as { key?: unknown; seat?: unknown; kind?: unknown; name?: unknown; from?: unknown; device?: unknown };
       const key = cleanKey(body.key);
-      const seat = key ? await ledger(env).playerOf(key, live, cleanSeatId(body.seat)) : null;
+      const seat = key ? await ledger(env).playerOf(key, live, cleanSeatId(body.seat), await deviceOf(body.device)) : null;
+      // (A good key, and no player: every username on it belongs to another device.)
+      if (key && !seat && (await ledger(env).playerOf(key, live, null))) return Response.json({ error: NO_USERNAME }, { status: 403 });
       if (!key || !seat) return Response.json({ error: "Making a world comes with the Full Game." }, { status: 403 });
       const copying = body.from !== undefined && body.from !== null;
       const from = copying ? cleanPlaceId(body.from) : null;
@@ -316,23 +324,24 @@ async function api(url: URL, request: Request, env: Env, ctx: ExecutionContext):
           return Response.json({ error: "That world could not be copied. Try again." }, { status: 500 });
         }
       }
-      return Response.json({ id: made.id, path: placePath(made.id) });
+      return Response.json({ id: made.id, path: placePath(made.id), seat });
     }
 
     // A paid player makes a SnapWars room: POST { key, seat, mode } (mode: ffa, four or two). As many as they like; it is named for them. Answers with its id and address.
     case "/api/wars/new": {
       if (request.method !== "POST") return new Response("Use POST", { status: 405 });
-      const body = (await request.json().catch(() => ({}))) as { key?: unknown; seat?: unknown; mode?: unknown };
+      const body = (await request.json().catch(() => ({}))) as { key?: unknown; seat?: unknown; mode?: unknown; device?: unknown };
       if (!ROOM_WORLD) return new Response("Not found", { status: 404 });
       const key = cleanKey(body.key);
-      const seat = key ? await ledger(env).playerOf(key, live, cleanSeatId(body.seat)) : null;
+      const seat = key ? await ledger(env).playerOf(key, live, cleanSeatId(body.seat), await deviceOf(body.device)) : null;
+      if (key && !seat && (await ledger(env).playerOf(key, live, null))) return Response.json({ error: NO_USERNAME }, { status: 403 });
       if (!key || !seat) return Response.json({ error: `Starting a ${ROOM_WORLD.name} comes with the Full Game.` }, { status: 403 });
       const mode = cleanWarMode(body.mode);
       if (!mode) return Response.json({ error: "Choose free for all, 4 teams or 2 teams." }, { status: 400 });
       const who = (await ledger(env).seatsFor(key)).find((s) => s.id === seat);
       const made = await atlas(env).createWar(key, seat, ROOM_WORLD.id, mode, who ? `${who.name}'s ${ROOM_WORLD.name}` : ROOM_WORLD.name);
       if ("error" in made) return Response.json(made, { status: 400 });
-      return Response.json({ id: made.id, path: placePath(made.id) });
+      return Response.json({ id: made.id, path: placePath(made.id), seat });
     }
 
     // A key's players for "Who's playing?": POST { key, device } → each seat's username, whether someone is on it now,
@@ -410,9 +419,9 @@ async function api(url: URL, request: Request, env: Env, ctx: ExecutionContext):
     // The worlds a player has made: POST { key, seat }.
     case "/api/places/mine": {
       if (request.method !== "POST") return new Response("Use POST", { status: 405 });
-      const body = (await request.json().catch(() => ({}))) as { key?: unknown; seat?: unknown };
+      const body = (await request.json().catch(() => ({}))) as { key?: unknown; seat?: unknown ; device?: unknown };
       const key = cleanKey(body.key);
-      const seat = key ? await ledger(env).playerOf(key, live, cleanSeatId(body.seat)) : null;
+      const seat = key ? await ledger(env).playerOf(key, live, cleanSeatId(body.seat), await deviceOf(body.device)) : null;
       return Response.json({ places: key && seat ? await atlas(env).mine({ key, seat }) : [] }, { headers: { "Cache-Control": "no-store" } });
     }
 

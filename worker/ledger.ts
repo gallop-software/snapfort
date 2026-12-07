@@ -390,14 +390,24 @@ export class Ledger extends DurableObject<LedgerEnv> {
   }
 
   /**
-   * Which player of a paid key is asking: `want` if it is one of the key's
-   * seats now, else its first; null when the key is no good. (A page that has
-   * never played yet has no seat of its own: it is the key's first player.)
+   * Which player of a paid key is asking, away from any world (the home page:
+   * whose worlds are "yours", and whose a new one is): the one this device
+   * would play as. `want` (the player the page remembers) if this device may
+   * play as it; else a username that is this device's; else the first that is
+   * nobody's device's yet (a page that has never played). Null when the key is
+   * no good, or every username on it belongs to another device. A world made
+   * is then its maker's when they walk into it: joining goes by the device too
+   * (see claim).
+   * (`device` undefined, a page from before devices were sent: `want` if it is
+   * one of the key's, else its first.)
    */
-  playerOf(key: string, live: boolean, want: string | null): string | null {
+  playerOf(key: string, live: boolean, want: string | null, device?: string | null): string | null {
     if (this.seatsOf(key, live) === 0) return null;
-    const ids = this.seatIds(key);
-    return want && ids.includes(want) ? want : (ids[0] ?? null);
+    const rows = this.seatRows(key);
+    if (device === undefined) return want && rows.some((r) => r.id === want) ? want : (rows[0]?.id ?? null);
+    const usable = rows.filter((r) => mayUse(r, device));
+    if (want && usable.some((r) => r.id === want)) return want;
+    return (usable.find((r) => !!r.device) ?? usable[0])?.id ?? null;
   }
 
   /** Each of these keys' first player (moving worlds made before they belonged to players). */

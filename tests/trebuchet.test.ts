@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { BuildState, type BuildOp } from "../src/game/buildState";
-import { CELL, LEVEL } from "../src/game/constants";
+import { CELL } from "../src/game/constants";
 import type { Piece, PieceSpec } from "../src/game/pieces";
 import { findLooseAfterRemoval, findUnsupported } from "../src/game/structure";
-import { checkRange, findImpact, launchPoint, maxRange, openAirTarget, planFlight, positionAt, strike, throwVelocity, type Vec } from "../src/game/trebuchet";
+import { TARGET_HALF, TARGET_TOP, findImpact, launchPoint, openAirTarget, planFlight, reachInWorld, positionAt, strike, throwVelocity, type Vec } from "../src/game/trebuchet";
 import { PLAIN } from "./plain";
 
 const TREBUCHET = PLAIN.siege;
@@ -35,15 +35,23 @@ describe("trebuchet aim", () => {
     }
   });
 
-  it("has a minimum range, and a maximum that grows with height", () => {
-    const ground = piece({ type: "trebuchet", x: 0, y: 0, z: 0, rot: 0 }, "t0");
-    const high = piece({ type: "trebuchet", x: 0, y: 8, z: 0, rot: 0 }, "t1");
-    expect(maxRange(high, PLAIN) - maxRange(ground, PLAIN)).toBeCloseTo(8 * LEVEL);
-    expect(checkRange(ground, [2.5 + 10, 0, 2.5], PLAIN)).toBe("near");
-    expect(maxRange(ground, PLAIN)).toBe(300);
-    expect(checkRange(ground, [2.5 + 290, 0, 2.5], PLAIN)).toBe("ok");
-    expect(checkRange(ground, [2.5 + 320, 0, 2.5], PLAIN)).toBe("far");
-    expect(checkRange(high, [2.5 + 320, 0, 2.5], PLAIN)).toBe("ok");
+  it("has no range: the stone goes through a target at its own feet, across the world, or straight overhead", () => {
+    const from: Vec = [2.5, 7, 2.5];
+    for (const to of [[4, 0, 2.5], [-590, 0, 590], [2.5, 400, 2.5]] as Vec[]) {
+      const f = planFlight(from, to, PLAIN);
+      expect(Number.isFinite(f.time) && f.time > 0).toBe(true);
+      const at = positionAt(f, f.time);
+      for (let i = 0; i < 3; i++) expect(at[i]).toBeCloseTo(to[i]!, 6);
+    }
+  });
+
+  it("keeps a target inside the world along the line of sight", () => {
+    expect(reachInWorld([0, 10, 0], [1, 0, 0], 2000)).toBeCloseTo(TARGET_HALF);
+    expect(reachInWorld([100, 10, 0], [-1, 0, 0], 2000)).toBeCloseTo(TARGET_HALF + 100);
+    expect(reachInWorld([0, 10, 0], [0, 1, 0], 2000)).toBeCloseTo(TARGET_TOP - 10);
+    expect(reachInWorld([0, 10, 0], [0, 0, -1], 250)).toBe(250);
+    // Looking down, the ground is what stops it, not this.
+    expect(reachInWorld([0, 10, 0], [0, -1, 0], 50)).toBe(50);
   });
 });
 
@@ -52,15 +60,15 @@ describe("aiming at open air", () => {
   const from: Vec = [launchPoint(t, PLAIN)[0], launchPoint(t, PLAIN)[1] + 0.8, launchPoint(t, PLAIN)[2]];
   const look = (yaw: number, up: number): Vec => [Math.sin(yaw) * Math.cos(up), Math.sin(up), Math.cos(yaw) * Math.cos(up)];
 
-  it("targets a point on the line of sight, in range, whichever way the builder looks", () => {
+  it("targets a point on the line of sight, a good way out, whichever way the builder looks", () => {
     for (const yaw of [0, 1, 2.5, -2]) {
-      for (const up of [0, 0.1, 0.5, 1, 1.3]) {
+      for (const up of [0, 0.1, 0.5, 1, 1.3, Math.PI / 2 - 0.01]) {
         const dir = look(yaw, up);
         const to = openAirTarget(t, from, dir, PLAIN);
-        expect(checkRange(t, to, PLAIN)).toBe("ok");
         // On the line of sight: the same direction from the eye.
         const d = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
-        expect(d).toBeLessThanOrEqual(maxRange(t, PLAIN));
+        expect(d).toBeGreaterThan(200);
+        expect(d).toBeLessThanOrEqual(PLAIN.siege.openAirRange + 1e-6);
         for (let i = 0; i < 3; i++) expect((to[i]! - from[i]!) / d).toBeCloseTo(dir[i]!, 6);
         // And the stone goes through it.
         const f = planFlight(launchPoint(t, PLAIN), to, PLAIN);
@@ -73,11 +81,15 @@ describe("aiming at open air", () => {
   it("stops at the ground when looking down", () => {
     const to = openAirTarget(t, from, look(0, -0.2), PLAIN);
     expect(to[1]).toBeCloseTo(0, 6);
-    expect(checkRange(t, to, PLAIN)).toBe("ok");
   });
 
-  it("is too close only when looking almost straight up", () => {
-    expect(checkRange(t, openAirTarget(t, from, look(0, Math.PI / 2 - 0.01), PLAIN), PLAIN)).toBe("near");
+  it("never leaves the world, from an engine at its edge", () => {
+    const edge = piece({ type: "trebuchet", x: 47, y: 0, z: 0, rot: 0 }, "edge");
+    const eye: Vec = [launchPoint(edge, PLAIN)[0], launchPoint(edge, PLAIN)[1] + 0.8, launchPoint(edge, PLAIN)[2]];
+    const far = { ...PLAIN, range: 1.6 };
+    const to = openAirTarget(edge, eye, look(Math.PI / 2, 0.1), far);
+    expect(to[0]).toBeLessThanOrEqual(TARGET_HALF + 1e-6);
+    expect(to[0]).toBeGreaterThan(TARGET_HALF - 1);
   });
 });
 
@@ -115,8 +127,8 @@ describe("what a stone hits", () => {
 });
 
 describe("damage", () => {
-  it("breaks wood in two hits, brick in four and metal in six", () => {
-    for (const [material, hits] of [["wood", 2], ["brick", 4], ["metal", 6]] as const) {
+  it("breaks wood in one hit, brick in two and metal in three", () => {
+    for (const [material, hits] of [["wood", 1], ["brick", 2], ["metal", 3]] as const) {
       const state = new BuildState();
       place(state, piece({ type: "wall", x: 0, y: 0, z: 0, rot: 0 }, "w", { material }));
       const damage = new Map<string, number>();

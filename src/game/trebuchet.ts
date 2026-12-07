@@ -5,8 +5,8 @@ import type { Environment } from "./environments";
 import { gridBox, type Piece } from "./pieces";
 
 /**
- * Siege engines (the trebuchet, or whatever a world has in its place): range,
- * the stone's flight and what a hit does. Shared by the server (which decides
+ * Siege engines (the trebuchet, or whatever a world has in its place): the
+ * stone's flight and what a hit does. Shared by the server (which decides
  * every shot) and the game (which draws it). The numbers are the world's
  * (Environment.siege). Distances in metres, times in seconds.
  */
@@ -30,33 +30,44 @@ export function launchPoint(t: Piece, env: Environment): Vec {
   return [x, y + env.siege.launchHeight, z];
 }
 
-/** Furthest it can throw: higher engines reach further. */
-export function maxRange(t: Piece, env: Environment): number {
-  return (env.siege.baseRange + t.y * LEVEL * env.siege.rangePerMetre) * env.range;
-}
-
 /** Horizontal distance from the trebuchet to a point. */
 export function rangeTo(t: Piece, target: Vec): number {
   const [x, , z] = trebuchetBase(t);
   return Math.hypot(target[0] - x, target[2] - z);
 }
 
-export type RangeCheck = "ok" | "near" | "far";
+/**
+ * An engine has no range (user, 2026-12-06): it fires at anything, however
+ * near or far, whichever way its builder looks. The only limit is the world's
+ * own: a target is a point within this far of the middle on x and z, and no
+ * higher than TARGET_TOP (the server takes no point further out than a metre
+ * past these).
+ */
+export const TARGET_HALF = 599;
+export const TARGET_TOP = 620;
 
-export function checkRange(t: Piece, target: Vec, env: Environment): RangeCheck {
-  const d = rangeTo(t, target);
-  return d < env.siege.minRange ? "near" : d > maxRange(t, env) ? "far" : "ok";
+/**
+ * How far along the line of sight from `from` in direction `dir` a target can
+ * be: `s` metres, or less where the line leaves the world first.
+ */
+export function reachInWorld(from: Vec, dir: Vec, s: number): number {
+  for (const i of [0, 2] as const) {
+    if (dir[i] > 1e-9) s = Math.min(s, (TARGET_HALF - from[i]) / dir[i]);
+    else if (dir[i] < -1e-9) s = Math.min(s, (-TARGET_HALF - from[i]) / dir[i]);
+  }
+  if (dir[1] > 1e-9) s = Math.min(s, (TARGET_TOP - from[1]) / dir[1]);
+  return Math.max(0, s);
 }
 
 /**
- * The target when the crosshair is on nothing (open sky): the point along the
- * line of sight from `from` in direction `dir` (a unit vector) at the edge of
- * the engine's range, so the shot goes the way the builder looks and carries
- * on past it. Never further than the range in a straight line either (looking
- * steeply up), nor under the ground.
+ * The target when the crosshair is on nothing (open sky): a point along the
+ * line of sight from `from` in direction `dir` (a unit vector), a good way
+ * out (the world's openAirRange), so the shot goes the way the builder looks
+ * and carries on past it. Never further than that in a straight line either
+ * (looking steeply up), nor under the ground, nor out of the world.
  */
 export function openAirTarget(t: Piece, from: Vec, dir: Vec, env: Environment): Vec {
-  const reach = maxRange(t, env) * 0.98;
+  const reach = env.siege.openAirRange * env.range;
   const [bx, , bz] = trebuchetBase(t);
   const ox = from[0] - bx, oz = from[2] - bz;
   const a = dir[0] * dir[0] + dir[2] * dir[2];
@@ -66,7 +77,7 @@ export function openAirTarget(t: Piece, from: Vec, dir: Vec, env: Environment): 
   const disc = b * b - 4 * a * c;
   if (a > 1e-9 && disc >= 0) s = Math.min(s, (-b + Math.sqrt(disc)) / (2 * a));
   if (dir[1] < -1e-6) s = Math.min(s, -from[1] / dir[1]);
-  s = Math.max(0, s);
+  s = reachInWorld(from, dir, s);
   return [from[0] + dir[0] * s, Math.max(0, from[1] + dir[1] * s), from[2] + dir[2] * s];
 }
 

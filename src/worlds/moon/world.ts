@@ -38,19 +38,16 @@ export const world: Environment = {
 
   materials: {
     // The same three slots, limits and strengths as everywhere; the Moon's own stuff in them.
-    wood: { label: "Lattice", color: [0.9, 0.72, 0.36], maxLevel: Infinity, hits: 2 },
-    brick: { label: "Regolith", color: [0.6, 0.58, 0.57], maxLevel: 29, hits: 4 },
-    metal: { label: "Titanium", color: [0.7, 0.8, 0.92], maxLevel: 9, hits: 6 },
+    wood: { label: "Lattice", color: [0.9, 0.72, 0.36], maxLevel: Infinity, hits: 1 },
+    brick: { label: "Regolith", color: [0.6, 0.58, 0.57], maxLevel: 29, hits: 2 },
+    metal: { label: "Titanium", color: [0.7, 0.8, 0.92], maxLevel: 9, hits: 3 },
   },
 
   siege: {
     name: "Launcher",
-    // No minimum: the launcher can hit anything, however near (user, 2026-11-24). The trebuchet keeps its own.
-    minRange: 0,
-    baseRange: 300,
-    rangePerMetre: 1,
-    // A shot every 3 seconds (user, 2026-11-23); a trebuchet takes 6.
-    reload: 3,
+    openAirRange: 300,
+    // Rapid fire: a shot as fast as it can be clicked, near enough (user, 2026-12-06).
+    reload: 0.25,
     launchHeight: 7,
     // Big chunks of moon rock, there in under a second, nearly straight (user, 2026-11-23): it hits
     // the first thing in its line, so it cannot be lobbed over a wall as a trebuchet's stone can.

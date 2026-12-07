@@ -61,9 +61,7 @@ export const world: Environment = {
   // (Never built here: see above.)
   siege: {
     name: "Rail battery",
-    minRange: 0,
-    baseRange: 260,
-    rangePerMetre: 1,
+    openAirRange: 260,
     reload: 5,
     launchHeight: 7,
     shotSeconds: 0.6,

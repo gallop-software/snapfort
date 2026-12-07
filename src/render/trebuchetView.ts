@@ -269,7 +269,8 @@ export class TrebuchetView {
       const k = t / swing;
       return cocked + (thrown - cocked) * k * k;
     }
-    const back = Math.min(1, (t - swing) / (this.environment.siege.reload - swing - 0.3));
+    // (An engine that fires faster than its arm swings is thrown again before it is wound.)
+    const back = Math.min(1, (t - swing) / Math.max(0.3, this.environment.siege.reload - swing - 0.3));
     const ease = back * back * (3 - 2 * back);
     return thrown + (cocked - thrown) * ease;
   }

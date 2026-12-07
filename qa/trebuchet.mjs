@@ -73,16 +73,28 @@ check("aiming at the tower makes it the target (no right click needed)", !!targe
 check("the panel says it is in range and ready", (await b.textContent("#crew")).includes("ready"), await b.textContent("#crew"));
 await b.screenshot({ path: "qa/shots/trebuchet-aim.png" });
 
-// Wood takes two hits: a first stone cracks the bottom wall and nothing falls.
+// Brick takes two hits, and the engine fires as fast as it is clicked: two clicks a moment apart are two stones,
+// and the brick wall they land on is gone, with nothing said about reloading.
+await put(a, [["wall", 8, 0, 12, 0, "brick"]]);
+await wait(600);
 await sf(a, () => window.snapfort.player.teleport(-40, 0.95, 20));
 await wait(300);
-const beforeSoften = (await ids(a)).split(",").length;
+await aimAt(42.5, 1.5, 60);
+await frames(b, 3);
+const brickThere = () => sf(a, () => [...window.snapfort.state.all()].some((p) => p.type === "wall" && p.material === "brick"));
+const stonesBefore = await sf(b, () => window.snapfort.trebuchets.stones.size);
 await b.mouse.down(); await b.mouse.up();
-await wait(6800); // the flight, then the reload
-check("one stone only cracks a wood wall: nothing falls yet", (await ids(a)).split(",").length === beforeSoften && (await ids(a)) === (await ids(b)), `${beforeSoften} → ${(await ids(a)).split(",").length} pieces`);
+await wait(400);
+check("the panel never counts down a reload", !(await b.textContent("#crew")).includes("reloading"), await b.textContent("#crew"));
+await b.mouse.down(); await b.mouse.up();
+await wait(300);
+check("two clicks a moment apart are two stones in the air", (await sf(b, () => window.snapfort.trebuchets.stones.size)) - stonesBefore === 2 && !(await b.textContent("#toast")).includes("reloading"), `${(await sf(b, () => window.snapfort.trebuchets.stones.size)) - stonesBefore} stones; toast "${await b.textContent("#toast")}"`);
+await wait(2600);
+check("one stone only cracks a brick wall…", await brickThere());
+await wait(1500);
+check("…and the second breaks it, on both pages", !(await brickThere()) && (await ids(a)) === (await ids(b)));
 await aimAt(2.5, 1.5, 60);
 await frames(b, 3);
-check("…and the trebuchet is ready again after the reload", (await b.textContent("#crew")).includes("ready"), await b.textContent("#crew"));
 
 // A stands right in front of the target wall, then their tab "goes to sleep" (the game stops drawing, as in a background tab).
 await sf(a, () => { const s = window.snapfort; s.player.teleport(2.5, 0.95, 57.5); s.rig.yaw = Math.PI; });
@@ -95,9 +107,6 @@ const before = (await ids(a)).split(",").length;
 await b.mouse.down(); await b.mouse.up();
 await wait(300);
 const armNow = () => sf(b, () => { const t = window.snapfort.trebuchets; const e = [...t.engines.values()][0]; return t.armAngle((performance.now() - e.thrownAt) / 1000); });
-check("the panel shows the reload", (await b.textContent("#crew")).includes("reloading"), await b.textContent("#crew"));
-await b.mouse.down(); await b.mouse.up(); await wait(150);
-check("firing again too soon is refused", (await b.textContent("#toast")).includes("reloading"), await b.textContent("#toast"));
 // Watch A from B's page: A's own page is asleep, but the server's flight plays anyway.
 let peak = 0, sawTumble = false, sawDown = false, flips = new Set(), plainFigure = false, rubbleOnB = 0;
 const t0 = Date.now();
@@ -122,14 +131,14 @@ const thrownFar = Math.hypot(endA.x - startA.x, endA.z - startA.z);
 check("…and on waking up, their own page has them where they landed, back on their feet", thrownFar > 30 && Math.hypot(endA.x - seenByB.x, endA.z - seenByB.z) < 1.5 && !endA.down, `${thrownFar.toFixed(0)} m away; B sees them ${Math.hypot(endA.x - seenByB.x, endA.z - seenByB.z).toFixed(1)} m from there`);
 await frames(a, 3);
 const after = (await ids(a)).split(",").length;
-check("the second stone breaks the bottom of the tower, and what it held falls", after <= before - 9, `${before} → ${after} pieces`);
+check("one stone breaks the wooden bottom of the tower, and what it held falls", after <= before - 9, `${before} → ${after} pieces`);
 check("both pages agree on what is left", (await ids(a)) === (await ids(b)));
 check("rubble falls on the watching page", rubbleOnB > 0, `${rubbleOnB} pieces of rubble`);
 await a.screenshot({ path: "qa/shots/trebuchet-collapse.png" });
 await wait(6000);
 check("the rubble is gone after a few seconds, also on the page that slept through it", (await sf(a, () => window.snapfort.debris.count)) === 0 && (await sf(b, () => window.snapfort.debris.count)) === 0);
 
-// B fires at open ground, and their tab sleeps right away; it wakes after the reload.
+// B fires at open ground, and their tab sleeps right away; it wakes later.
 await aimAt(-30, 0, 30);
 await frames(b, 3);
 await b.mouse.down(); await b.mouse.up();
@@ -139,12 +148,25 @@ await sf(b, () => window.snapfort.engine.stopRenderLoop());
 await wait(7000);
 await sf(b, () => { const s = window.snapfort; s.engine.runRenderLoop(() => s.scene.render()); });
 await wait(200);
-check("a trebuchet whose tab slept through the reload is wound and ready the moment it wakes", swung > -2.2 && Math.abs((await armNow()) - -2.3) < 0.01 && (await b.textContent("#crew")).includes("ready"), `arm ${swung.toFixed(2)} → ${(await armNow()).toFixed(2)}; ${await b.textContent("#crew")}`);
+check("a trebuchet whose tab slept after a shot is wound and ready the moment it wakes", swung > -2.2 && Math.abs((await armNow()) - -2.3) < 0.01 && (await b.textContent("#crew")).includes("ready"), `arm ${swung.toFixed(2)} → ${(await armNow()).toFixed(2)}; ${await b.textContent("#crew")}`);
 
-// Too close: aim at the ground right in front.
+// No range: the ground right in front is a target, and so is ground further off than a trebuchet used to reach.
 await aimAt(2.5, 0, 12);
 await frames(b, 3);
-check("a target nearer than the minimum shows as too close", (await b.textContent("#crew")).includes("too close"), await b.textContent("#crew"));
+check("a target right in front is ready to fire at", /Target \d+ m · ready/.test(await b.textContent("#crew")), await b.textContent("#crew"));
+const shotsBefore = await sf(b, () => window.snapfort.trebuchets.stones.size);
+await b.mouse.down(); await b.mouse.up();
+await wait(400);
+check("…and a click fires at it", (await sf(b, () => window.snapfort.trebuchets.stones.size)) > shotsBefore);
+await wait(2500);
+await aimAt(2.5, 0, 450);
+await frames(b, 3);
+const farTarget = await sf(b, () => window.snapfort.target);
+check("ground 450 m away is a target, ready to fire at", !!farTarget && farTarget[2] > 400 && /Target 4\d\d m · ready/.test(await b.textContent("#crew")), `${JSON.stringify(farTarget?.map((v) => +v.toFixed(0)))}; ${await b.textContent("#crew")}`);
+const farBefore = await sf(b, () => window.snapfort.trebuchets.stones.size);
+await b.mouse.down(); await b.mouse.up();
+await wait(400);
+check("…and a click throws a stone that far", (await sf(b, () => window.snapfort.trebuchets.stones.size)) > farBefore && !(await b.textContent("#toast")).includes("range"), await b.textContent("#toast"));
 
 // Open sky: nothing under the crosshair, and it still fires, at a point in the air the way B looks.
 await sf(b, () => { const s = window.snapfort; s.rig.yaw = Math.PI / 2; s.rig.pitch = -0.5; });
@@ -155,7 +177,16 @@ check("…and the panel says open air, ready", /Open air · ready/.test(await b.
 await b.mouse.down(); await b.mouse.up();
 await wait(400);
 const skyShot = await sf(b, () => { const t = window.snapfort.trebuchets; const st = [...t.stones.values()].at(-1); return st && { n: t.stones.size, y: st.mesh.position.y, vy: st.flight.v[1] }; });
-check("…and a click throws the stone up into it", !!skyShot && skyShot.vy > 20 && (await b.textContent("#crew")).includes("reloading"), `${JSON.stringify(skyShot)}; ${await b.textContent("#crew")}`);
+check("…and a click throws the stone up into it", !!skyShot && skyShot.vy > 20, `${JSON.stringify(skyShot)}; ${await b.textContent("#crew")}`);
+// As steeply up as the view goes: still a shot.
+await wait(400);
+await sf(b, () => { const s = window.snapfort; s.rig.pitch = -1.4; });
+await frames(b, 4);
+check("looking as steeply up as can be is ready too", /Open air · ready/.test(await b.textContent("#crew")), await b.textContent("#crew"));
+await b.mouse.down(); await b.mouse.up();
+await wait(400);
+const steep = await sf(b, () => { const t = window.snapfort.trebuchets; const st = [...t.stones.values()].at(-1); return st && { vy: st.flight.v[1], toY: st.flight.from[1] + st.flight.v[1] * st.flight.time - 0.5 * st.flight.g * st.flight.time ** 2 }; });
+check("…and the stone goes nearly straight up", !!steep && steep.toY > 200 && !(await b.textContent("#toast")).includes("steep"), `${JSON.stringify(steep)}; toast "${await b.textContent("#toast")}"`);
 
 // A removes the trebuchet while B is on it.
 await sf(a, () => { const s = window.snapfort; const t = [...s.state.all()].find((p) => p.type === "trebuchet"); s.removePiece(t.id); });

@@ -26,12 +26,8 @@ export interface MaterialRules {
 /** A world's siege engine (the trebuchet slot). Distances in metres, times in seconds. */
 export interface SiegeRules {
   name: string;
-  /** Nearer than this cannot be targeted, so nobody batters their own tower from inside. 0: no minimum. */
-  minRange: number;
-  /** Range from the ground... */
-  baseRange: number;
-  /** ...plus this many metres for every metre the engine stands higher. */
-  rangePerMetre: number;
+  /** There is no range: a shot goes as far as the world does. This is only how far out a shot at open sky is aimed (times the world's `range`). */
+  openAirRange: number;
   /** Seconds between shots. */
   reload: number;
   /** Where the stone leaves, above the engine's base (also how tall the engine is to a stone). */
@@ -97,7 +93,7 @@ export interface Environment {
   stoneGravity: number;
   /** The shortest flights (the nearest shots) take this much longer than 1.5 s. */
   flightTime: number;
-  /** Siege engines reach this much further. */
+  /** Shots at open sky are aimed this much further out. */
   range: number;
   /** Builders hit by a stone are thrown this much harder. */
   throwPower: number;

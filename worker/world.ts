@@ -5,7 +5,7 @@ import { findLooseAfterRemoval, findUnsupported } from "../src/game/structure";
 import { fallEnd, flightFrom, planFall, wayCrossed, type Fall } from "../src/game/fall";
 import type { Room } from "../src/worlds/serverDoors";
 import { cutsIntoBody, type Box } from "../src/game/solids";
-import { checkRange, findImpact, hitPoints, launchPoint, pieceBounds, planFlight, strike, throwVelocity, trebuchetBase, type Flight, type Vec } from "../src/game/trebuchet";
+import { findImpact, hitPoints, launchPoint, pieceBounds, planFlight, strike, throwVelocity, trebuchetBase, type Flight, type Vec } from "../src/game/trebuchet";
 import { materialAllowed, type Piece } from "../src/game/pieces";
 import { halfCellsOf, saidName, type Environment } from "../src/game/environments";
 import { DEFAULT_WORLD, OWNABLE, serverOf, worldOf, WORLDS } from "../src/worlds";
@@ -1265,8 +1265,6 @@ export class World extends DurableObject<Env> {
     if (!target) return;
     const now = Date.now();
     if (now < (this.readyAt.get(t.id) ?? 0) - 150) return send(ws, { t: "denied", reason: "reload" });
-    const range = checkRange(t, target, this.environment);
-    if (range !== "ok") return send(ws, { t: "denied", reason: range === "near" ? "near" : "range" });
     this.readyAt.set(t.id, now + this.environment.siege.reload * 1000);
     player.readyAt = now + this.environment.siege.reload * 1000;
     ws.serializeAttachment(player);

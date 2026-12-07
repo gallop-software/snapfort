@@ -47,20 +47,17 @@ export const world: Environment = {
 
   materials: {
     // The same three slots, limits and strengths as everywhere; Mars's own stuff in them.
-    wood: { label: "Ice", color: [0.7, 0.88, 1], maxLevel: Infinity, hits: 2 },
-    brick: { label: "Redbrick", color: [0.8, 0.4, 0.27], maxLevel: 29, hits: 4 },
-    metal: { label: "Iron", color: [0.43, 0.44, 0.5], maxLevel: 9, hits: 6 },
+    wood: { label: "Ice", color: [0.7, 0.88, 1], maxLevel: Infinity, hits: 1 },
+    brick: { label: "Redbrick", color: [0.8, 0.4, 0.27], maxLevel: 29, hits: 2 },
+    metal: { label: "Iron", color: [0.43, 0.44, 0.5], maxLevel: 9, hits: 3 },
   },
 
   // The beacon marks a spot with a laser and a guided missile dives on it from above.
   siege: {
     name: "Beacon",
-    // No minimum: it can be called down on your own feet.
-    minRange: 0,
-    baseRange: 300,
-    rangePerMetre: 1,
-    // Fewer shots than the Moon's launcher, each one an event.
-    reload: 6,
+    openAirRange: 300,
+    // Rapid fire: a shot as fast as it can be clicked, near enough (user, 2026-12-06).
+    reload: 0.25,
     launchHeight: 7,
     // Three seconds from the mark to the hit, however far: the warning everyone gets.
     shotSeconds: 3,

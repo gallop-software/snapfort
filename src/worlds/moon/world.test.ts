@@ -4,7 +4,7 @@ import { LEVEL } from "../../game/constants";
 import type { Environment } from "../../game/environments";
 import { planFall } from "../../game/fall";
 import type { Piece } from "../../game/pieces";
-import { checkRange, findImpact, launchPoint, maxRange, planFlight, positionAt, throwVelocity, type Vec } from "../../game/trebuchet";
+import { findImpact, launchPoint, openAirTarget, planFlight, positionAt, throwVelocity, type Vec } from "../../game/trebuchet";
 import { fallPhase, fallPosition } from "../../game/fall";
 import { rocketsBack, SPACE_BACK, SPACE_OUT, SPACE_RISE, spaceFlight } from "./space";
 import type { Fall } from "../../game/fall";
@@ -44,15 +44,13 @@ describe("the Moon", () => {
     expect(lobbed.pieceId).toBeUndefined();
   });
 
-  it("reloads in 3 seconds", () => {
-    expect(MOON.siege.reload).toBe(3);
+  it("fires as fast as it is clicked", () => {
+    expect(MOON.siege.reload).toBe(0.25);
   });
 
-  it("lets launchers reach 1.6 times as far", () => {
-    expect(maxRange(treb, MOON)).toBeCloseTo(maxRange(treb, EARTHLY) * 1.6);
-    const far: Vec = [2.5 + 400, 0, 2.5];
-    expect(checkRange(treb, far, EARTHLY)).toBe("far");
-    expect(checkRange(treb, far, MOON)).toBe("ok");
+  it("aims a shot at open sky 1.6 times as far out", () => {
+    const eye: Vec = [2.5, 8, 2.5];
+    expect(openAirTarget(treb, eye, [1, 0, 0], MOON)[0] - 2.5).toBeCloseTo((openAirTarget(treb, eye, [1, 0, 0], EARTHLY)[0] - 2.5) * 1.6);
   });
 
   it("throws builders far and high, but not out of the world", () => {

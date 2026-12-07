@@ -197,7 +197,7 @@ export type ServerMessage =
    */
   | { t: "thrown"; id: string; path: WireVec[]; time: number; land: WireVec; /** Flying down under control from this many seconds in (see Fall.glideFrom). */ glide?: number }
   /** A board or fire request was turned down ("locked": building here needs the Full Game). */
-  | { t: "denied"; reason: "busy" | "far" | "near" | "range" | "reload" | "gone" | "locked" }
+  | { t: "denied"; reason: "busy" | "far" | "reload" | "gone" | "locked" }
   /** Whether you may build here (the answer to a "key" message; or "elsewhere": your seat went to another device). With a reason, you have no seat on your key, building or not. */
   | { t: "access"; builder: boolean; reason?: SeatReason; seats?: number; seat?: WireSeat }
   /** A username asked for (see the "name" message) was not theirs to take: someone has it ("taken"), or nothing usable was left of it ("bad"). With `name`: it is theirs now. */

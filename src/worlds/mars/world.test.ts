@@ -5,7 +5,7 @@ import type { Environment } from "../../game/environments";
 import { planFall } from "../../game/fall";
 import type { Piece } from "../../game/pieces";
 import { fallPhase, fallPosition, type Fall } from "../../game/fall";
-import { checkRange, findImpact, launchPoint, maxRange, planFlight, positionAt, throwVelocity, type Vec } from "../../game/trebuchet";
+import { findImpact, launchPoint, openAirTarget, planFlight, positionAt, throwVelocity, type Vec } from "../../game/trebuchet";
 import type { Room } from "../serverDoors";
 import { airbagFlight, BOUNCE, DEFLATE, type AirbagMessage } from "./airbags";
 import { server } from "./server";
@@ -39,15 +39,13 @@ describe("Mars", () => {
   it("is built in ice, redbrick and iron, under greenhouse roofs, with the limits every world has", () => {
     expect([MARS.materials.wood.label, MARS.materials.brick.label, MARS.materials.metal.label]).toEqual(["Ice", "Redbrick", "Iron"]);
     expect([MARS.materials.wood.maxLevel, MARS.materials.brick.maxLevel, MARS.materials.metal.maxLevel]).toEqual([Infinity, 29, 9]);
-    expect([MARS.materials.wood.hits, MARS.materials.brick.hits, MARS.materials.metal.hits]).toEqual([2, 4, 6]);
+    expect([MARS.materials.wood.hits, MARS.materials.brick.hits, MARS.materials.metal.hits]).toEqual([1, 2, 3]);
     expect(MARS.labels.roof).toBe("Greenhouse");
   });
 
-  it("lets its siege engine reach half as far again", () => {
-    expect(maxRange(engine, MARS)).toBeCloseTo(maxRange(engine, EARTHLY) * 1.5);
-    const far: Vec = [2.5 + 400, 0, 2.5];
-    expect(checkRange(engine, far, EARTHLY)).toBe("far");
-    expect(checkRange(engine, far, MARS)).toBe("ok");
+  it("aims a shot at open sky half as far out again", () => {
+    const eye: Vec = [2.5, 8, 2.5];
+    expect(openAirTarget(engine, eye, [1, 0, 0], MARS)[0] - 2.5).toBeCloseTo((openAirTarget(engine, eye, [1, 0, 0], EARTHLY)[0] - 2.5) * 1.5);
   });
 
   it("throws builders further than under an ordinary pull, but not out of the world", () => {
@@ -169,8 +167,7 @@ describe("the beacon", () => {
       const at = positionAt(shot, shot.time);
       for (let i = 0; i < 3; i++) expect(at[i]).toBeCloseTo(to[i]!, 6);
     }
-    expect(MARS.siege.reload).toBe(6);
-    expect(MARS.siege.minRange).toBe(0);
+    expect(MARS.siege.reload).toBe(0.25);
   });
 
   it("climbs straight up off the engine, crosses 60 m above the higher of the two, and comes straight down", () => {

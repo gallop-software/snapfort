@@ -68,7 +68,7 @@ import { Debris } from "./render/debris";
 import { RemotePlayers } from "./render/remotePlayers";
 import { TrebuchetView } from "./render/trebuchetView";
 import { TREBUCHET_BASE } from "./render/geometry";
-import { checkRange, hitPoints, launchPoint, maxRange, openAirTarget, rangeTo, trebuchetBase, type Vec } from "./game/trebuchet";
+import { hitPoints, launchPoint, openAirTarget, rangeTo, reachInWorld, trebuchetBase, type Vec } from "./game/trebuchet";
 import { Graphics } from "./render/graphics";
 import { ResolutionGovernor } from "./render/resolution";
 import { SoldierView } from "./render/soldierView";
@@ -1466,12 +1466,12 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       const text: Record<string, string> = {
         busy: `Someone else is on that ${engineName}`,
         far: `Get closer to the ${engineName}`,
-        near: `Too close: aim at least ${env.siege.minRange} m away`,
-        range: "Out of range: build higher or get closer",
         reload: "Still reloading",
         gone: `That ${engineName} is gone`,
         locked: `Building ${saidPlace(env)} comes with the Full Game`,
       };
+      // (An engine that fires as fast as it is clicked: a click a moment early is not worth a word.)
+      if (reason === "reload" && !slowReload) return;
       hud.toast(text[reason] ?? "Not now");
       sfx.deny();
     },
@@ -1659,8 +1659,8 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     const t = crewOn ? state.get(crewOn) : undefined;
     if (!t) return;
     const start = rig.pivot.clone();
-    // Further than any trebuchet reaches (the Moon's, from the very top).
-    const end = start.add(rig.forward.scale(1500));
+    // From one corner of the world to the other, and more.
+    const end = start.add(rig.forward.scale(1800));
     let point: Vec | null = null;
     // Look past this trebuchet's own frame.
     for (let tries = 0; tries < 3 && !point; tries++) {
@@ -1670,24 +1670,31 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
       if (view.pieceIdOf(ray.body) === t.id) start.copyFrom(hit.add(rig.forward.scale(0.2)));
       else point = [hit.x, hit.y, hit.z];
     }
+    const eye: Vec = [rig.pivot.x, rig.pivot.y, rig.pivot.z];
+    const look: Vec = [rig.forward.x, rig.forward.y, rig.forward.z];
+    if (point) {
+      // Ground past the world's edge: the shot is at where the line of sight leaves the world.
+      const far = Math.hypot(point[0] - eye[0], point[1] - eye[1], point[2] - eye[2]);
+      const s = reachInWorld(eye, look, far);
+      if (s < far) point = [eye[0] + look[0] * s, Math.max(0, eye[1] + look[1] * s), eye[2] + look[2] * s];
+    }
     targetOpen = !point;
-    point ??= openAirTarget(t, [rig.pivot.x, rig.pivot.y, rig.pivot.z], [rig.forward.x, rig.forward.y, rig.forward.z], env);
+    point ??= openAirTarget(t, eye, look, env);
     target = point;
     trebuchets.aimAt(t.id, point);
-    trebuchets.showTarget(launchPoint(t, env), point, checkRange(t, point, env) === "ok");
+    trebuchets.showTarget(launchPoint(t, env), point, true);
   }
 
+  /** The engine's reload is long enough to wait for and be told of; under a second it fires as fast as it is clicked. */
+  const slowReload = env.siege.reload >= 1;
   function fireStone(): void {
     const t = crewOn ? state.get(crewOn) : undefined;
     if (!t) return;
     aimScope();
     if (!target) return;
-    const range = checkRange(t, target, env);
-    if (range !== "ok") {
-      hud.toast(targetOpen ? "Too steep: aim lower to fire" : range === "near" ? `Too close: aim at least ${env.siege.minRange} m away` : "Out of range: build higher or get closer");
-      return sfx.deny();
-    }
+    // Any distance, any way up (user, 2026-12-06): only the reload holds a shot back.
     if (performance.now() < readyAt) {
+      if (!slowReload) return;
       hud.toast("Still reloading");
       return sfx.deny();
     }
@@ -1716,22 +1723,17 @@ export async function startGame(canvas: HTMLCanvasElement, engine: AbstractEngin
     if (t) {
       hud.setHint(null);
       const reload = Math.max(0, (readyAt - now) / 1000);
-      const reach = env.siege.minRange > 0 ? `range ${env.siege.minRange}–${Math.round(maxRange(t, env))} m` : `range up to ${Math.round(maxRange(t, env))} m`;
+      // (A reload too short to read is not counted down: the panel would only flicker.)
+      const waiting = slowReload && reload > 0;
       let status: { text: string; ok: boolean };
-      if (!target) status = { text: `Aim at a target · ${reach}`, ok: true };
+      if (!target) status = { text: "Aim at a target", ok: true };
       else {
-        const d = Math.round(rangeTo(t, target));
-        const range = checkRange(t, target, env);
-        const ready = "ready!";
-        if (targetOpen) status = range !== "ok" ? { text: "Open air: aim lower to fire", ok: false } : reload > 0 ? { text: `Open air · reloading ${reload.toFixed(1)} s`, ok: false } : { text: `Open air · ${ready}`, ok: true };
-        else if (range === "near") status = { text: `Target ${d} m: too close (min ${env.siege.minRange} m)`, ok: false };
-        else if (range === "far") status = { text: `Target ${d} m: out of range (max ${Math.round(maxRange(t, env))} m)`, ok: false };
-        else if (reload > 0) status = { text: `Target ${d} m · reloading ${reload.toFixed(1)} s`, ok: false };
-        else status = { text: `Target ${d} m · ${ready}`, ok: true };
+        const where = targetOpen ? "Open air" : `Target ${Math.round(rangeTo(t, target))} m`;
+        status = waiting ? { text: `${where} · reloading ${reload.toFixed(1)} s`, ok: false } : { text: `${where} · ready!`, ok: true };
       }
       // Zoom as a magnification: how much bigger things look than without the scope.
       const magnify = Math.tan(SCOPE_ZOOMS[0] / 2) / Math.tan(SCOPE_ZOOMS[rig.zoom]! / 2);
-      canFire = !!target && reload <= 0 && status.ok;
+      canFire = !!target && reload <= 0;
       zoomed = `${magnify < 1.05 ? 1 : magnify.toFixed(1)}×`;
       hud.setCrew(status);
       return;

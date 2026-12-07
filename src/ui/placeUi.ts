@@ -73,7 +73,7 @@ export class NewWorldPanel {
     this.resetCopies();
     el<HTMLInputElement>("newworld-name").value = "";
     this.say("");
-    el("newworld-count").textContent = `Up to ${MOST_PLACES} worlds each`;
+    el("newworld-count").textContent = "";
     void this.count();
   }
 
@@ -135,14 +135,14 @@ export class NewWorldPanel {
     m.classList.toggle("bad", !!text);
   }
 
-  /** "You have 1 of 7 worlds". */
+  /** How many of their seven worlds they have: "4 of 7". */
   private async count(): Promise<void> {
     const key = this.key();
     if (!key) return;
     try {
       const response = await fetch(site("/api/places/mine"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key, seat: loadSeat(), device: deviceId() }) });
       const { places } = (await response.json()) as { places?: unknown[] };
-      if (places) el("newworld-count").textContent = `You have ${places.length} of ${MOST_PLACES} worlds`;
+      if (places) el("newworld-count").textContent = `${places.length} of ${MOST_PLACES}`;
     } catch {
       // The line stays as it was.
     }

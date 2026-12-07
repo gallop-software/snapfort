@@ -1146,8 +1146,11 @@ html.home #view-newworld .kind b { padding: 10px 12px 0; font-size: 19px; }
 html.home #view-newworld .kind small { padding: 0 12px 10px; font-size: 14px; }
 html.home #newworld-copy { margin-bottom: 30px; }
 html.home #newworld-kinds:last-of-type { margin-bottom: 30px; }
-#newworld-foot { position: sticky; bottom: 0; z-index: 2; margin-top: auto; padding: 12px 24px max(12px, env(safe-area-inset-bottom)); background: var(--cream); box-shadow: 0 -1px 0 rgba(31, 42, 55, 0.1), 0 -12px 16px -12px rgba(31, 42, 55, 0.18); }
-#newworld-foot .unlock-note { margin: 8px 0 0; }
+#newworld-foot { position: sticky; bottom: 0; z-index: 2; margin-top: auto; padding: 12px 24px max(18px, env(safe-area-inset-bottom)); background: var(--cream); box-shadow: 0 -1px 0 rgba(31, 42, 55, 0.1), 0 -12px 16px -12px rgba(31, 42, 55, 0.18); }
+#newworld-form #newworld-back { flex: none; }
+button.buy-big.grey { background: #8d96a3; box-shadow: 0 4px 0 #636c79; }
+#newworld-count { flex: none; min-width: 3.4em; font-size: 15px; font-weight: 800; text-align: left; white-space: nowrap; opacity: 0.6; }
+#newworld-count:empty { display: none; }
 #newworld-foot #newworld-message { margin: 8px 0 0; }
 /* Graphics are chosen in a world: they need it drawn. */
 html.home .setting:has(#graphics) { display: none; }

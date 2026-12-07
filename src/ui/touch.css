@@ -379,10 +379,9 @@ html.home body.touch #view-newworld .kind small { padding: 0 9px 6px; font-size:
 html.home body.touch #view-newworld .worlds-head { margin: calc(12px * var(--u)) 0 0; }
 html.home body.touch #newworld-copy { margin-bottom: 16px; }
 body.touch #newworld-foot { padding: 8px calc(12px + var(--sar)) calc(6px + var(--sab)) calc(12px + var(--sal)); }
-body.touch #newworld-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; }
-body.touch #newworld-foot .unlock-note { order: 1; margin: 0 !important; }
-body.touch #newworld-foot #newworld-form { order: 2; flex: 1; }
-body.touch #newworld-foot #newworld-message { order: 3; width: 100%; margin: 0; }
+body.touch #newworld-foot #newworld-message { margin: 4px 0 0; }
+body.touch #newworld-back { height: calc(48px * var(--u)) !important; padding: 0 calc(18px * var(--u)) !important; }
+body.touch #newworld-count { font-size: calc(13px * var(--u)); min-width: 0; }
 html.home body.touch .world .go { right: 8px; bottom: 8px; width: 34px; height: 34px; }
 html.home body.touch .world .go::before { left: 13px; top: 10px; border-left-width: 12px; border-top-width: 7px; border-bottom-width: 7px; }
 html.home body.touch #menu-links { bottom: 0 !important; margin: auto 0 0 !important; padding: 8px calc(12px + var(--sar)) calc(8px + var(--sab)) calc(12px + var(--sal)) !important; border-radius: 0; }

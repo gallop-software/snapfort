@@ -1310,7 +1310,7 @@ describe("fighting", () => {
     const { sim, a, b, run } = twoSides();
     const core = [...sim.buildings.values()].find((x) => x.owner === b.slot && x.kind === "core")!;
     const c = sim.centreOf(core);
-    // (Its shield down: a new army's is up for its first five minutes.)
+    // (Its shield down: a new army's is up for its first ten minutes.)
     b.shield = null;
     const tanks = Array.from({ length: 10 }, (_, i) => sim.addUnit("tank", a.slot, c[0] + 40 + (i % 5) * 5, c[2] + Math.floor(i / 5) * 5));
     sim.command(a.slot, tanks.map((t) => t.id), { k: "attack", tk: T_BUILDING, id: core.id });
@@ -1320,6 +1320,30 @@ describe("fighting", () => {
     expect(sim.cannotBuild(b.slot, "core", 40, 40)).toBe("Not enough lithium");
     run(ROUTED_WAIT + 1);
     expect(sim.cannotBuild(b.slot, "core", 40, 40)).toBe("");
+  });
+
+  it("no general takes down a Core of their own (so none is routed by their own hand, for a new shield); an enemy's shots still rout, and the new Core is shielded", () => {
+    const { sim, b } = twoSides();
+    const core = [...sim.buildings.values()].find((x) => x.owner === b.slot && x.kind === "core")!;
+    const first = b.shield!.until;
+    sim.t += 100;
+    const had = [b.lithium, b.plasma];
+    expect(sim.scrap(b.slot, core.id)).toBe("A Command Core cannot be taken down");
+    expect(core.dead).toBe(false);
+    expect([b.lithium, b.plasma]).toEqual(had);
+    expect(b.routedAt).toBe(0);
+    expect(b.shield!.until).toBe(first);
+    // Anything else of theirs still comes down.
+    const sentry = sim.addBuilding("sentry", b.slot, core.cx + 4, core.cz + 4, true);
+    expect(sim.scrap(b.slot, sentry.id)).toBe("");
+    expect(sentry.dead).toBe(true);
+    // Shot down by an enemy: routed, and the Core put down after is shielded, for ten minutes.
+    sim.rout(b.slot);
+    expect(b.routedAt).toBeGreaterThan(0);
+    sim.t += ROUTED_WAIT + 1;
+    expect(sim.orderBuilding(b.slot, "core", core.cx, core.cz)).toBe("");
+    expect(SHIELD_TIME).toBe(600);
+    expect(b.shield!.until).toBe(sim.t + SHIELD_TIME);
   });
 
   it("a general is never hit: no unit, turret or sentry post shoots at one, and a blast leaves them be", () => {
@@ -1677,7 +1701,7 @@ describe("a new army: where it begins, and its shield", () => {
     for (const x of sim.buildings.values()) if (x.kind === "core" && x.owner !== 2) expect(Math.hypot(sim.centreOf(cCore)[0] - sim.centreOf(x)[0], sim.centreOf(cCore)[2] - sim.centreOf(x)[2])).toBeGreaterThan(OPEN_SITE - 5);
   });
 
-  it("its shield: nothing of an enemy's walks in (it stops at the edge, and the shield shows), no shot crosses it either way, a shell bursts on it; after five minutes it is down", () => {
+  it("its shield: nothing of an enemy's walks in (it stops at the edge, and the shield shows), no shot crosses it either way, a shell bursts on it; after ten minutes it is down", () => {
     const { sim, general, run } = setup();
     const a = general("pa", 0), b = general("pb", 4);
     b.shield = null;
@@ -1709,7 +1733,7 @@ describe("a new army: where it begins, and its shield", () => {
     sim.blast([c[0], 1, c[2]], 5, 500, b.slot, { air: false, ground: true, wear: 1 });
     expect(core.hp).toBe(BUILDINGS.core.hp);
     expect(sim.happened.shields.length).toBeGreaterThan(0);
-    // Five minutes on: down, and the Tanks (sent in again: they had stopped at its edge) get in.
+    // Ten minutes on: down, and the Tanks (sent in again: they had stopped at its edge) get in.
     run(SHIELD_TIME);
     expect(a.shield).toBeNull();
     sim.command(b.slot, tanks.map((t) => t.id), { k: "attack", tk: T_BUILDING, id: core.id });

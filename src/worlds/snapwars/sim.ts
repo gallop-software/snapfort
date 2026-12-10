@@ -43,6 +43,7 @@ import {
   type UnitKind,
   type UpgradeKind,
   type Weapon,
+  CORE_STAYS,
 } from "./kit";
 import { makeFields, mid, REFILL_MS, SITES, STARTS, type Field } from "./map";
 import { DX, DZ, INF, INFANTRY, Nav, NO_OWNER, OPEN_WAY, SHUT_WAY, TOWERING, VEHICLE, WALL_WAY, type Flow, type MoveClass, type Node } from "./nav";
@@ -1045,10 +1046,14 @@ export class Sim {
     return b;
   }
 
-  /** A general takes one of their own buildings down: half of what it cost comes back, less for damage. */
+  /**
+   * A general takes one of their own buildings down: half of what it cost comes back, less for damage. Never a Core
+   * (user, 2026-12-10: players took their own down and built it again, for the new shield a routed army's Core has).
+   */
   scrap(slot: number, id: number): string {
     const b = this.buildings.get(id), g = this.generals[slot];
     if (!b || !g || b.dead || b.owner !== slot) return "Not yours";
+    if (b.kind === "core") return CORE_STAYS;
     const def = BUILDINGS[b.kind];
     const part = 0.5 * Math.min(1, b.hp / def.hp);
     g.lithium += Math.floor(def.lithium * part);
@@ -1086,7 +1091,7 @@ export class Sim {
       }
     }
     const g = this.generals[b.owner];
-    // (Taken down by its own general too: a place is never left with no Core and no way to another.)
+    // (However it went, an army that left aside: a place is never left with no Core and no way to another.)
     if (g && b.kind === "core" && !this.hasAnyCore(b.owner)) {
       // The computer's last Core, in the public war: it is beaten, and the war is over (it never builds another).
       if (g.ai && this.versus) {

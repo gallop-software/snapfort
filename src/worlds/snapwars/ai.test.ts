@@ -374,7 +374,8 @@ describe("the computer", () => {
     const s = STARTS[COMPUTER]!;
     const turret = sim.addBuilding("sentry", 0, s.cx + 4, s.cz + 4, true);
     for (const u of [...sim.units]) if (u.owner === COMPUTER) sim.kill(u, false);
-    for (const b of theirs(COMPUTER).buildings) sim.scrap(COMPUTER, b.id);
+    for (const b of theirs(COMPUTER).buildings) if (b.kind !== "core") sim.scrap(COMPUTER, b.id);
+    sim.rout(COMPUTER);
     expect(sim.generals[COMPUTER]!.routedAt).toBeGreaterThan(0);
     run(ROUTED_WAIT + 4);
     const cores = theirs(COMPUTER).buildings.filter((b) => b.kind === "core");
@@ -390,8 +391,8 @@ describe("the computer", () => {
   it("a person routed and beginning again is begun afresh: their army's time starts again", () => {
     const { sim, person, core } = setup(0);
     sim.t = 2000;
-    const old = core(0)!;
-    sim.scrap(0, old.id);
+    expect(core(0)).toBeTruthy();
+    sim.rout(0);
     expect(person.routedAt).toBeGreaterThan(0);
     sim.t += ROUTED_WAIT + 1;
     const s = STARTS[0]!;

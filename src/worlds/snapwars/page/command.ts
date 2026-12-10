@@ -21,6 +21,7 @@ import {
   upkeep,
   type BuildingKind,
   type UnitKind,
+  CORE_STAYS,
 } from "../kit";
 import { ARMY_COLOR_NAMES, ARMY_COLORS, BUILD_REACH, generalSight } from "../sim";
 import type { ToPage, ToServer, WireGeneral, WireSpot, WireTarget } from "../wire";
@@ -1754,6 +1755,10 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
     aimRemove() {
       const p = pick();
       if (p?.k === "building" && mine(p.b.o)) {
+        if (p.b.kind === "core") {
+          game.panel(`<span class="bad">${CORE_STAYS}</span>`);
+          return;
+        }
         const size = BUILDINGS[p.b.kind].size * CELL;
         army.mark(p.b.x * CELL + size / 2, 0, p.b.z * CELL + size / 2, size * 0.74, [1, 0.3, 0.25]);
         game.panel(`<span class="bad">${BUILDINGS[p.b.kind].label}: click to take it down (half its price back)</span>`);
@@ -1762,6 +1767,11 @@ export function startCommand(game: PageGame): WorldFeature & Record<string, unkn
     remove() {
       const p = pick();
       if (p?.k !== "building" || !mine(p.b.o)) return false;
+      if (p.b.kind === "core") {
+        game.toast(CORE_STAYS);
+        game.play("deny");
+        return true;
+      }
       send({ m: "scrap", id: p.b.i });
       game.play("remove");
       return true;

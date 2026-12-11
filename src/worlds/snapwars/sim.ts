@@ -2226,7 +2226,8 @@ export class Sim {
       if (!air && !this.lineOfFire(at[0], at[2], storey, o.x, o.z, o.level, 0, true)) return;
       const near = 1 - 0.6 * Math.max(0, d / radius);
       this.hurtUnit(o, damage * near, owner, at[0], at[2]);
-      if (!o.dead && !def.air) this.throwUnit(o, at, near, damage);
+      // (A Titan is never thrown: too heavy. It is only jolted, as by any hit, and keeps its feet and its orders.)
+      if (!o.dead && !def.air && o.kind !== "titan") this.throwUnit(o, at, near, damage);
     });
     if (air) return;
     for (const b of [...this.buildings.values()]) {
@@ -2273,13 +2274,13 @@ export class Sim {
   /**
    * A unit is thrown away from a blast: a vehicle rolls and tumbles to where
    * it lands, a Trooper flies there flailing, and both lie a moment. The
-   * bigger the hit, the further. (Bullets throw nobody: only blasts come here.)
+   * bigger the hit, the further. (Bullets throw nobody: only blasts come here. And never a Titan: user, 2026-12-10.)
    */
   private throwUnit(u: Unit, from: Vec, near: number, damage: number): void {
     const def = UNITS[u.kind];
     const force = Math.max(0.8, Math.min(2.1, 0.6 + damage / 50));
     // The heavier, the less far.
-    const far = ((3 + 6 * near) / Math.sqrt(def.radius)) * force * (u.kind === "titan" ? 0.3 : 1);
+    const far = ((3 + 6 * near) / Math.sqrt(def.radius)) * force;
     let dx = u.x - from[0], dz = u.z - from[2];
     const len = Math.hypot(dx, dz);
     if (len < 0.05) {

@@ -1593,6 +1593,22 @@ describe("a SnapWars room a player made: no computer, and teams", () => {
 });
 
 describe("being thrown", () => {
+  it("a Titan is never thrown: a blast hurts it, and it stays where it stands, on its feet, with its orders", () => {
+    const { sim, general } = setup();
+    const a = general("pa", 0), b = general("pb", 4);
+    const titan = sim.addUnit("titan", b.slot, OPEN[0], OPEN[1]), tank = sim.addUnit("tank", b.slot, OPEN[0] + 8, OPEN[1]);
+    // (A step, so the war knows where they stand.)
+    sim.tick();
+    const at = [titan.x, titan.z];
+    sim.happened.tumbles.length = 0;
+    sim.blast([titan.x + 4, 0.5, titan.z], 8, 100, a.slot, { air: false, ground: true, wear: 0 });
+    expect(titan.hp).toBeLessThan(UNITS.titan.hp);
+    expect([titan.x, titan.z]).toEqual(at);
+    expect(titan.downUntil).toBeLessThanOrEqual(sim.t);
+    // The Tank beside it is thrown as ever.
+    expect(sim.happened.tumbles.map((t) => t.id)).toEqual([tank.id]);
+  });
+
   it("bullets throw nobody; a shell throws a Trooper, further the bigger the hit", () => {
     const { sim, general, run } = setup();
     const a = general("pa", 0), b = general("pb", 4);
